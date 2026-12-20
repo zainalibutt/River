@@ -6,6 +6,7 @@ import { CAST_IDS, STYLISED_CAST } from './cast'
 import { handful, TALLEST } from './chips'
 import { CHAIR, cuesFor, deciding, shotAt } from './director'
 import { EngineTable } from './engine-table'
+import { TableFeed, type TableNews } from './feed'
 import { LiveTable, placeOf } from './live'
 import { addGesture, GESTURES, type GestureName, gestureLength, poseAt, rest } from './motion'
 import { holeAt, pilesAt } from './pieces'
@@ -253,5 +254,120 @@ describe('a live table', () => {
         expect([...others].sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual(others)
         expect(new Set(others).size).toBe(seats - 1)
       }
+  })
+})
+
+describe('the game table feeding the room', () => {
+  const quiet = { revealDelay: 0, secondRevealDelay: 0 }
+  const news = (over: Partial<TableNews>): TableNews => ({
+    seats: 6,
+    heroSeat: 2,
+    handNumber: 1,
+    stacks: [0, 1, 2].map((seat) => ({ seat, amount: 1000 })),
+    holeSeats: [0, 1, 2].map((seat) => ({ seat, mucked: false, shown: null, ...quiet })),
+    moments: [],
+    cues: [],
+    board: [],
+    ...over,
+  })
+  const first = {
+    serial: 1,
+    handNumber: 1,
+    commits: [
+      { seat: 0, amount: 50, path: 'push' as const },
+      { seat: 1, amount: 100, path: 'push' as const },
+    ],
+    sweep: false,
+    awards: [],
+    truth: {
+      bets: [
+        { seat: 0, amount: 50 },
+        { seat: 1, amount: 100 },
+      ],
+      pot: 0,
+    },
+  }
+  const blinds = [
+    { seat: 0, amount: 950 },
+    { seat: 1, amount: 900 },
+    { seat: 2, amount: 1000 },
+  ]
+  const at = (feed: TableFeed, t: number, place: number) =>
+    sum(
+      pilesAt(feed.live.state.hand, feed.live.state.stacks, t, feed.live.state.pot).filter(
+        (pile) => pile.facing === place,
+      ),
+    )
+
+  it('moves the chips it is told of and lands on the view', () => {
+    const feed = new TableFeed()
+    feed.tell(0, news({ stacks: blinds, moments: [first] }))
+    const total = sum(pilesAt(feed.live.state.hand, feed.live.state.stacks, 0, feed.live.state.pot))
+    expect(total).toBe(3000)
+    expect(at(feed, 60, placeOf(0, 2, 6) ?? -1)).toBe(1000)
+    // The same message again changes nothing.
+    expect(feed.tell(1, news({ stacks: blinds, moments: [first] }))).toBe(false)
+  })
+
+  it('puts itself right when it joins late or misses something', () => {
+    const feed = new TableFeed()
+    feed.tell(0, news({ stacks: blinds }))
+    const second = {
+      ...first,
+      serial: 9,
+      commits: [{ seat: 2, amount: 100, path: 'push' as const }],
+      truth: { bets: [{ seat: 2, amount: 100 }], pot: 700 },
+    }
+    feed.tell(
+      5,
+      news({
+        stacks: [
+          { seat: 0, amount: 950 },
+          { seat: 1, amount: 900 },
+          { seat: 2, amount: 900 },
+        ],
+        moments: [second],
+      }),
+    )
+    const { hand, stacks, pot } = feed.live.state
+    expect(sum(pilesAt(hand, stacks, 60, pot))).toBe(950 + 900 + 900 + 800)
+  })
+
+  it("has nobody else's cards until the table shows them", () => {
+    const feed = new TableFeed()
+    feed.tell(0, news({}))
+    expect(feed.live.state.faces).toEqual({ board: [], shown: {}, own: null })
+    const hands = news({}).holeSeats.map((hole) =>
+      hole.seat === 1
+        ? {
+            ...hole,
+            shown: [
+              { rank: 'A', suit: 'h' },
+              { rank: 'K', suit: 'd' },
+            ] as never,
+          }
+        : hole,
+    )
+    feed.tell(4, news({ holeSeats: hands }))
+    expect(feed.live.state.faces.shown).toEqual({ [placeOf(1, 2, 6) ?? -1]: ['Ah', 'Kd'] })
+  })
+
+  it('keeps the camera in the chair for as long as the viewer has cards', () => {
+    const feed = new TableFeed()
+    const board = [
+      { rank: '2', suit: 'h' },
+      { rank: '7', suit: 'd' },
+      { rank: '9', suit: 's' },
+    ] as never
+    feed.tell(0, news({ stacks: blinds, moments: [first] }))
+    feed.tell(4, news({ stacks: blinds, moments: [first], board }))
+    expect(cuesFor(feed.live.state.hand)).toEqual([])
+    const out = news({}).holeSeats.map((hole) =>
+      hole.seat === 2 ? { ...hole, mucked: true } : hole,
+    )
+    const watching = new TableFeed()
+    watching.tell(0, news({ stacks: blinds, moments: [first], holeSeats: out }))
+    watching.tell(6, news({ stacks: blinds, moments: [first], holeSeats: out, board }))
+    expect(cuesFor(watching.live.state.hand).length).toBe(1)
   })
 })

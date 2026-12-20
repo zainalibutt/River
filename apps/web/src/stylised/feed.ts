@@ -1,0 +1,127 @@
+import type { Card } from '@river/engine'
+import type { HoleSeat } from '@/components/river-venue-scene'
+import type { AnimationCue } from '@/lib/animation'
+import type { ChipMoment } from '@/lib/chip-flow'
+import { LiveTable, placeOf } from './live'
+import { HERO } from './stage'
+
+/** What the game's own table tells a 3D room. All of it is public, or the viewer's. */
+export interface TableNews {
+  seats: number
+  heroSeat: number | null
+  handNumber: number
+  stacks: readonly { seat: number; amount: number }[]
+  holeSeats: readonly HoleSeat[]
+  moments: readonly ChipMoment[]
+  cues: readonly AnimationCue[]
+  board: readonly Card[]
+}
+
+const code = (card: Card) => `${card.rank}${card.suit}`
+
+/**
+ * Turns the game's running account into news for the carriage.
+ *
+ * The moments say how chips moved and the view says where they are. The first is drawn; the
+ * second always wins, so a message that never came cannot leave a wrong stack on the felt.
+ */
+export class TableFeed {
+  readonly live = new LiveTable()
+  private hand: number | null = null
+  private hero: number | null = null
+  private moment = 0
+  private cue = 0
+
+  /** Returns whether the picture has to change. */
+  tell(now: number, news: TableNews): boolean {
+    const { live } = this
+    const before = live.version
+    const place = (seat: number) => placeOf(seat, news.heroSeat, news.seats)
+    const mine = news.moments.filter((moment) => moment.handNumber === news.handNumber)
+    const stacks = new Array<number>(HERO + 1).fill(0)
+    for (const { seat, amount } of news.stacks) {
+      const at = place(seat)
+      if (at !== null) stacks[at] = amount
+    }
+
+    if (this.hand !== news.handNumber || this.hero !== news.heroSeat) {
+      this.hand = news.handNumber
+      this.hero = news.heroSeat
+      const places = news.holeSeats.flatMap((hole) => place(hole.seat) ?? [])
+      // Before the first chip moved, everybody had what they have now and what they put in.
+      const opening = [...stacks]
+      for (const moment of mine) {
+        for (const { seat, amount } of moment.commits) {
+          const at = place(seat)
+          if (at !== null) opening[at] = (opening[at] ?? 0) + amount
+        }
+        for (const { seat, amount } of moment.awards) {
+          const at = place(seat)
+          if (at !== null) opening[at] = (opening[at] ?? 0) - amount
+        }
+      }
+      live.begin(now, places, opening)
+      this.moment = 0
+    }
+
+    const ended = mine.some((moment) => moment.awards.length > 0)
+    if (!ended)
+      for (const hole of news.holeSeats) {
+        const at = place(hole.seat)
+        if (hole.mucked && at !== null) live.fold(now, at)
+      }
+
+    let awarded: { at: number; awards: { seat: number; amount: number }[] } | null = null
+    for (const moment of mine) {
+      if (moment.serial <= this.moment) continue
+      this.moment = moment.serial
+      for (const { seat, amount, path } of moment.commits) {
+        const at = place(seat)
+        if (at !== null) live.commit(now, at, amount, path === 'shove')
+      }
+      if (moment.sweep) live.sweep(now)
+      if (moment.awards.length > 0)
+        awarded = {
+          at: now + (moment.awardDelaySeconds ?? 0),
+          awards: moment.awards.flatMap(({ seat, amount }) => {
+            const at = place(seat)
+            return at === null ? [] : [{ seat: at, amount }]
+          }),
+        }
+    }
+    live.board(now, news.board.map(code))
+    for (const hole of news.holeSeats) {
+      const at = place(hole.seat)
+      const [first, second] = hole.shown ?? []
+      if (at === null || first === undefined || second === undefined) continue
+      live.reveal(now + hole.revealDelay, at, [code(first), code(second)])
+    }
+    if (awarded !== null) live.award(awarded.at, awarded.awards)
+
+    for (const cue of news.cues) {
+      if (cue.serial === undefined || cue.serial <= this.cue) continue
+      this.cue = cue.serial
+      const at = place(cue.seat)
+      if (at === null) continue
+      if (cue.clip === 'PEEK_card') live.mood(now + cue.delaySeconds, at, 'peek')
+      else if (cue.clip === 'CHECK_tap') live.check(now + cue.delaySeconds, at)
+    }
+
+    this.holdTheCamera(now)
+    const last = mine.at(-1)?.truth
+    const middle =
+      last === undefined ? null : last.pot + last.bets.reduce((total, bet) => total + bet.amount, 0)
+    live.settle(stacks, middle)
+    return live.version !== before
+  }
+
+  /** While the viewer still has cards any moment could be theirs, so the camera keeps to the chair. */
+  private holdTheCamera(now: number): void {
+    const { hand } = this.live.state
+    const deal = hand[0]
+    if (deal?.kind !== 'deal' || deal.places?.includes(HERO) !== true) return
+    const own = hand.filter((act) => 'seat' in act && act.seat === HERO)
+    if (own.at(-1)?.kind === 'turn' || own.some((act) => act.kind === 'fold')) return
+    this.live.turn(now, HERO)
+  }
+}

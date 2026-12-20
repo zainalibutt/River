@@ -15,6 +15,17 @@ const RiverScene = dynamic(
   },
 )
 
+/**
+ * The stylised room in place of the venues, for development: it needs the 3D switch as well,
+ * and like that one it is fixed when the app is built, so a public build never fetches it.
+ */
+const NightTrain =
+  process.env.NEXT_PUBLIC_RIVER_3D === 'on' && process.env.NEXT_PUBLIC_RIVER_3D_ROOM === 'train'
+    ? dynamic(() => import('@/stylised/venue').then((module) => module.NightTrainVenue), {
+        ssr: false,
+      })
+    : null
+
 type RiverVenueProps = {
   seatIds: string[]
   seatRefs: RefObject<Map<string, HTMLElement>>
@@ -64,6 +75,23 @@ export function RiverVenue({
   sittableSeats,
   onSit,
 }: RiverVenueProps) {
+  if (NightTrain !== null)
+    return (
+      <NightTrain
+        seatIds={seatIds}
+        seatRefs={seatRefs}
+        cues={cues}
+        occupiedSeats={occupiedSeats}
+        holeSeats={holeSeats}
+        handNumber={handNumber}
+        chipMoments={chipMoments}
+        board={board}
+        seatChips={seatChips}
+        heroSeat={heroSeat}
+        sittableSeats={sittableSeats}
+        onSit={onSit}
+      />
+    )
   return (
     <RiverScene
       seatIds={seatIds}

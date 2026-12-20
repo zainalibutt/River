@@ -168,4 +168,29 @@ export class LiveTable {
     for (const [seat, amount] of bySeat)
       this.put({ at, kind: 'win', seat, amount, big: amount >= inPlay * BIG })
   }
+
+  /** The table's own count, which is right by definition: whatever we have differently, we had wrong from the start. */
+  settle(stacks: readonly number[], middle: number | null): void {
+    const ends = [...this.state.stacks]
+    let pot = this.state.pot
+    for (const act of this.state.hand) {
+      if (act.kind === 'bet' || act.kind === 'allin') {
+        ends[act.seat] = (ends[act.seat] ?? 0) - act.amount
+        pot += act.amount
+      } else if (act.kind === 'win') {
+        const won = Math.min(pot, act.amount ?? pot)
+        ends[act.seat] = (ends[act.seat] ?? 0) + won
+        pot -= won
+      }
+    }
+    const off = ends.map((end, place) => (stacks[place] ?? 0) - end)
+    const short = middle === null ? 0 : middle - pot
+    if (short === 0 && off.every((by) => by === 0)) return
+    this.state = {
+      ...this.state,
+      stacks: this.state.stacks.map((stack, place) => stack + (off[place] ?? 0)),
+      pot: Math.max(0, this.state.pot + short),
+    }
+    this.version++
+  }
 }

@@ -1,0 +1,177 @@
+'use client'
+
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import type { Card } from '@river/engine'
+import { type RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import * as THREE from 'three'
+import type { HoleSeat, SeatChips } from '@/components/river-venue-scene'
+import type { AnimationCue } from '@/lib/animation'
+import type { ChipMoment } from '@/lib/chip-flow'
+import type { Clock } from './character'
+import { cuesFor, shotAt } from './director'
+import { TableFeed } from './feed'
+import { placeOf } from './live'
+import { HERO, HERO_AT, SEATS } from './stage'
+import { NightTable } from './table'
+
+interface Props {
+  seatIds: string[]
+  seatRefs: RefObject<Map<string, HTMLElement>>
+  cues?: readonly AnimationCue[] | undefined
+  occupiedSeats?: readonly number[] | undefined
+  holeSeats?: readonly HoleSeat[] | undefined
+  handNumber?: number | undefined
+  chipMoments?: readonly ChipMoment[] | undefined
+  board?: readonly Card[] | undefined
+  seatChips?: readonly SeatChips[] | undefined
+  heroSeat?: number | null | undefined
+  sittableSeats?: readonly number[] | undefined
+  onSit?: ((seat: number) => void) | undefined
+}
+
+const PROJECTED = ['--seat-x', '--seat-y', '--chair-x', '--chair-y', '--stem']
+
+/** Keeps the game's own name plates over the people they belong to. */
+function Plates({
+  seatIds,
+  seatRefs,
+  heroSeat,
+}: Pick<Props, 'seatIds' | 'seatRefs'> & { heroSeat: number | null }) {
+  const camera = useThree((s) => s.camera)
+  const point = useMemo(() => new THREE.Vector3(), [])
+  useEffect(() => {
+    const refs = seatRefs.current
+    return () => {
+      for (const element of refs.values()) {
+        element.style.removeProperty('visibility')
+        for (const name of PROJECTED) element.style.removeProperty(name)
+      }
+    }
+  }, [seatRefs])
+  useFrame(() => {
+    seatIds.forEach((id, seat) => {
+      const element = seatRefs.current.get(id)
+      if (element === undefined) return
+      const place = placeOf(seat, heroSeat, seatIds.length)
+      const at = place === HERO ? HERO_AT : SEATS[place ?? -1]
+      if (place === null || at === undefined) {
+        element.style.visibility = 'hidden'
+        return
+      }
+      // The viewer has no body here; their plate sits on the rail in front of them.
+      point.set(at.x, place === HERO ? 0.8 : 1.46, place === HERO ? 0.8 : at.z).project(camera)
+      element.style.visibility = point.z > 1 ? 'hidden' : 'visible'
+      const [x, y] = [`${(point.x + 1) * 50}%`, `${(1 - point.y) * 50}%`]
+      element.style.setProperty('--seat-x', x)
+      element.style.setProperty('--seat-y', y)
+      element.style.setProperty('--chair-x', x)
+      element.style.setProperty('--chair-y', y)
+      element.style.setProperty('--stem', '0')
+    })
+  })
+  return null
+}
+
+function Room({
+  seatIds,
+  seatRefs,
+  cues = [],
+  occupiedSeats = [],
+  holeSeats = [],
+  handNumber = 0,
+  chipMoments = [],
+  board = [],
+  seatChips = [],
+  heroSeat = null,
+  sittableSeats = [],
+  onSit,
+  still,
+}: Props & { still: boolean }) {
+  const clock = useRef<Clock>({ now: 0 })
+  const [feed] = useState(() => new TableFeed())
+  const [state, setState] = useState(feed.live.state)
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
+  const seats = seatIds.length
+
+  useEffect(() => {
+    const changed = feed.tell(clock.current.now, {
+      seats,
+      heroSeat,
+      handNumber,
+      stacks: seatChips,
+      holeSeats,
+      moments: chipMoments,
+      cues,
+      board,
+    })
+    if (changed) setState(feed.live.state)
+  }, [feed, seats, heroSeat, handNumber, seatChips, holeSeats, chipMoments, cues, board])
+
+  const moves = useMemo(() => cuesFor(state.hand), [state.hand])
+  useFrame((_, dt) => {
+    // A tab that has been away comes back to the present, not to a burst of old motion.
+    clock.current.now += Math.min(dt, 1)
+    const shot = shotAt(moves, clock.current.now, still)
+    camera.position.set(...shot.at)
+    camera.near = 0.05
+    camera.fov = shot.fov
+    camera.lookAt(...shot.aim)
+    camera.updateProjectionMatrix()
+  }, -2)
+
+  const places = useMemo(
+    () => occupiedSeats.flatMap((seat) => placeOf(seat, heroSeat, seats) ?? []),
+    [occupiedSeats, heroSeat, seats],
+  )
+  return (
+    <>
+      <NightTable state={state} clock={clock} occupied={places} />
+      <Plates seatIds={seatIds} seatRefs={seatRefs} heroSeat={heroSeat} />
+      {sittableSeats.map((seat) => {
+        const at = SEATS[placeOf(seat, heroSeat, seats) ?? -1]
+        if (at === undefined || onSit === undefined) return null
+        return (
+          // biome-ignore lint/a11y/noStaticElementInteractions: a mesh, not an element; the HUD has the button
+          <mesh key={seat} position={[at.x, 0.7, at.z]} onClick={() => onSit(seat)}>
+            <cylinderGeometry args={[0.32, 0.32, 0.7, 12]} />
+            <meshBasicMaterial color="#e0b25c" transparent opacity={0.12} depthWrite={false} />
+          </mesh>
+        )
+      })}
+    </>
+  )
+}
+
+/** The Night Train, given exactly what the game gives its other rooms. */
+export function NightTrainVenue(props: Props) {
+  const [still, setStill] = useState(false)
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const read = () => setStill(query.matches)
+    read()
+    query.addEventListener('change', read)
+    return () => query.removeEventListener('change', read)
+  }, [])
+  return (
+    <Canvas
+      className="river-venue"
+      // The stage around it is scaled to the window; its own layout size is the one to fill.
+      resize={{ offsetSize: true }}
+      shadows
+      dpr={[1, 1.5]}
+      gl={{
+        antialias: true,
+        powerPreference: 'high-performance',
+        toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: 0.94,
+      }}
+      onCreated={(state) => {
+        if (process.env.NODE_ENV !== 'production') Object.assign(window, { riverScene: state })
+      }}
+    >
+      <Suspense fallback={null}>
+        <Room {...props} still={still} />
+      </Suspense>
+    </Canvas>
+  )
+}

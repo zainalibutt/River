@@ -1,7 +1,7 @@
 'use client'
 
 import { Environment, Lightformer } from '@react-three/drei'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { type RefObject, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -185,10 +185,14 @@ export function Train({ clock, bench }: { clock: RefObject<Clock>; bench?: boole
     [made],
   )
   const { parts } = made
+  // A background belongs to the scene; on a group it is nothing, and corners leak the page.
+  const scene = useThree((s) => s.scene)
+  useEffect(() => {
+    scene.background = new THREE.Color('#05070c')
+  }, [scene])
   return (
     // A lone player at the origin takes the viewer's own place, so the table comes to them.
     <group position={bench ? [0, 0, HERO_AT.z] : [0, 0, 0]}>
-      <color attach="background" args={['#05070c']} />
       <Environment frames={1} resolution={128}>
         <color attach="background" args={['#0b0a0d']} />
         <Lightformer
