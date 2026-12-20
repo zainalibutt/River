@@ -61,7 +61,10 @@ export function deciding(hand: readonly Act[]): readonly (readonly [from: number
         (later) =>
           later.kind === 'reveal' ||
           later.kind === 'win' ||
-          ('seat' in later && later.seat === HERO && later.kind !== 'turn'),
+          ('seat' in later &&
+            later.seat === HERO &&
+            later.kind !== 'turn' &&
+            later.kind !== 'mood'),
       )
     spans.push([act.at, done?.at ?? Number.POSITIVE_INFINITY])
   })
@@ -140,8 +143,16 @@ const blend = (a: Spot, b: Spot, k: number): Spot => [
   a[2] + (b[2] - a[2]) * k,
 ]
 
-/** The camera at a moment. With `still`, it is the chair and nothing else, whatever happens. */
-export function shotAt(cues: readonly Cue[], t: number, still: boolean): Frame {
+/**
+ * The camera at a moment. With `still`, it is the chair and nothing else, whatever happens.
+ * During `calm` spans (the viewer deciding) even the carriage's sway is held off.
+ */
+export function shotAt(
+  cues: readonly Cue[],
+  t: number,
+  still: boolean,
+  calm: readonly (readonly [from: number, to: number])[] = [],
+): Frame {
   if (still) return { ...CHAIR, focus: CHAIR.aim, blur: 0, dim: 0 }
   let shot: Frame = { ...CHAIR, focus: CHAIR.aim, blur: 0, dim: 0 }
   for (const cue of cues) {
@@ -158,12 +169,17 @@ export function shotAt(cues: readonly Cue[], t: number, still: boolean): Frame {
       dim: shot.dim + ((cue.dim ?? 0) - shot.dim) * k,
     }
   }
-  // The carriage moves under the chair: a few millimetres, and never a shake.
+  // The carriage moves under the chair: a few millimetres, and never a shake. While the viewer
+  // decides it settles out over half a second and comes back the same way.
+  const sway = calm.reduce(
+    (k, [from, to]) => k * (1 - ease((t - from + 0.5) / 0.5) * (1 - ease((t - to) / 0.5))),
+    1,
+  )
   return {
     ...shot,
     at: [
-      shot.at[0] + Math.sin(t * 0.7) * 0.004,
-      shot.at[1] + Math.sin(t * 1.9) * 0.0015,
+      shot.at[0] + Math.sin(t * 0.7) * 0.004 * sway,
+      shot.at[1] + Math.sin(t * 1.9) * 0.0015 * sway,
       shot.at[2],
     ],
   }

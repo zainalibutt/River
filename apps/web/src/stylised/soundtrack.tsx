@@ -31,7 +31,13 @@ export function Soundtrack({ hand, clock }: { hand: readonly Act[]; clock: RefOb
     const now = clock.current.now
     if (stop.current === null) {
       const out = tableSound.output()
-      if (out !== null) stop.current = startTrain(out.context, out.master)
+      if (out !== null)
+        stop.current = startTrain(
+          out.context,
+          out.master,
+          1,
+          () => tableSound.isMuted() || document.visibilityState === 'hidden',
+        )
     }
     const from = last.current ?? now
     last.current = now

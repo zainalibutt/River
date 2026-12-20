@@ -81,7 +81,12 @@ const KNOCKS = [0, 0.11, 0.86, 0.97]
  * The train's own sound, built on a context the game already unlocked.
  * Returns a function to stop it.
  */
-export function startTrain(context: AudioContext, out: AudioNode, level = 1): () => void {
+export function startTrain(
+  context: AudioContext,
+  out: AudioNode,
+  level = 1,
+  quiet: () => boolean = () => false,
+): () => void {
   const bus = context.createGain()
   bus.gain.value = 0
   bus.gain.linearRampToValueAtTime(0.5 * level, context.currentTime + 3)
@@ -131,6 +136,7 @@ export function startTrain(context: AudioContext, out: AudioNode, level = 1): ()
     env.gain.linearRampToValueAtTime(0.9 * strength, at + 0.006)
     env.gain.exponentialRampToValueAtTime(0.001, at + 0.16)
     hit.connect(band).connect(env).connect(bus)
+    hit.onended = () => env.disconnect()
     hit.start(at, Math.random())
     hit.stop(at + 0.2)
   }
@@ -148,6 +154,7 @@ export function startTrain(context: AudioContext, out: AudioNode, level = 1): ()
     env.gain.linearRampToValueAtTime(0.5, at + 0.25)
     env.gain.linearRampToValueAtTime(0, at + 0.8)
     hit.connect(band).connect(env).connect(bus)
+    hit.onended = () => env.disconnect()
     hit.start(at, Math.random())
     hit.stop(at + 0.85)
   }
@@ -155,7 +162,13 @@ export function startTrain(context: AudioContext, out: AudioNode, level = 1): ()
   let next = context.currentTime + 0.5
   let creakAt = context.currentTime + 6 + Math.random() * 8
   const timer = setInterval(() => {
-    const ahead = context.currentTime + 0.6
+    const now = context.currentTime
+    const ahead = now + 0.6
+    // A throttled or hidden tab comes back to the next joint, not a pile of missed ones.
+    if (next < now) next += Math.ceil((now - next) / JOINT_EVERY) * JOINT_EVERY
+    if (creakAt < now) creakAt = now + 9 + Math.random() * 14
+    // Muted, or nobody looking: nothing new is scheduled, and the rumble alone hums on at zero.
+    if (quiet()) return
     while (next < ahead) {
       for (const [i, offset] of KNOCKS.entries()) knock(next + offset, i % 2 === 0 ? 1 : 0.7)
       next += JOINT_EVERY

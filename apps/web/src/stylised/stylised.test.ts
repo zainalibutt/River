@@ -186,6 +186,17 @@ describe('the camera', () => {
     for (let t = 0; t < DEMO_LENGTH; t += 0.5) expect(shotAt(cues, t, true)).toEqual(still)
   })
 
+  it('holds the camera dead still, sway and all, while the viewer is deciding', () => {
+    const cues = cuesFor(DEMO_HAND)
+    const calm = deciding(DEMO_HAND)
+    for (const [from, to] of calm) {
+      const end = Math.min(to, DEMO_LENGTH)
+      const first = shotAt(cues, from, false, calm)
+      for (let t = from; t <= end; t += 0.1)
+        expect(shotAt(cues, t, false, calm).at).toEqual(first.at)
+    }
+  })
+
   it('keeps the lens sharp and the lights up while the viewer is deciding', () => {
     const cues = cuesFor(DEMO_HAND)
     for (const [from, to] of deciding(DEMO_HAND))

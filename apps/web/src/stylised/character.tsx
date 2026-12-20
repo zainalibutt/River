@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { STYLISED_CAST, type StylisedId } from './cast'
 import { type Beat, DRINK_AT, type Look, type Pose, poseAt } from './motion'
-import { makeDrink } from './props'
+import { makeDrink, SHARED } from './props'
 import { applyPose, createRig, FELT } from './rig'
 
 export interface Clock {
@@ -118,8 +118,15 @@ export function Character({ id, position, facing, clock, beats, looks, onPose }:
         if ((node as THREE.SkinnedMesh).isSkinnedMesh)
           (node as THREE.SkinnedMesh).skeleton.dispose()
       })
+      // So is the drink, made here: its geometry, and its materials but the shared glass.
+      drink?.traverse((node) => {
+        const mesh = node as THREE.Mesh
+        if (!mesh.isMesh) return
+        mesh.geometry.dispose()
+        for (const material of [mesh.material].flat()) if (!SHARED.has(material)) material.dispose()
+      })
     },
-    [body],
+    [body, drink],
   )
 
   const held = useMemo(

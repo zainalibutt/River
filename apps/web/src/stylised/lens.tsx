@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import type { Clock } from './character'
-import { cuesFor, shotAt } from './director'
+import { cuesFor, deciding, shotAt } from './director'
 import type { Act } from './stage'
 import type { Mood } from './train'
 
@@ -43,7 +43,14 @@ export function Lens({ lens }: { lens: RefObject<LensState> }) {
     chain.composer.setPixelRatio(gl.getPixelRatio())
     chain.composer.setSize(size.width, size.height)
   }, [chain, gl, size])
-  useEffect(() => () => chain.composer.dispose(), [chain])
+  useEffect(
+    () => () => {
+      // The composer frees its own targets, not its passes'.
+      for (const pass of chain.composer.passes) pass.dispose()
+      chain.composer.dispose()
+    },
+    [chain],
+  )
 
   // Every material has three builds: for the screen, for the lens's picture (no tone mapping
   // there, the last pass does it) and for its depth. Each is compiled the first time it is drawn,
@@ -52,6 +59,13 @@ export function Lens({ lens }: { lens: RefObject<LensState> }) {
   const seen = useRef({ frame: 0, meshes: -1 })
   useFrame(() => {
     const { blur, focus } = lens.current
+    // Set before any draw through the lens, a warming one included: sharp means wide shut.
+    const open = blur < SHARP ? 0 : blur
+    const uniforms = chain.bokeh.uniforms as Record<string, THREE.IUniform<number>>
+    if (uniforms.focus) uniforms.focus.value = focus
+    // Wider open with the blur, but the subject's own depth (a face, a row of cards) stays sharp.
+    if (uniforms.aperture) uniforms.aperture.value = 0.02 * open
+    if (uniforms.maxblur) uniforms.maxblur.value = 0.032 * open
     if (seen.current.frame++ % 30 === 0) {
       let meshes = 0
       scene.traverse((node) => {
@@ -73,11 +87,6 @@ export function Lens({ lens }: { lens: RefObject<LensState> }) {
       gl.render(scene, camera)
       return
     }
-    const uniforms = chain.bokeh.uniforms as Record<string, THREE.IUniform<number>>
-    if (uniforms.focus) uniforms.focus.value = focus
-    // Wider open with the blur, but the subject's own depth (a face, a row of cards) stays sharp.
-    if (uniforms.aperture) uniforms.aperture.value = 0.02 * blur
-    if (uniforms.maxblur) uniforms.maxblur.value = 0.032 * blur
     chain.composer.render()
   }, 1)
   return null
@@ -99,10 +108,11 @@ export function Filming({
   mood: RefObject<Mood>
 }) {
   const cues = useMemo(() => cuesFor(hand), [hand])
+  const calm = useMemo(() => deciding(hand), [hand])
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const lens = useRef<LensState>({ focus: 1.6, blur: 0 })
   useFrame(() => {
-    const shot = shotAt(cues, clock.current.now, still)
+    const shot = shotAt(cues, clock.current.now, still, calm)
     camera.position.set(...shot.at)
     camera.near = 0.05
     camera.far = 60

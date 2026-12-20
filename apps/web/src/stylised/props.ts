@@ -27,6 +27,9 @@ const glass = new THREE.MeshStandardMaterial({
 })
 const china = new THREE.MeshStandardMaterial({ color: '#efe8dc', roughness: 0.3 })
 const gilt = new THREE.MeshStandardMaterial({ color: '#d9a648', roughness: 0.3, metalness: 1 })
+/** Materials every drink uses; whoever drops a drink must leave these alone. */
+export const SHARED: ReadonlySet<THREE.Material> = new Set([glass, china, gilt])
+
 const pour = (colour: string, opacity = 0.85) =>
   new THREE.MeshStandardMaterial({
     color: colour,
