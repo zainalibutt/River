@@ -45,8 +45,30 @@ export function Lens({ lens }: { lens: RefObject<LensState> }) {
   }, [chain, gl, size])
   useEffect(() => () => chain.composer.dispose(), [chain])
 
+  // Every material has three builds: for the screen, for the lens's picture (no tone mapping
+  // there, the last pass does it) and for its depth. Each is compiled the first time it is drawn,
+  // which on a big pot is a dropped half second. So whenever something arrives in the room, all
+  // of it is compiled all three ways, the first two in the background, the last by one draw.
+  const seen = useRef({ frame: 0, meshes: -1 })
   useFrame(() => {
     const { blur, focus } = lens.current
+    if (seen.current.frame++ % 30 === 0) {
+      let meshes = 0
+      scene.traverse((node) => {
+        if ((node as THREE.Mesh).isMesh) meshes++
+      })
+      if (meshes !== seen.current.meshes) {
+        seen.current.meshes = meshes
+        const before = gl.getRenderTarget()
+        gl.setRenderTarget(chain.composer.renderTarget1)
+        void gl.compileAsync(scene, camera).catch(() => undefined)
+        gl.setRenderTarget(null)
+        void gl.compileAsync(scene, camera).catch(() => undefined)
+        gl.setRenderTarget(before)
+        chain.composer.render()
+        return
+      }
+    }
     if (blur < SHARP) {
       gl.render(scene, camera)
       return
