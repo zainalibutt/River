@@ -1,11 +1,20 @@
 import type { Manner } from './motion'
 
-export const CAST_IDS = ['okoro', 'marlowe', 'ines', 'wren', 'sato', 'dolores'] as const
-/** Everybody in the carriage: the six players and the conductor who deals to them. */
+export const CAST_IDS = [
+  'okoro',
+  'marlowe',
+  'ines',
+  'wren',
+  'sato',
+  'dolores',
+  'rafa',
+  'noor',
+] as const
+/** Everybody in the carriage: the players and the conductor who deals to them. */
 export const EVERYONE = [...CAST_IDS, 'albin'] as const
 export type StylisedId = (typeof EVERYONE)[number]
 
-export type Drink = 'tumbler' | 'martini' | 'tea' | 'mug' | 'cup' | 'espresso'
+export type Drink = 'tumbler' | 'martini' | 'tea' | 'mug' | 'cup' | 'espresso' | 'flute'
 
 export interface CastMember {
   name: string
@@ -124,6 +133,57 @@ export const STYLISED_CAST: Readonly<Record<StylisedId, CastMember>> = {
       habitEvery: 7.5,
       blinkEvery: 3.4,
       breath: 4.2,
+    },
+  },
+  rafa: {
+    name: 'Rafa',
+    role: 'The showman',
+    asset: asset('rafa'),
+    drink: 'flute',
+    manner: {
+      seed: 8,
+      tempo: 1.1,
+      size: 1.4,
+      posture: {
+        lean: -2,
+        twist: -4,
+        smileL: 0.3,
+        smileR: 0.4,
+        browUpL: 0.15,
+        rx: 0.06,
+        rc: 0.1,
+        lw: 8,
+      },
+      habits: ['sip', 'stretch', 'riffle', 'cuffs', 'sip'],
+      habitEvery: 7,
+      blinkEvery: 4,
+      breath: 4.4,
+    },
+  },
+  noor: {
+    name: 'Noor',
+    role: 'The barrister',
+    asset: asset('noor'),
+    drink: 'tumbler',
+    manner: {
+      seed: 9,
+      tempo: 0.97,
+      size: 0.75,
+      posture: {
+        lean: 3,
+        hp: 3,
+        tilt: 2,
+        browUpL: 0.1,
+        tight: 0.1,
+        lx: -0.05,
+        rx: 0.05,
+        lw: 10,
+        rw: 6,
+      },
+      habits: ['think', 'sip', 'cuffs', 'riffle'],
+      habitEvery: 10,
+      blinkEvery: 4.6,
+      breath: 5.2,
     },
   },
   albin: {

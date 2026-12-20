@@ -44,6 +44,20 @@ CAST = {
                     folds=1.1, blush=0.44, neck=0.86, hair="bun", glasses="square", outfit="rolled", extras=("chain",),
                     colours=dict(skin="e0a884", lips="b8323c", hair="d6cfc6", brows="a79c92", jacket="7a4b8a", shirt="d8a437", accent="d8a437", shade="5c6f8f",
                                  shadow="0.55", trousers="3d2a3f", shoes="2a1a20", metal="e2b862", frames="7c1f2d", lenses="e7d9c2", eye="5d8fb8")),
+    # The showman: a shaved head, a dinner suit and a grin that has already won.
+    "rafa": Look("rafa", head=1.14, shoulder=1.08, girth=1.02, neck=1.10, wide=1.06, long=1.02, jaw=1.12, chin=1.0, chin_out=2, cheekbone=1.25, cheek=1.05,
+                 ridge=1.2, ear=1.02, nose=1.0, nose_long=1, nose_wide=1.15, nose_tip=1.08, eye=1.0, open_up=0.70, open_down=0.48, eye_tilt=2, lid=0.28,
+                 lash=0.9, brow=1.40, brow_arch=1.5, brow_tilt=-1.5, brow_high=1, mouth=1.10, mouth_turn=0.55, lips=1.05, folds=0.8, blush=0.24,
+                 stubble=0.55, hair="bald", outfit="tux", extras=("watch",),
+                 colours=dict(skin="b47a52", lips="9c5444", hair="241b17", brows="241b17", jacket="16161c", shirt="f3ece0", tie="7c1f2d",
+                              lapel="0e0e12", accent="7c1f2d", trousers="141418", shoes="0f0d0e", metal="e0b25c", eye="4a2c1a")),
+    # The barrister: every hair in its place, a pale suit, and a look that reads the small print.
+    "noor": Look("noor", head=1.13, shoulder=0.88, girth=0.86, wide=0.94, long=1.04, jaw=0.82, chin=0.84, chin_out=1, cheekbone=1.3, cheek=0.94,
+                 ridge=0.85, ear=0.92, nose=0.95, nose_long=1.5, nose_wide=0.92, nose_tip=0.9, eye=1.06, open_up=0.66, open_down=0.48, eye_tilt=6,
+                 lid=0.36, lash=1.4, wing=0.7, brow=0.95, brow_arch=1.3, brow_tilt=0.5, brow_high=1, mouth=0.96, mouth_turn=0.1, lips=1.15, upper=1.0,
+                 blush=0.26, neck=0.84, hair="bun", outfit="suit", extras=("chain",), lean=2,
+                 colours=dict(skin="c58c63", lips="a8404a", hair="16110f", jacket="d9cbb2", shirt="2e2a33", tie="2e2a33", lapel="cbbb9f",
+                              accent="b08d4a", trousers="cdbfa6", shoes="3a2620", metal="d4af5a", eye="5a3a22")),
     # The conductor. The cards are his: he deals them, turns them and takes them back.
     "albin": Look("albin", head=1.12, shoulder=1.02, girth=0.96, tall=1.04, wide=0.92, long=1.14, jaw=0.96, chin=0.95, chin_out=1, cheekbone=1.2, cheek=0.92,
                   ridge=1.1, ear=1.15, nose=1.35, nose_long=3, nose_wide=1.12, nose_tip=1.15, eye=0.96, open_up=0.66, open_down=0.46, eye_tilt=-2, lid=0.30,

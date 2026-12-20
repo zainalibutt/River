@@ -74,6 +74,29 @@ export function makeDrink(kind: Drink): THREE.Group {
     ice.position.set(0.005, 0.035, -0.004)
     ice.rotation.set(0.3, 0.6, 0.2)
     group.add(ice)
+  } else if (kind === 'flute') {
+    add(
+      turn([
+        [0, 0],
+        [3.2, 0],
+        [3.2, 0.3],
+        [0.35, 0.6],
+        [0.3, 9],
+        [2.3, 13],
+        [2.6, 21],
+        [2.4, 21],
+        [2.1, 13.2],
+        [0.15, 9.6],
+        [0, 9.6],
+      ]),
+      glass,
+    )
+    const wine = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0232, 0.0195, 0.07, 20),
+      pour('#e8cf7c', 0.75),
+    )
+    wine.position.y = 0.1305 + 0.035
+    group.add(wine)
   } else if (kind === 'martini') {
     add(
       turn([
