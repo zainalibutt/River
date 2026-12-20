@@ -523,6 +523,8 @@ def expression(name: str, part: str, p: np.ndarray, look: Look, mouth: Mouth) ->
         below = below * corner_only
     elif part == "lipLower":
         below = np.where(corner_only, below, 1.0)
+    elif part == "beard" and look.beard == "moustache":
+        below = np.zeros_like(below)    # it rides the upper lip; the jaw drops away beneath it
     if name == "open":
         a, hinge = np.radians(15), v(0, 0.004, -0.020)
         q = p - hinge
