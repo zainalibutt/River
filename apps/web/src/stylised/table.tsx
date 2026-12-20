@@ -4,7 +4,7 @@ import { type RefObject, Suspense, useMemo } from 'react'
 import { Character, type Clock } from './character'
 import type { TableState } from './live'
 import { Cards, Chips } from './pieces'
-import { beatsFor, HERO, looksFor, SEATS } from './stage'
+import { banter, beatsFor, HERO, looksFor, SEATS } from './stage'
 import { Train } from './train'
 
 const EVERYBODY: readonly number[] = SEATS.map((seat) => seat.index)
@@ -19,7 +19,10 @@ function Player({
   clock: RefObject<Clock>
 }) {
   const seat = SEATS[place]
-  const acts = useMemo(() => [...state.past, ...state.hand], [state.past, state.hand])
+  const acts = useMemo(() => {
+    const all = [...state.past, ...state.hand]
+    return [...all, ...banter(all)].sort((a, b) => a.at - b.at)
+  }, [state.past, state.hand])
   const beats = useMemo(() => beatsFor(place, acts), [place, acts])
   const looks = useMemo(() => looksFor(place, acts), [place, acts])
   if (seat === undefined) return null

@@ -21,6 +21,8 @@ const CHANNELS = [
   'lid', 'smileL', 'smileR', 'frown', 'tight', 'browUpL', 'browUpR', 'furrow', 'open', 'part', 'pucker', 'squint',
   // How far the player's own cards are lifted off the felt to be read by them alone.
   'peel',
+  // How far the drink is in the hand, and how far it is tipped to the lips.
+  'hold', 'tip',
 ] as const // biome-ignore format: grouped by limb
 
 export type Channel = (typeof CHANNELS)[number]
@@ -29,7 +31,8 @@ export type Keys = readonly (readonly [time: number, values: Partial<Pose>])[]
 
 export type GestureName =
   | 'peek' | 'check' | 'bet' | 'fold' | 'allin' | 'win' | 'winBig' | 'lose' | 'bust'
-  | 'think' | 'riffle' | 'nod' | 'reveal' | 'greet' | 'cuffs' | 'glasses' | 'stretch' // biome-ignore format: list
+  | 'think' | 'riffle' | 'nod' | 'reveal' | 'greet' | 'cuffs' | 'glasses' | 'stretch'
+  | 'laugh' | 'chat' | 'listen' | 'scoff' | 'sip' | 'wince' // biome-ignore format: list
 
 /** When a hand is on an object, so props and fingers move as one thing. Seconds. */
 export const CONTACT = {
@@ -38,7 +41,11 @@ export const CONTACT = {
   fold: { grip: 0.42, release: 0.78 },
   reveal: { grip: 0.45, release: 1.0 },
   win: { grip: 0.95, release: 1.85 },
+  sip: { grip: 0.6, release: 3.05 },
 } as const
+
+/** Where a drink stands, in the sitter's own frame: right of the right hand, clear of the stack. */
+export const DRINK_AT = { x: -0.3, z: 0.53 }
 
 const both = (values: Partial<Pose>): Partial<Pose> => {
   // Mirror what the right hand does onto the left.
@@ -101,7 +108,7 @@ export const GESTURES: Readonly<Record<GestureName, Keys>> = {
   ],
   allin: [
     [0, {}],
-    [0.35, { lean: -4, hp: -3, furrow: 0.5, lid: 0.12, shrug: 3 }],
+    [0.35, { lean: -4, hp: -3, furrow: 0.5, lid: 0.12, shrug: 3, tight: 0.6, squint: 0.3 }],
     [0.72, { ...both({ rx: 0.0, ry: 0.016, rz: 0.04, rp: 8, rw: -12, rc: 0.1 }), lean: 4, hp: 8, gp: 8, furrow: 0.7 }],
     [1.5, { ...both({ rx: 0.045, ry: 0.016, rz: 0.25, rp: 4, rw: -14, rc: 0.08 }), lean: 15, hp: -2, gp: 4, furrow: 0.8, shrug: 4 }],
     [1.75, { ...both({ rx: 0.0, ry: 0.06, rz: 0.2, rp: -14, rw: -22, rc: 0 }), lean: 10, hp: -6, furrow: 0.6, browUpL: 0.3 }],
@@ -111,29 +118,29 @@ export const GESTURES: Readonly<Record<GestureName, Keys>> = {
   ],
   win: [
     [0, {}],
-    [0.35, { ...smile(0.6), ...brows(0.5), hp: -3 }],
+    [0.35, { ...smile(0.6), ...brows(0.5), hp: -3, part: 0.5, squint: 0.3 }],
     [0.95, { ...both({ rx: 0.02, ry: 0.02, rz: 0.24, rp: 4, rw: -26, rr: 12, rc: 0.2 }), lean: 13, ...smile(0.8), hp: 5, gp: 8 }],
-    [1.85, { ...both({ rx: 0.05, ry: 0.016, rz: 0.04, rp: 6, rw: -30, rr: 14, rc: 0.3 }), lean: 2, ...smile(0.85), hp: 7, gp: 10 }],
-    [2.4, { ...smile(0.8), lean: -2, hp: -2, hr: 3 }],
+    [1.85, { ...both({ rx: 0.05, ry: 0.016, rz: 0.04, rp: 6, rw: -30, rr: 14, rc: 0.3 }), lean: 2, ...smile(0.85), hp: 7, gp: 10, part: 0.6, squint: 0.5 }],
+    [2.4, { ...smile(0.8), lean: -2, hp: -2, hr: 3, part: 0.4, squint: 0.4 }],
     [3.6, { ...smile(0.4) }],
     [4.6, {}],
   ],
   // A held breath, then it lands: up out of the chair back, one fist, and then the chips.
   winBig: [
     [0, {}],
-    [0.22, { lean: 3, ...brows(0.9), lid: -0.12, hp: -2 }],
-    [0.6, { rx: -0.05, ry: 0.34, rz: -0.14, rr: 75, rc: 1, rg: 0.5, lean: -8, hp: -11, ...smile(1), ...brows(0.6), shrug: 8, lid: 0.15 }],
-    [0.82, { rx: -0.04, ry: 0.24, rz: -0.1, rp: 12, rr: 75, rc: 1, rg: 0.5, lean: -2, hp: -3, ...smile(1), shrug: 4, lid: 0.3 }],
-    [1.04, { rx: -0.05, ry: 0.33, rz: -0.13, rr: 75, rc: 1, rg: 0.5, lean: -6, hp: -8, ...smile(1), shrug: 7, lid: 0.2 }],
-    [1.7, { ry: 0.1, rz: -0.02, rr: 20, rc: 0.5, lean: -3, ...smile(0.95), hp: -2 }],
-    [2.5, { ...smile(0.9), lean: 2 }],
-    [4.2, { ...smile(0.5) }],
+    [0.22, { lean: 3, ...brows(0.9), lid: -0.12, hp: -2, open: 0.25, pucker: 0.3 }],
+    [0.6, { rx: -0.05, ry: 0.34, rz: -0.14, rr: 75, rc: 1, rg: 0.5, lean: -8, hp: -11, ...smile(1), ...brows(0.6), shrug: 8, lid: 0.15, open: 0.85, part: 0.8, squint: 0.7 }],
+    [0.82, { rx: -0.04, ry: 0.24, rz: -0.1, rp: 12, rr: 75, rc: 1, rg: 0.5, lean: -2, hp: -3, ...smile(1), shrug: 4, lid: 0.3, open: 0.45, part: 0.9, squint: 0.9 }],
+    [1.04, { rx: -0.05, ry: 0.33, rz: -0.13, rr: 75, rc: 1, rg: 0.5, lean: -6, hp: -8, ...smile(1), shrug: 7, lid: 0.2, open: 0.75, part: 0.9, squint: 0.8 }],
+    [1.7, { ry: 0.1, rz: -0.02, rr: 20, rc: 0.5, lean: -3, ...smile(0.95), hp: -2, open: 0.35, part: 0.8, squint: 0.6 }],
+    [2.5, { ...smile(0.9), lean: 2, part: 0.6, squint: 0.4 }],
+    [4.2, { ...smile(0.5), part: 0.2 }],
     [5.4, {}],
   ],
   lose: [
     [0, {}],
-    [0.3, { lid: 0.25, tight: 0.8, hp: 2 }],
-    [0.9, { lid: 0.75, frown: 0.7, tight: 0.5, hp: 13, lean: 3, shrug: -4 }],
+    [0.3, { lid: 0.25, tight: 0.8, hp: 2, furrow: 0.4 }],
+    [0.9, { lid: 0.75, frown: 0.7, tight: 0.5, hp: 13, lean: 3, shrug: -4, pucker: 0.25 }],
     [1.5, { lid: 0.6, frown: 0.8, hp: 10, hy: 6, shrug: -5 }],
     [1.9, { lid: 0.4, frown: 0.7, hp: 6, hy: -6, shrug: -4 }],
     [2.4, { lid: 0.2, frown: 0.5, hp: 2, hy: 3, lean: -4, shrug: -2 }],
@@ -142,19 +149,19 @@ export const GESTURES: Readonly<Record<GestureName, Keys>> = {
   // Hands to the head, then a nod to the table: beaten, not broken.
   bust: [
     [0, {}],
-    [0.5, { ...brows(0.9), lid: -0.1, lean: -3, hp: -3 }],
+    [0.5, { ...brows(0.9), lid: -0.1, lean: -3, hp: -3, open: 0.55 }],
     [1.2, { ...both({ rx: 0.1, ry: 0.27, rz: -0.2, rp: 6, rw: 6, rr: 150, rc: 0.22 }), lean: 9, hp: 22, lid: 0.9, frown: 0.8 }],
     [2.4, { ...both({ rx: 0.1, ry: 0.265, rz: -0.2, rp: 6, rw: 6, rr: 150, rc: 0.22 }), lean: 10, hp: 24, lid: 0.9, frown: 0.8 }],
     [3.3, { lean: -3, hp: -2, frown: 0.2, tight: 0.6, lid: 0.1 }],
     [3.7, { hp: 9, tight: 0.5 }],
-    [4.1, { hp: -1, smileL: 0.3 }],
+    [4.1, { hp: -1, smileL: 0.3, part: 0.2 }],
     [5, {}],
   ],
   // Chin on a loose fist, elbow staying on the rail.
   think: [
     [0, {}],
     [0.75, { rx: 0.1, ry: 0.21, rz: -0.21, rp: 28, rr: 120, rc: 0.62, rg: 0.2, lean: 7, twist: 3, hp: 5, hr: -3, gp: 7, furrow: 0.25 }],
-    [1.7, { rx: 0.1, ry: 0.21, rz: -0.21, rp: 30, rr: 120, rc: 0.7, rg: 0.2, lean: 8, twist: 3, hp: 4, hr: -4, gp: 6, furrow: 0.5, lid: 0.12 }],
+    [1.7, { rx: 0.1, ry: 0.21, rz: -0.21, rp: 30, rr: 120, rc: 0.7, rg: 0.2, lean: 8, twist: 3, hp: 4, hr: -4, gp: 6, furrow: 0.5, lid: 0.12, pucker: 0.35, squint: 0.3 }],
     [3.1, { rx: 0.1, ry: 0.212, rz: -0.208, rp: 28, rr: 120, rc: 0.58, rg: 0.2, lean: 7, twist: 2, hp: 2, hr: -2, gp: 1, furrow: 0.3 }],
     [4, {}],
   ],
@@ -185,7 +192,7 @@ export const GESTURES: Readonly<Record<GestureName, Keys>> = {
   ],
   greet: [
     [0, {}],
-    [0.4, { ry: 0.24, rz: -0.12, rp: -6, rw: -8, rc: 0.08, ...smile(0.6), ...brows(0.5), hp: 5 }],
+    [0.4, { ry: 0.24, rz: -0.12, rp: -6, rw: -8, rc: 0.08, ...smile(0.6), ...brows(0.5), hp: 5, part: 0.5, squint: 0.3 }],
     [0.8, { ry: 0.25, rz: -0.12, rp: -8, rw: 10, rc: 0.08, ...smile(0.7), hp: -2 }],
     [1.6, { ...smile(0.4) }],
     [2.4, {}],
@@ -208,6 +215,70 @@ export const GESTURES: Readonly<Record<GestureName, Keys>> = {
     [0.8, { lean: -8, shrug: 9, hr: 10, hp: -4, lid: 0.35 }],
     [1.5, { lean: -8, shrug: 2, hr: -10, hp: -3, lid: 0.4 }],
     [2.4, {}],
+  ],
+  // Head back, shoulders going, mouth wide; it comes in two waves.
+  laugh: [
+    [0, {}],
+    [0.18, { ...smile(0.7), part: 0.6, squint: 0.5, hp: -3 }],
+    [0.42, { ...smile(1), open: 0.75, part: 0.9, squint: 0.9, hp: -12, lean: -5, shrug: 6, ...brows(0.35) }],
+    [0.62, { ...smile(1), open: 0.4, part: 0.9, squint: 0.9, hp: -8, lean: -3, shrug: 2 }],
+    [0.84, { ...smile(1), open: 0.7, part: 0.9, squint: 0.9, hp: -11, lean: -5, shrug: 6 }],
+    [1.06, { ...smile(1), open: 0.35, part: 0.9, squint: 0.8, hp: -6, lean: -2, shrug: 2 }],
+    [1.3, { ...smile(0.95), open: 0.55, part: 0.8, squint: 0.8, hp: -7, lean: -3, shrug: 4 }],
+    [1.9, { ...smile(0.8), part: 0.6, squint: 0.5, hp: 2, lean: 2 }],
+    [2.8, { ...smile(0.45), part: 0.2 }],
+    [3.4, {}],
+  ],
+  // A remark across the table: the brows go up, the mouth makes a few shapes, a hand turns over.
+  chat: [
+    [0, {}],
+    [0.25, { ...brows(0.4), hp: -2, hy: 4, part: 0.3 }],
+    [0.45, { open: 0.3, part: 0.5, ...smile(0.25), ry: 0.05, rz: 0.06, rr: 40, rw: -10, rc: 0.2 }],
+    [0.65, { open: 0.08, pucker: 0.4, ry: 0.07, rz: 0.08, rr: 55, rw: -14, rc: 0.15, hp: 2 }],
+    [0.85, { open: 0.35, part: 0.6, ...smile(0.35), ry: 0.07, rz: 0.08, rr: 60, rw: -16, rc: 0.15, ...brows(0.5) }],
+    [1.05, { open: 0.12, part: 0.3, ry: 0.06, rz: 0.07, rr: 50, rc: 0.2, hp: -1 }],
+    [1.25, { open: 0.28, part: 0.5, ...smile(0.5), ry: 0.05, rz: 0.06, rr: 40, rc: 0.2, hr: 3 }],
+    [1.55, { ...smile(0.55), part: 0.35, squint: 0.3, ...brows(0.3) }],
+    [2.4, { ...smile(0.25) }],
+    [3, {}],
+  ],
+  // Being talked to: a tilt, a small nod, the eyes kind.
+  listen: [
+    [0, {}],
+    [0.4, { hr: 5, hp: 2, ...brows(0.25), ...smile(0.2) }],
+    [1.0, { hr: 6, hp: 7, ...smile(0.3), squint: 0.2 }],
+    [1.3, { hr: 5, hp: 0, ...smile(0.35) }],
+    [2.2, { hr: 3, ...smile(0.25) }],
+    [2.8, {}],
+  ],
+  // One short breath through the nose at somebody else's luck.
+  scoff: [
+    [0, {}],
+    [0.2, { smileL: 0.6, hy: -6, hp: -4, browUpR: 0.5, lid: 0.15, tight: 0.3 }],
+    [0.34, { smileL: 0.8, hy: -9, hp: -7, browUpR: 0.6, lid: 0.25, shrug: 3, part: 0.2 }],
+    [0.8, { smileL: 0.5, hy: -4, hp: -2, browUpR: 0.4, lid: 0.15 }],
+    [1.6, {}],
+  ],
+  // The glass comes up from the rail, the head meets it, and it goes back where it was.
+  sip: [
+    [0, {}],
+    [0.58, { rx: -0.135, ry: 0.0, rz: 0.1, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 6, gp: 8, twist: -4 }],
+    [0.62, { rx: -0.135, ry: 0.0, rz: 0.1, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 6, gp: 8, twist: -4, hold: 1 }],
+    [0.8, { rx: -0.135, ry: 0.004, rz: 0.1, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 4, gp: 4, twist: -4, hold: 1 }],
+    [1.35, { rx: 0.115, ry: 0.31, rz: -0.1, rp: 18, rw: 8, rr: 80, rc: 0.62, rg: 0.1, hp: -6, gp: -2, lid: 0.35, pucker: 0.5, hold: 1, tip: 0.45 }],
+    [1.85, { rx: 0.115, ry: 0.325, rz: -0.1, rp: 30, rw: 8, rr: 80, rc: 0.62, rg: 0.1, hp: -12, gp: -4, lid: 0.5, pucker: 0.6, hold: 1, tip: 1 }],
+    [2.3, { rx: 0.1, ry: 0.2, rz: -0.08, rp: 14, rw: 4, rr: 78, rc: 0.62, rg: 0.1, hp: -2, tight: 0.4, hold: 1, tip: 0.2 }],
+    [2.85, { rx: -0.135, ry: 0.006, rz: 0.1, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, tight: 0.2, twist: -4, hold: 1 }],
+    [3.0, { rx: -0.135, ry: 0.0, rz: 0.1, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, twist: -4, hold: 1 }],
+    [3.05, { rx: -0.135, ry: 0.0, rz: 0.1, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, twist: -4 }],
+    [3.7, {}],
+  ],
+  // Somebody else's bad beat, felt from across the table.
+  wince: [
+    [0, {}],
+    [0.18, { squint: 0.8, tight: 0.6, frown: 0.4, furrow: 0.7, hp: -4, lean: -3, smileR: 0.3 }],
+    [0.7, { squint: 0.6, tight: 0.5, frown: 0.3, furrow: 0.5, hp: -2, hy: -5 }],
+    [1.6, {}],
   ],
 } // biome-ignore format: one key a line reads as a timeline
 
@@ -280,13 +351,15 @@ export interface Look {
 }
 
 const HANDS = /^(r|l)(x|y|z|p|w|r|c|g)$/
+/** Channels that say where a thing is, not how big a gesture is: never scaled. */
+const PROPS = new Set<Channel>(['peel', 'hold', 'tip'])
 
 export function addGesture(pose: Pose, name: GestureName, t: number, manner: Manner): void {
   const keys = GESTURES[name]
   for (const channel of CHANNELS) {
     const value = channelAt(keys, channel, t)
     if (value !== 0)
-      pose[channel] += HANDS.test(channel) || channel === 'peel' ? value : value * manner.size
+      pose[channel] += HANDS.test(channel) || PROPS.has(channel) ? value : value * manner.size
   }
 }
 
@@ -375,6 +448,9 @@ export function poseAt(
   pose.hp += Math.sin(t * 0.53 + p * 2) * 0.9 - breath * 0.4
   pose.rc += Math.max(0, Math.sin(t * 0.9 + p)) * 0.06
   pose.lc += Math.max(0, Math.sin(t * 0.7 + p * 2)) * 0.06
+
+  pose.part += Math.max(0, Math.sin(t * 0.37 + p * 4)) * 0.1
+  pose.squint += (pose.smileL + pose.smileR) * 0.25
 
   const { eyes, head } = gazeAt(looks, t)
   pose.hy += head.yaw * 0.62

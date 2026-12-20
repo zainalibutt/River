@@ -1,0 +1,229 @@
+/**
+ * The small things on the rail: what each player drinks from.
+ *
+ * Each is turned on a lathe from a profile in centimetres and stands on its own base, so it
+ * can be set on the felt or put in a hand with one transform.
+ */
+
+import * as THREE from 'three'
+import type { Drink } from './cast'
+
+type Profile = readonly (readonly [radius: number, height: number])[]
+
+const turn = (profile: Profile, segments = 22) =>
+  new THREE.LatheGeometry(
+    profile.map(([r, h]) => new THREE.Vector2(r / 100, h / 100)),
+    segments,
+  )
+
+const glass = new THREE.MeshStandardMaterial({
+  color: '#dfe9ea',
+  roughness: 0.05,
+  metalness: 0,
+  transparent: true,
+  opacity: 0.28,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+})
+const china = new THREE.MeshStandardMaterial({ color: '#efe8dc', roughness: 0.3 })
+const gilt = new THREE.MeshStandardMaterial({ color: '#d9a648', roughness: 0.3, metalness: 1 })
+const pour = (colour: string, opacity = 0.85) =>
+  new THREE.MeshStandardMaterial({
+    color: colour,
+    roughness: 0.15,
+    transparent: opacity < 1,
+    opacity,
+  })
+
+/** A cylinder of drink standing inside a vessel, up to a given height. */
+const liquid = (radius: number, from: number, to: number, colour: string, opacity?: number) => {
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius / 100, (radius * 0.97) / 100, (to - from) / 100, 20),
+    pour(colour, opacity),
+  )
+  mesh.position.y = (from + to) / 200
+  return mesh
+}
+
+export function makeDrink(kind: Drink): THREE.Group {
+  const group = new THREE.Group()
+  const add = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
+    const mesh = new THREE.Mesh(geometry, material)
+    mesh.castShadow = material !== glass
+    group.add(mesh)
+    return mesh
+  }
+  if (kind === 'tumbler') {
+    add(
+      turn([
+        [0, 0],
+        [3.4, 0],
+        [3.6, 0.3],
+        [3.8, 8.4],
+        [3.55, 8.4],
+        [3.35, 1.2],
+        [0, 1.2],
+      ]),
+      glass,
+    )
+    group.add(liquid(3.3, 1.2, 3.6, '#b8691d'))
+    const ice = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.024, 0.026), pour('#e8f3f5', 0.55))
+    ice.position.set(0.005, 0.035, -0.004)
+    ice.rotation.set(0.3, 0.6, 0.2)
+    group.add(ice)
+  } else if (kind === 'martini') {
+    add(
+      turn([
+        [0, 0],
+        [3.6, 0],
+        [3.6, 0.3],
+        [0.4, 0.6],
+        [0.35, 9],
+        [5.4, 15],
+        [5.1, 15],
+        [0.2, 9.6],
+        [0, 9.6],
+      ]),
+      glass,
+    )
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.043, 0.042, 20, 1, false),
+      pour('#e9dfb4', 0.7),
+    )
+    cone.rotation.x = Math.PI
+    cone.position.y = 0.124
+    group.add(cone)
+    const olive = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 10, 8), pour('#5c7a2a', 1))
+    olive.position.set(0.006, 0.112, 0)
+    group.add(olive)
+  } else if (kind === 'tea') {
+    add(
+      turn(
+        [
+          [0, 0],
+          [7.2, 0],
+          [7.4, 0.6],
+          [6.6, 0.9],
+          [0, 0.9],
+        ],
+        28,
+      ),
+      china,
+    )
+    const cup = add(
+      turn(
+        [
+          [0, 0.9],
+          [2.4, 0.9],
+          [2.6, 1.3],
+          [4.3, 4],
+          [4.8, 6.2],
+          [4.55, 6.2],
+          [4.1, 4.2],
+          [0, 1.6],
+        ],
+        26,
+      ),
+      china,
+    )
+    cup.castShadow = true
+    add(
+      turn(
+        [
+          [4.82, 6.0],
+          [4.86, 6.25],
+          [4.6, 6.3],
+        ],
+        26,
+      ),
+      gilt,
+    )
+    const handle = new THREE.Mesh(
+      new THREE.TorusGeometry(0.014, 0.0035, 6, 14, Math.PI * 1.3),
+      china,
+    )
+    handle.position.set(0.05, 0.04, 0)
+    handle.rotation.z = -Math.PI * 0.65
+    group.add(handle)
+    group.add(liquid(4.2, 4.0, 5.4, '#7a3f1a', 1))
+  } else if (kind === 'mug') {
+    add(
+      turn(
+        [
+          [0, 0],
+          [4.2, 0],
+          [4.4, 0.4],
+          [4.4, 9.4],
+          [3.9, 9.4],
+          [3.9, 1],
+          [0, 1],
+        ],
+        24,
+      ),
+      pour('#e3b34a', 1),
+    )
+    const handle = new THREE.Mesh(
+      new THREE.TorusGeometry(0.025, 0.006, 8, 16, Math.PI),
+      pour('#e3b34a', 1),
+    )
+    handle.position.set(0.044, 0.05, 0)
+    handle.rotation.z = -Math.PI / 2
+    group.add(handle)
+    group.add(liquid(3.85, 1, 8, '#3b2216', 1))
+  } else if (kind === 'cup') {
+    add(
+      turn(
+        [
+          [0, 0],
+          [2.3, 0],
+          [2.6, 0.5],
+          [3.3, 4.6],
+          [3.0, 4.6],
+          [2.3, 0.9],
+          [0, 0.9],
+        ],
+        22,
+      ),
+      pour('#3d4a45', 1),
+    )
+    group.add(liquid(2.9, 0.9, 3.6, '#b9a35a', 1))
+  } else {
+    add(
+      turn(
+        [
+          [0, 0],
+          [5.6, 0],
+          [5.8, 0.5],
+          [5.0, 0.8],
+          [0, 0.8],
+        ],
+        26,
+      ),
+      china,
+    )
+    add(
+      turn(
+        [
+          [0, 0.8],
+          [1.8, 0.8],
+          [2.9, 3.0],
+          [3.3, 5.6],
+          [3.0, 5.6],
+          [2.6, 3.0],
+          [0, 1.4],
+        ],
+        24,
+      ),
+      china,
+    )
+    const handle = new THREE.Mesh(
+      new THREE.TorusGeometry(0.011, 0.003, 6, 12, Math.PI * 1.2),
+      china,
+    )
+    handle.position.set(0.034, 0.033, 0)
+    handle.rotation.z = -Math.PI * 0.6
+    group.add(handle)
+    group.add(liquid(2.9, 3.0, 4.8, '#2a160d', 1))
+  }
+  return group
+}

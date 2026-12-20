@@ -1,7 +1,7 @@
 /** Where everything at the table is, and the demonstration hand the lab plays. */
 
 import { CAST_IDS, STYLISED_CAST, type StylisedId } from './cast'
-import { type Beat, CONTACT, type GestureName, gestureLength, type Look } from './motion'
+import { type Beat, CONTACT, chance, type GestureName, gestureLength, type Look } from './motion'
 import { FELT } from './rig'
 
 export const TABLE = { rx: 1.12, rz: 0.72 }
@@ -71,7 +71,8 @@ export type Act =
   | { at: number; kind: 'reveal'; seat: number }
   /** Without an amount, the whole of the middle. */
   | { at: number; kind: 'win'; seat: number; big: boolean; amount?: number }
-  | { at: number; kind: 'mood'; seat: number; gesture: GestureName }
+  /** `to` is who it is meant for: they get looked at, and they look back. */
+  | { at: number; kind: 'mood'; seat: number; gesture: GestureName; to?: number }
 
 /**
  * A whole hand, chosen to use every part of the performance.
@@ -210,13 +211,69 @@ export function looksFor(seat: number, hand: readonly Act[]): Look[] {
     else if (act.kind === 'deal')
       add(act.at + late, fromSeat(seat, PLACE.cards.x, FELT, PLACE.cards.z))
     else if (act.kind === 'reveal') add(act.at + late + 0.4, fromSeat(act.seat, 0, FELT, 0.75))
-    else if (act.kind === 'mood') continue
-    else if (act.seat !== seat) add(act.at + late, faceOf(act.seat))
+    else if (act.kind === 'mood') {
+      if (act.to === undefined) continue
+      if (act.seat === seat) add(act.at + 0.1, faceOf(act.to))
+      else if (act.to === seat) add(act.at + late * 0.5, faceOf(act.seat))
+      else if (act.gesture === 'laugh' || act.gesture === 'chat')
+        add(act.at + late + 0.2, faceOf(act.seat))
+    } else if (act.seat !== seat) add(act.at + late, faceOf(act.seat))
     else if (act.kind === 'turn') add(act.at, (seat + Math.floor(act.at)) % 2 ? POT : [0, FELT, 0])
     else if (act.kind === 'bet' || act.kind === 'allin')
       add(contact(act).release + 0.3, faceOf((seat + 1) % 6))
   }
   return looks.sort((a, b) => a.at - b.at)
+}
+
+const PLAYERS = 6
+
+/**
+ * What the table says to itself between the cards.
+ *
+ * Only what everybody saw goes in: who folded, who won, how big it was. Nobody reacts to a
+ * card they have not been shown, so nothing here can tell the viewer more than the felt does.
+ */
+export function banter(acts: readonly Act[]): Act[] {
+  const out: Act[] = []
+  const busy = new Map<number, number>()
+  const free = (seat: number, at: number, length: number) => {
+    if ((busy.get(seat) ?? Number.NEGATIVE_INFINITY) > at) return false
+    busy.set(seat, at + length)
+    return true
+  }
+  const hands = acts.filter((act) => act.kind === 'deal')
+  // Nothing during a deal and the peeks that follow it: everybody is busy with their own cards.
+  const quiet = (at: number) => hands.some((deal) => at > deal.at - 0.5 && at < deal.at + 4.5)
+  const pick = (n: number, k: number) => Math.floor(chance(n * 7.13, k) * PLAYERS)
+  const say = (at: number, seat: number, to: number, gesture: GestureName, reply: GestureName) => {
+    if (seat === to || seat >= PLAYERS || to >= PLAYERS || quiet(at) || quiet(at + 3)) return
+    if (!free(seat, at, gestureLength(gesture)) || !free(to, at + 0.35, gestureLength(reply)))
+      return
+    out.push(
+      { at, kind: 'mood', seat, gesture, to },
+      { at: at + 0.35, kind: 'mood', seat: to, gesture: reply, to: seat },
+    )
+  }
+  for (const act of acts) {
+    if ('seat' in act && act.kind !== 'mood')
+      busy.set(act.seat, Math.max(busy.get(act.seat) ?? 0, act.at + actLength(act)))
+    const n = Math.round(act.at * 10)
+    if (act.kind === 'fold' && act.seat < PLAYERS && chance(n, 1) < 0.45) {
+      const near = (act.seat + (chance(n, 2) < 0.5 ? 1 : PLAYERS - 1)) % PLAYERS
+      say(act.at + 2.6, act.seat, near, 'chat', 'listen')
+    } else if (act.kind === 'win' && act.seat < PLAYERS) {
+      // A big pot gets a laugh from one side of the table and a wince from the other.
+      const a = (act.seat + 1 + pick(n, 3)) % PLAYERS
+      const b = (a + 2) % PLAYERS
+      const at = act.at + (act.big ? 3.4 : 2.2)
+      if (a !== act.seat && free(a, at, gestureLength('laugh')))
+        out.push({ at, kind: 'mood', seat: a, gesture: act.big ? 'laugh' : 'scoff', to: act.seat })
+      if (act.big && b !== act.seat && free(b, at + 0.3, gestureLength('wince')))
+        out.push({ at: at + 0.3, kind: 'mood', seat: b, gesture: 'wince', to: act.seat })
+      if (!act.big && chance(n, 4) < 0.6) say(act.at + 5.2, pick(n, 5), pick(n, 6), 'chat', 'laugh')
+    }
+  }
+  return out
 }
 
 export const actLength = (act: Act): number =>
