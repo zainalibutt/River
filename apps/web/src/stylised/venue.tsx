@@ -11,6 +11,7 @@ import { type Clock, fetchCast } from './character'
 import { TableFeed } from './feed'
 import { Filming } from './lens'
 import { placeOf } from './live'
+import { Soundtrack } from './soundtrack'
 import { HERO, HERO_AT, SEATS } from './stage'
 import { NightTable } from './table'
 import type { Mood } from './train'
@@ -128,6 +129,7 @@ function Room({
     <>
       <NightTable state={state} clock={clock} occupied={places} mood={mood} />
       <Filming hand={state.hand} clock={clock} still={still} mood={mood} />
+      <Soundtrack hand={state.hand} clock={clock} />
       <Plates seatIds={seatIds} seatRefs={seatRefs} heroSeat={heroSeat} />
       {sittableSeats.map((seat) => {
         const at = SEATS[placeOf(seat, heroSeat, seats) ?? -1]

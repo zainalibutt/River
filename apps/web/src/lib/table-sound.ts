@@ -163,6 +163,15 @@ class TableSound {
     )
   }
 
+  /**
+   * Where a room may send sound of its own, once a person has let audio start: it goes through
+   * the same master level, so muting the table mutes it too.
+   */
+  output(): { context: AudioContext; master: GainNode } | null {
+    if (this.context === null || this.master === null) return null
+    return { context: this.context, master: this.master }
+  }
+
   /** Play an effect, a touch varied in pitch so a run of the same one does not machine-gun. */
   play(effect: SoundEffect, volume = 1): void {
     const context = this.context

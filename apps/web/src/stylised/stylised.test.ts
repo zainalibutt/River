@@ -11,6 +11,7 @@ import { LiveTable, placeOf } from './live'
 import { addGesture, GESTURES, type GestureName, gestureLength, poseAt, rest } from './motion'
 import { holeAt, pilesAt } from './pieces'
 import { applyPose, createRig, type Rig, tableFloor } from './rig'
+import { due, score } from './sound'
 import { beatsFor, contact, DEMO_HAND, DEMO_LENGTH, DEMO_STACKS, HERO, looksFor } from './stage'
 
 const names = Object.keys(GESTURES) as GestureName[]
@@ -446,5 +447,30 @@ describe('the game table feeding the room', () => {
     watching.tell(0, news({ stacks: blinds, moments: [first], holeSeats: out }))
     watching.tell(6, news({ stacks: blinds, moments: [first], holeSeats: out, board }))
     expect(cuesFor(watching.live.state.hand).length).toBe(1)
+  })
+})
+
+describe('the sound', () => {
+  it('scores a hand the same way every time, in time order', () => {
+    const a = score(DEMO_HAND)
+    expect(score(DEMO_HAND)).toEqual(a)
+    for (let i = 1; i < a.length; i++)
+      expect(a[i]?.at ?? 0).toBeGreaterThanOrEqual(a[i - 1]?.at ?? 0)
+    expect(a.some((hit) => hit.effect === 'card_deal')).toBe(true)
+    expect(a.some((hit) => hit.effect === 'pot_push')).toBe(true)
+  })
+
+  it('makes a sound for a card only once it is shown being turned', () => {
+    // A face-down card going round makes no flip: only the board and a reveal turn cards over.
+    const hits = score(DEMO_HAND).filter((hit) => hit.effect === 'card_flip')
+    const turned = DEMO_HAND.filter((act) => act.kind === 'board' || act.kind === 'reveal')
+    for (const hit of hits)
+      expect(turned.some((act) => hit.at >= act.at && hit.at < act.at + 2)).toBe(true)
+  })
+
+  it('plays nothing for a jump in time, so a seek is not a burst', () => {
+    const hits = score(DEMO_HAND)
+    expect(due(hits, 0, 60)).toEqual([])
+    expect(due(hits, 30, 30.1).every((hit) => hit.at > 30 && hit.at <= 30.1)).toBe(true)
   })
 })

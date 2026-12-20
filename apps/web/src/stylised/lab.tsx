@@ -9,6 +9,7 @@ import { EngineTable } from './engine-table'
 import { Filming } from './lens'
 import { LiveTable, type TableState } from './live'
 import { GESTURES, type GestureName, gestureLength } from './motion'
+import { Soundtrack } from './soundtrack'
 import {
   DEMO_BOARD,
   DEMO_HAND,
@@ -256,7 +257,10 @@ export function StylisedLab() {
         <Rail clock={clock} playing={playing} speed={speed} length={length} />
         {solo || view !== 'live' ? <Aim shot={shot} /> : null}
         {mode === 'table' && view === 'live' ? (
-          <Filming hand={DEMO_HAND} clock={clock} still={still} mood={MOOD} />
+          <>
+            <Filming hand={DEMO_HAND} clock={clock} still={still} mood={MOOD} />
+            <Soundtrack hand={DEMO_HAND} clock={clock} />
+          </>
         ) : null}
         <Gauge onMeter={onMeter} />
         <Suspense fallback={null}>
