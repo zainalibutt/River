@@ -8,8 +8,6 @@ import { Cards, Chips, type Hands } from './pieces'
 import { banter, beatsFor, DEALER, dealerBeats, dealerLooks, HERO, looksFor, SEATS } from './stage'
 import { type Mood, Train } from './train'
 
-const EVERYBODY: readonly number[] = SEATS.map((seat) => seat.index)
-
 function Player({
   place,
   state,
@@ -68,7 +66,7 @@ function Conductor({ state, clock }: { state: TableState; clock: RefObject<Clock
 export function NightTable({
   state,
   clock,
-  occupied = EVERYBODY,
+  occupied = SEATS.map((seat) => seat.index),
   mood,
 }: {
   state: TableState

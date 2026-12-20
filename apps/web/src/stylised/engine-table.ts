@@ -1,6 +1,6 @@
 import { type BotSkill, type Card, type SessionStep, SoloSession } from '@river/engine'
 import type { LiveTable } from './live'
-import { HERO } from './stage'
+import { HERO, SEATS } from './stage'
 
 /**
  * River's own engine playing at the lab's table: real rules, real side pots, bots in every
@@ -33,17 +33,19 @@ export class EngineTable {
     this.sittings++
     return new SoloSession({
       rngSeed: `${this.seed}:${this.hands}`,
-      seats: Array.from({ length: HERO + 1 }, (_, i) => ({
-        id: String(i),
-        name: String(i),
-        botSkill: SKILLS[i % SKILLS.length] as BotSkill,
+      seats: [...SEATS.map((seat) => seat.index), HERO].map((place) => ({
+        id: String(place),
+        name: String(place),
+        botSkill: SKILLS[place % SKILLS.length] as BotSkill,
       })),
     })
   }
 
   /** What the engine says every place has, for anybody checking the picture against it. */
   truth(): number[] {
-    return this.session.view().seats.map((seat) => seat.stack)
+    const by = new Array<number>(HERO + 1).fill(0)
+    for (const seat of this.session.view().seats) by[Number(seat.id)] = seat.stack
+    return by
   }
 
   get idle(): boolean {
@@ -135,7 +137,8 @@ export class EngineTable {
         )
         const won = new Set(step.potAwards.map((award) => Number(award.seatId)))
         let at = now
-        for (const [place, seat] of this.session.view().seats.entries()) {
+        for (const seat of this.session.view().seats) {
+          const place = Number(seat.id)
           if (folded.has(place) || seat.hole === null || seat.hole.length < 2) continue
           live.reveal(at, place, [code(seat.hole[0] as Card), code(seat.hole[1] as Card)])
           at += 1.1

@@ -11,6 +11,7 @@ import { LiveTable, type TableState } from './live'
 import { GESTURES, type GestureName, gestureLength } from './motion'
 import { Soundtrack } from './soundtrack'
 import {
+  arrange,
   DEMO_BOARD,
   DEMO_HAND,
   DEMO_LENGTH,
@@ -27,8 +28,17 @@ import { Train } from './train'
 /**
  * The visual workbench. Everything on it is driven by one clock that can be stopped, slowed
  * or dragged, and by the address bar, so a frame somebody is arguing about has a link:
- * ?mode=table|solo&t=12.5&view=seat&who=wren&gesture=bet&paused=1&clean=1
+ * ?mode=table|solo|engine&seats=6|7|9&t=12.5&view=seat&who=wren&gesture=bet&paused=1&clean=1
  */
+
+/** ?seats=9 sets the carriage for a nine-seat table; the written hand still plays six of them. */
+arrange(
+  Number(
+    (typeof window === 'undefined'
+      ? null
+      : new URLSearchParams(window.location.search).get('seats')) ?? 7,
+  ) - 1,
+)
 
 type Shot = { at: [number, number, number]; aim: [number, number, number]; fov: number }
 const SEAT_SHOTS: Record<string, Shot> = {}

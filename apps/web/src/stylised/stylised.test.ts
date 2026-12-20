@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { CAST_IDS, STYLISED_CAST } from './cast'
 import { handful, TALLEST } from './chips'
-import { CHAIR, cuesFor, deciding, shotAt } from './director'
+import { chair, cuesFor, deciding, shotAt } from './director'
 import { EngineTable } from './engine-table'
 import { TableFeed, type TableNews } from './feed'
 import { LiveTable, placeOf } from './live'
@@ -12,7 +12,19 @@ import { addGesture, GESTURES, type GestureName, gestureLength, poseAt, rest } f
 import { holeAt, pilesAt } from './pieces'
 import { applyPose, createRig, type Rig, tableFloor } from './rig'
 import { due, score } from './sound'
-import { beatsFor, contact, DEMO_HAND, DEMO_LENGTH, DEMO_STACKS, HERO, looksFor } from './stage'
+import {
+  arrange,
+  beatsFor,
+  contact,
+  DEMO_HAND,
+  DEMO_LENGTH,
+  DEMO_STACKS,
+  dealOrder,
+  HERO,
+  layoutFor,
+  looksFor,
+  SEATS,
+} from './stage'
 
 const names = Object.keys(GESTURES) as GestureName[]
 const sum = (piles: readonly { amount: number }[]) =>
@@ -176,13 +188,13 @@ describe('the camera', () => {
     for (const [from, to] of spans)
       for (let t = from; t <= to; t += 0.1)
         expect(
-          Math.hypot(...shotAt(cues, t, false).at.map((v, i) => v - (CHAIR.at[i] ?? 0))),
+          Math.hypot(...shotAt(cues, t, false).at.map((v, i) => v - (chair().at[i] ?? 0))),
         ).toBeLessThan(0.006)
   })
 
   it('does not move at all for somebody who asked it not to', () => {
     const cues = cuesFor(DEMO_HAND)
-    const still = { ...CHAIR, focus: CHAIR.aim, blur: 0, dim: 0 }
+    const still = { ...chair(), focus: chair().aim, blur: 0, dim: 0 }
     for (let t = 0; t < DEMO_LENGTH; t += 0.5) expect(shotAt(cues, t, true)).toEqual(still)
   })
 
@@ -483,5 +495,47 @@ describe('the sound', () => {
     const hits = score(DEMO_HAND)
     expect(due(hits, 0, 60)).toEqual([])
     expect(due(hits, 30, 30.1).every((hit) => hit.at > 30 && hit.at <= 30.1)).toBe(true)
+  })
+})
+
+describe('the carriage for each size of table', () => {
+  it('has a chair for everybody, each a shoulder-width from the next and in the viewer\'s picture', () => {
+    for (let others = 1; others <= HERO; others++) {
+      const layout = layoutFor(others)
+      expect(layout.seats).toHaveLength(others)
+      expect(new Set(layout.seats.map((seat) => seat.id)).size).toBe(others)
+      for (const [i, seat] of layout.seats.entries()) {
+        const next = layout.seats[i + 1]
+        if (next !== undefined)
+          expect(Math.hypot(seat.x - next.x, seat.z - next.z)).toBeGreaterThan(0.5)
+        // Inside the chair shot at 16:9, with a shoulder to spare.
+        arrange(others)
+        const shot = chair()
+        const across = Math.atan2(Math.abs(seat.x) + 0.25, shot.at[2] - seat.z) * (180 / Math.PI)
+        const half = Math.atan(Math.tan((shot.fov * Math.PI) / 360) * (16 / 9)) * (180 / Math.PI)
+        expect(across).toBeLessThan(half)
+      }
+    }
+    arrange(6)
+  })
+
+  it('deals once to every chair and the viewer, from the conductor\'s left', () => {
+    for (const others of [5, 6, 8]) {
+      arrange(others)
+      const order = [...SEATS.map((seat) => dealOrder(seat.index)), dealOrder(HERO)]
+      expect([...order].sort((a, b) => a - b)).toEqual(order.map((_, i) => i))
+    }
+    arrange(6)
+  })
+
+  it('puts every player of a nine-seat table in a chair, in order round the table', () => {
+    arrange(8)
+    for (const hero of [0, 4, 8]) {
+      const places = Array.from({ length: 9 }, (_, seat) => placeOf(seat, hero, 9))
+      expect(places[hero]).toBe(HERO)
+      expect(places.filter((place) => place !== HERO).sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+      expect(placeOf((hero + 1) % 9, hero, 9)).toBe(0)
+    }
+    arrange(6)
   })
 })

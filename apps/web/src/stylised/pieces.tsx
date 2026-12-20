@@ -14,6 +14,7 @@ import {
   type Act,
   BOARD,
   contact,
+  dealOrder,
   fromSeat,
   HERO,
   HERO_AT,
@@ -371,8 +372,7 @@ export function holeAt(
   const deal = hand.find((act) => act.kind === 'deal')
   if (deal === undefined || deal.kind !== 'deal') return null
   if (deal.places !== undefined && !deal.places.includes(seat)) return null
-  const order = (seat + 2) % 7
-  const leaves = deal.at + (order + which * 7) * 0.16
+  const leaves = deal.at + (dealOrder(seat) + which * (SEATS.length + 1)) * 0.16
   if (t < leaves) return null
   const home = fromSeat(
     seat,
@@ -477,8 +477,6 @@ function faceOf(code: string | undefined, back: THREE.Material): THREE.Material 
   return made
 }
 
-const FACINGS = [...SEATS.map((seat) => seat.facing), HERO_AT.facing]
-
 export function Cards({ state, clock }: { state: TableState; clock: RefObject<Clock> }) {
   const latest = useRef(state)
   latest.current = state
@@ -508,7 +506,10 @@ export function Cards({ state, clock }: { state: TableState; clock: RefObject<Cl
       mesh.scale.setScalar(scale)
       cards.push({ mesh, state, face })
     }
-    for (const [seat, facing] of FACINGS.entries())
+    for (const [seat, facing] of [
+      ...SEATS.map((chair) => [chair.index, chair.facing] as const),
+      [HERO, HERO_AT.facing] as const,
+    ])
       for (const which of [0, 1] as const)
         add(
           (t) =>

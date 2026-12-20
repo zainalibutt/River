@@ -12,7 +12,7 @@ import { TableFeed } from './feed'
 import { Filming } from './lens'
 import { placeOf } from './live'
 import { Soundtrack } from './soundtrack'
-import { HERO, HERO_AT, SEATS } from './stage'
+import { arrange, HERO, HERO_AT, SEATS } from './stage'
 import { NightTable } from './table'
 import type { Mood } from './train'
 
@@ -149,6 +149,9 @@ function Room({
 /** The Night Train, given exactly what the game gives its other rooms. */
 export function NightTrainVenue(props: Props) {
   const [still, setStill] = useState(false)
+  // The carriage is set for this many at the table, and built again if that changes.
+  const others = Math.max(1, props.seatIds.length - 1)
+  arrange(others)
   useEffect(fetchCast, [])
   useEffect(() => {
     const query = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -175,7 +178,7 @@ export function NightTrainVenue(props: Props) {
       }}
     >
       <Suspense fallback={null}>
-        <Room {...props} still={still} />
+        <Room key={others} {...props} still={still} />
       </Suspense>
     </Canvas>
   )

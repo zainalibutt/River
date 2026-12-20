@@ -9,7 +9,7 @@
  */
 
 import type { SoundEffect } from '@/lib/table-sound'
-import { type Act, contact, HERO } from './stage'
+import { type Act, contact, HERO, SEATS } from './stage'
 
 export interface Hit {
   at: number
@@ -24,7 +24,7 @@ export function score(hand: readonly Act[]): Hit[] {
   for (const act of hand) {
     switch (act.kind) {
       case 'deal': {
-        const seats = act.places?.length ?? HERO + 1
+        const seats = act.places?.length ?? SEATS.length + 1
         // Two rounds off the top, one card a beat, as the cards are drawn leaving the hand.
         for (let n = 0; n < seats * 2; n++) add(act.at + n * 0.16 + 0.2, 'card_deal', 0.7)
         break

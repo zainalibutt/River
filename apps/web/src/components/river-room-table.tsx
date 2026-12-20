@@ -147,6 +147,9 @@ const CHIP_HISTORY = 16
  * game for now, and a developer turns the room on with NEXT_PUBLIC_RIVER_3D=on.
  */
 const THREE_D_SWITCH = process.env.NEXT_PUBLIC_RIVER_3D === 'on'
+/** The development carriage, which has a chair for every seat a table can have. The older room stops at eight. */
+const TRAIN_ROOM =
+  process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_RIVER_3D_ROOM === 'train'
 
 /**
  * The 3D room, reachable only through the switch. The variable is fixed when the app is
@@ -265,7 +268,9 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   // switch on, it still only takes tables its ring can seat.
   const [graphicsMode, setGraphicsMode] = useState<'two' | 'three'>('two')
   const [heroDealt, setHeroDealt] = useState(true)
-  const supportsThree = supports3DPlayerCount(view.seats.length)
+  const supportsThree = TRAIN_ROOM
+    ? view.seats.length >= 2 && view.seats.length <= 9
+    : supports3DPlayerCount(view.seats.length)
   const activeGraphicsMode = THREE_D_SWITCH && supportsThree ? graphicsMode : 'two'
   const [preset, setPreset] = useState<PresetKind | null>(null)
   const presetFiredFor = useRef<string | null>(null)

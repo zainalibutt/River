@@ -4,8 +4,6 @@ import { CAST_IDS, STYLISED_CAST, type StylisedId } from './cast'
 import { type Beat, CONTACT, chance, type GestureName, gestureLength, type Look } from './motion'
 import { FELT } from './rig'
 
-export const TABLE = { rx: 1.12, rz: 0.72 }
-
 export interface Seat {
   index: number
   id: StylisedId
@@ -15,34 +13,99 @@ export interface Seat {
   facing: number
 }
 
-/** Six players and the viewer, who has the near side to themselves. Degrees, clockwise from the viewer's left. */
-const ANGLES = [186, 153, 121, 59, 27, -6]
+/**
+ * How the carriage is set for one size of table: the felt, a chair for everybody but the viewer,
+ * and the conductor at the middle of the far side.
+ *
+ * Chairs fill outward from the conductor, the first of each side nearest him, so a short table
+ * gathers round the cards instead of leaving the near ends of the rail to the edges of the
+ * picture. Nine-handed, the felt is longer and the chairs closer.
+ */
+export interface Layout {
+  others: number
+  table: { rx: number; rz: number }
+  seats: readonly Seat[]
+}
 
-export const SEATS: readonly Seat[] = ANGLES.map((degrees, index) => {
-  const a = (degrees * Math.PI) / 180
-  const [ex, ez] = [Math.cos(a) * TABLE.rx, -Math.sin(a) * TABLE.rz]
-  // Square to the rail where they sit, not to the table's centre: the table is an oval.
-  let [nx, nz] = [ex / TABLE.rx ** 2, ez / TABLE.rz ** 2]
-  const n = Math.hypot(nx, nz)
-  nx /= n
-  nz /= n
-  return {
-    index,
-    id: CAST_IDS[index] as StylisedId,
-    x: ex + nx * 0.42,
-    z: ez + nz * 0.42,
-    facing: Math.atan2(-nx, -nz),
-  }
-})
+/** Who sits where, by how many there are. The order is the chairs', from the viewer's left. */
+const SITTERS: Readonly<Record<number, readonly StylisedId[]>> = {
+  8: ['okoro', 'rafa', 'marlowe', 'ines', 'wren', 'sato', 'noor', 'dolores'],
+  7: ['okoro', 'rafa', 'marlowe', 'ines', 'wren', 'sato', 'dolores'],
+  6: CAST_IDS.slice(0, 6),
+  5: ['okoro', 'marlowe', 'ines', 'wren', 'dolores'],
+  4: ['okoro', 'marlowe', 'wren', 'dolores'],
+  3: ['okoro', 'marlowe', 'wren'],
+  2: ['marlowe', 'wren'],
+  1: ['marlowe'],
+}
 
-export const HERO = 6
+export function layoutFor(count: number): Layout {
+  const others = Math.max(1, Math.min(HERO, Math.round(count)))
+  const long = others > 6
+  const table = long ? { rx: 1.32, rz: 0.95 } : { rx: 1.12, rz: 0.72 }
+  // Degrees from the conductor to the first chair either side, and between chairs.
+  const [first, step] = long ? [22, 22] : [31, 29.5]
+  const left = Math.ceil(others / 2)
+  const angles = [
+    ...Array.from({ length: left }, (_, i) => 90 + first + (left - 1 - i) * step),
+    ...Array.from({ length: others - left }, (_, i) => 90 - first - i * step),
+  ]
+  const who = SITTERS[others] ?? CAST_IDS
+  const seats = angles.map((degrees, index) => {
+    const a = (degrees * Math.PI) / 180
+    const [ex, ez] = [Math.cos(a) * table.rx, -Math.sin(a) * table.rz]
+    // Square to the rail where they sit, not to the table's centre: the table is an oval.
+    let [nx, nz] = [ex / table.rx ** 2, ez / table.rz ** 2]
+    const n = Math.hypot(nx, nz)
+    nx /= n
+    nz /= n
+    return {
+      index,
+      id: who[index] ?? 'sato',
+      x: ex + nx * 0.42,
+      z: ez + nz * 0.42,
+      facing: Math.atan2(-nx, -nz),
+    }
+  })
+  return { others, table, seats }
+}
 
+/** The viewer's place. Every other place is a chair, numbered from the viewer's left. */
+export const HERO = 8
+
+/*
+ * The carriage as it is set now. These are live bindings: every reader sees the table that
+ * arrange() last set, so the room must be built again (the venue keys it) when the size changes.
+ */
+export let LAYOUT: Layout = layoutFor(6)
+export let TABLE = LAYOUT.table
+export let SEATS: readonly Seat[] = LAYOUT.seats
 /** The conductor, square to the middle of the far side, closer to the rail than a player. */
-export const DEALER = { x: 0, z: -(TABLE.rz + 0.31), facing: 0 }
+export let DEALER = { x: 0, z: -(TABLE.rz + 0.31), facing: 0 }
 /** Where a card leaves his right hand. */
-export const SHOE: Spot = [-0.05, FELT + 0.045, DEALER.z + 0.66]
+export let SHOE: Spot = [-0.05, FELT + 0.045, DEALER.z + 0.66]
 /** The viewer's things lie right of centre: the game's action dial stands in the middle of the near rail. */
-export const HERO_AT = { x: 0.24, z: TABLE.rz + 0.42, facing: Math.PI }
+export let HERO_AT = { x: 0.24, z: TABLE.rz + 0.42, facing: Math.PI }
+
+/** Sets the carriage for a table of this many besides the viewer. Returns what it set. */
+export function arrange(others: number): Layout {
+  if (LAYOUT.others === others) return LAYOUT
+  LAYOUT = layoutFor(others)
+  TABLE = LAYOUT.table
+  SEATS = LAYOUT.seats
+  DEALER = { x: 0, z: -(TABLE.rz + 0.31), facing: 0 }
+  SHOE = [-0.05, FELT + 0.045, DEALER.z + 0.66]
+  HERO_AT = { x: 0.24, z: TABLE.rz + 0.42, facing: Math.PI }
+  return LAYOUT
+}
+
+/** The order the cards go round in, from the conductor's left: the far right chair, the viewer, then from the viewer's left. */
+export function dealOrder(place: number): number {
+  const last = SEATS.length - 1
+  if (place === last) return 0
+  if (place === HERO) return 1
+  return place + 2
+}
 
 export type Spot = readonly [x: number, y: number, z: number]
 
@@ -85,7 +148,8 @@ export type Act =
  * Amounts are what each action puts in, so the stacks, the bets and the pot always add up to
  * what the table started with; stage.test.ts holds it to that.
  */
-export const DEMO_STACKS = [18_500, 24_000, 41_250, 9_750, 26_300, 15_200, 20_000]
+/** By place: the six chairs, two empty places a nine-seat table would fill, and the viewer. */
+export const DEMO_STACKS = [18_500, 24_000, 41_250, 9_750, 26_300, 15_200, 0, 0, 20_000]
 export const DEMO_HAND: readonly Act[] = [
   { at: 0.2, kind: 'bet', seat: 4, amount: 50 },
   { at: 0.5, kind: 'bet', seat: 5, amount: 100 },
@@ -96,8 +160,8 @@ export const DEMO_HAND: readonly Act[] = [
   { at: 6.9, kind: 'mood', seat: 0, gesture: 'peek' },
   { at: 7.4, kind: 'mood', seat: 4, gesture: 'peek' },
   { at: 8.0, kind: 'mood', seat: 5, gesture: 'peek' },
-  { at: 6.6, kind: 'turn', seat: 6 },
-  { at: 8.2, kind: 'bet', seat: 6, amount: 100 },
+  { at: 6.6, kind: 'turn', seat: HERO },
+  { at: 8.2, kind: 'bet', seat: HERO, amount: 100 },
   { at: 9.0, kind: 'turn', seat: 0 },
   { at: 10.0, kind: 'fold', seat: 0 },
   { at: 11.6, kind: 'turn', seat: 1 },
@@ -110,20 +174,20 @@ export const DEMO_HAND: readonly Act[] = [
   { at: 22.2, kind: 'fold', seat: 4 },
   { at: 23.8, kind: 'turn', seat: 5 },
   { at: 24.8, kind: 'fold', seat: 5 },
-  { at: 25.8, kind: 'turn', seat: 6 },
-  { at: 26.8, kind: 'bet', seat: 6, amount: 200 },
+  { at: 25.8, kind: 'turn', seat: HERO },
+  { at: 26.8, kind: 'bet', seat: HERO, amount: 200 },
   { at: 28.4, kind: 'gather' },
   { at: 29.6, kind: 'board', from: 0, count: 3 },
-  { at: 31.9, kind: 'turn', seat: 6 },
-  { at: 32.5, kind: 'check', seat: 6 },
+  { at: 31.9, kind: 'turn', seat: HERO },
+  { at: 32.5, kind: 'check', seat: HERO },
   { at: 32.7, kind: 'turn', seat: 1 },
   { at: 33.2, kind: 'check', seat: 1 },
   { at: 34.0, kind: 'turn', seat: 2 },
   { at: 35.4, kind: 'bet', seat: 2, amount: 750 },
   { at: 37.8, kind: 'turn', seat: 3 },
   { at: 38.4, kind: 'bet', seat: 3, amount: 750 },
-  { at: 39.6, kind: 'turn', seat: 6 },
-  { at: 40.4, kind: 'fold', seat: 6 },
+  { at: 39.6, kind: 'turn', seat: HERO },
+  { at: 40.4, kind: 'fold', seat: HERO },
   { at: 40.6, kind: 'turn', seat: 1 },
   { at: 41.4, kind: 'mood', seat: 1, gesture: 'think' },
   { at: 45.6, kind: 'fold', seat: 1 },
@@ -283,8 +347,6 @@ export function looksFor(seat: number, hand: readonly Act[]): Look[] {
   return looks.sort((a, b) => a.at - b.at)
 }
 
-const PLAYERS = 6
-
 /**
  * What the table says to itself between the cards.
  *
@@ -292,6 +354,7 @@ const PLAYERS = 6
  * card they have not been shown, so nothing here can tell the viewer more than the felt does.
  */
 export function banter(acts: readonly Act[]): Act[] {
+  const PLAYERS = SEATS.length
   const out: Act[] = []
   const busy = new Map<number, number>()
   const free = (seat: number, at: number, length: number) => {

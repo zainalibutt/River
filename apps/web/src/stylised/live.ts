@@ -41,13 +41,11 @@ export const emptyTable = (): TableState => ({
 
 /** Where a seat at the real table sits in the carriage: the viewer near, the rest in order round to their right. */
 export function placeOf(seat: number, hero: number | null, seats: number): number | null {
-  if (hero === null) return seat < HERO ? seat : null
+  // Watching, the last seat takes the empty chair nearest the camera.
+  if (hero === null) return seat < seats - 1 ? seat : seat === seats - 1 ? HERO : null
   if (seat === hero) return HERO
   const after = (((seat - hero) % seats) + seats) % seats
-  // Fewer players spread out across the far side instead of bunching at one end.
-  const others = seats - 1
-  if (others > HERO) return after <= HERO ? after - 1 : null
-  return Math.round(((after - 0.5) * HERO) / others - 0.5)
+  return after - 1 < HERO ? after - 1 : null
 }
 
 export class LiveTable {

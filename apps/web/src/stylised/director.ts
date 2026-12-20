@@ -6,7 +6,7 @@
  * and it never does any of that while the viewer has a decision to make.
  */
 
-import { type Act, contact, fromSeat, HERO, type Spot } from './stage'
+import { type Act, contact, fromSeat, HERO, LAYOUT, type Spot } from './stage'
 
 export interface Shot {
   at: Spot
@@ -24,7 +24,10 @@ export interface Frame extends Shot {
   dim: number
 }
 
-export const CHAIR: Shot = { at: [0, 1.47, 1.66], aim: [0, 0.96, -0.24], fov: 60.5 }
+const SHORT_CHAIR: Shot = { at: [0, 1.48, 1.7], aim: [0, 0.96, -0.24], fov: 62 }
+const LONG_CHAIR: Shot = { at: [0, 1.62, 2.02], aim: [0, 0.9, -0.36], fov: 64 }
+/** The viewer's own view, as the carriage is set now. */
+export const chair = (): Shot => (LAYOUT.others > 6 ? LONG_CHAIR : SHORT_CHAIR)
 const CARDS: Shot = { at: [0, 1.42, 0.95], aim: [0, 0.78, -0.06], fov: 44 }
 const TABLE_EDGE: Shot = { at: [0.34, 1.34, 1.15], aim: [0.05, 0.84, -0.4], fov: 46 }
 /** Low over the felt, the board filling the middle of the picture. */
@@ -97,7 +100,7 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
       })
     else if (act.kind === 'win' && act.big)
       // The viewer's own big pot: the room goes quiet around them, the camera stays in their chair.
-      cues.push({ from: act.at + 0.1, to: act.at + 4, shot: CHAIR, far: 1, dim: 0.4, blur: 0.3 })
+      cues.push({ from: act.at + 0.1, to: act.at + 4, shot: chair(), far: 1, dim: 0.4, blur: 0.3 })
   }
   const [first, last] = [reveals[0], reveals.at(-1)]
   if (first !== undefined && last !== undefined) {
@@ -153,6 +156,7 @@ export function shotAt(
   still: boolean,
   calm: readonly (readonly [from: number, to: number])[] = [],
 ): Frame {
+  const CHAIR = chair()
   if (still) return { ...CHAIR, focus: CHAIR.aim, blur: 0, dim: 0 }
   let shot: Frame = { ...CHAIR, focus: CHAIR.aim, blur: 0, dim: 0 }
   for (const cue of cues) {
