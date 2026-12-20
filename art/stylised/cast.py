@@ -4,13 +4,13 @@ from person import Look
 
 CAST = {
     # The composed professional.
-    "marlowe": Look("marlowe", head=1.04, shoulder=1.08, jaw=1.14, chin=1.2, nose=1.2, brow=1.15, brow_tilt=0.25, lid=0.38,
-                    face_long=1.06, mouth_turn=-0.3, hair="slick", outfit="suit", extras=("square", "watch"),
+    "marlowe": Look("marlowe", head=1.04, shoulder=1.08, jaw=1.14, chin=1.2, nose=1.2, brow=0.95, brow_tilt=-0.25, lid=0.38,
+                    face_long=1.06, mouth_turn=0.1, hair="slick", outfit="suit", extras=("square", "watch"),
                     colours=dict(skin="c98f6b", lips="a8614e", hair="2a2422", jacket="1f3a4d", shirt="f1e6d2", tie="a5402d", lapel="16303f",
                                  accent="e0b25c", trousers="1a2d3b", shoes="3a2219", metal="d9a648", eye="5b7f86")),
     # The high roller.
     "ines": Look("ines", head=1.04, shoulder=0.86, girth=0.84, jaw=0.80, chin=0.85, nose=0.8, nose_wide=0.85, cheek=1.15,
-                 brow=0.85, eye=1.14, eye_tilt=1, lid=0.30, lips=1.35, mouth_turn=0.5, neck=0.80, hair="bob", outfit="dress",
+                 brow=0.85, brow_tilt=-0.3, eye=1.14, eye_tilt=1, lid=0.30, lips=1.35, mouth_turn=0.5, neck=0.80, hair="bob", outfit="dress",
                  extras=("chain",), lean=4,
                  colours=dict(skin="8a5238", lips="b03a3f", hair="17131a", jacket="b5432f", accent="e0b25c", trousers="8f3022",
                               shoes="2b1714", metal="e0b25c", eye="6b4423")),
@@ -27,12 +27,12 @@ CAST = {
                               trousers="34425c", shoes="e9dfcb", metal="b9bec4", frames="2a2320", lenses="dfeef0", eye="4d7b4f")),
     # The quiet strategist.
     "sato": Look("sato", head=1.04, shoulder=0.95, girth=0.92, jaw=0.95, face_long=1.12, nose=0.95, cheek=1.2, brow=0.8,
-                 brow_tilt=0.3, eye=0.9, lid=0.5, mouth=0.9, mouth_turn=-0.1, neck=0.92, hair="side", outfit="knit", extras=("watch",),
+                 brow_tilt=-0.35, eye=0.9, lid=0.5, mouth=0.9, mouth_turn=0.3, neck=0.92, hair="side", outfit="knit", extras=("watch",),
                  colours=dict(skin="dda97f", lips="b9765f", hair="20202a", jacket="33364f", accent="c9c3b4", trousers="22232f",
                               shoes="1b1b22", metal="c7ccd2", eye="2f211b")),
     # The eccentric.
     "dolores": Look("dolores", head=1.04, shoulder=0.92, girth=1.06, belly=0.35, jaw=0.96, chin=1.1, nose=1.35, nose_drop=0.7,
-                    cheek=1.25, brow=0.85, brow_tilt=0.5, lid=0.42, lips=1.1, mouth_turn=-0.5, neck=0.9, hair="bun", glasses="square",
+                    cheek=1.25, brow=0.85, brow_tilt=-0.2, lid=0.36, lips=1.1, mouth_turn=0.1, neck=0.9, hair="bun", glasses="square",
                     outfit="rolled", extras=("chain",),
                     colours=dict(skin="d79c78", lips="a83a3a", hair="cfc7bd", jacket="7a4b8a", shirt="d8a437", accent="d8a437",
                                  trousers="3d2a3f", shoes="2a1a20", metal="e2b862", frames="7c1f2d", lenses="e7d9c2", eye="54708a")),

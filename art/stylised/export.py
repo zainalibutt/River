@@ -58,7 +58,7 @@ def expression(name: str, p: np.ndarray, look) -> np.ndarray:
         corner, cheek = (x * 0.0265 * look.mouth, -0.086, z), (x * 0.043, -0.062, -0.022)
         inner, middle = (x * 0.014, -0.092, 0.029), (x * 0.034, -0.086, 0.034)
         if name == f"smile{side}":
-            out += near(corner, 0.017) * v(x * 0.0045, 0.0025, 0.0082) + near(cheek, 0.022) * v(x * 0.0015, -0.0015, 0.0035)
+            out += near(corner, 0.019) * v(x * 0.0065, 0.0035, 0.0118) + near(cheek, 0.024) * v(x * 0.0022, -0.0028, 0.0055)
         elif name == "frown":
             out += near(corner, 0.015) * v(x * -0.0005, 0.0005, -0.0066)
         elif name == f"browUp{side}":
