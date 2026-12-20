@@ -62,7 +62,7 @@ export interface Hold {
   tip: number
 }
 export const HOLD: Readonly<Record<Drink, Hold>> = {
-  tumbler: { grip: 0.035, radius: 0.037, rim: 0.084, lip: 0.038, tip: 1 },
+  tumbler: { grip: 0.022, radius: 0.037, rim: 0.084, lip: 0.038, tip: 0.82 },
   martini: { grip: 0.045, radius: 0.004, rim: 0.15, lip: 0.054, tip: 0.95 },
   flute: { grip: 0.05, radius: 0.004, rim: 0.21, lip: 0.026, tip: 1.15 },
   tea: { grip: 0.032, radius: 0.034, rim: 0.062, lip: 0.048, tip: 0.85 },
