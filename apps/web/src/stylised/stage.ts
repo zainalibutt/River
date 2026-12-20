@@ -16,7 +16,7 @@ export interface Seat {
 }
 
 /** Six players and the viewer, who has the near side to themselves. Degrees, clockwise from the viewer's left. */
-const ANGLES = [186, 147, 110, 70, 33, -6]
+const ANGLES = [186, 153, 121, 59, 27, -6]
 
 export const SEATS: readonly Seat[] = ANGLES.map((degrees, index) => {
   const a = (degrees * Math.PI) / 180
@@ -36,6 +36,11 @@ export const SEATS: readonly Seat[] = ANGLES.map((degrees, index) => {
 })
 
 export const HERO = 6
+
+/** The conductor, square to the middle of the far side, closer to the rail than a player. */
+export const DEALER = { x: 0, z: -(TABLE.rz + 0.31), facing: 0 }
+/** Where a card leaves his right hand. */
+export const SHOE: Spot = [-0.05, FELT + 0.045, DEALER.z + 0.66]
 /** The viewer's things lie right of centre: the game's action dial stands in the middle of the near rail. */
 export const HERO_AT = { x: 0.24, z: TABLE.rz + 0.42, facing: Math.PI }
 
@@ -168,6 +173,59 @@ export function contact(act: Act): { grip: number; release: number } {
     }
   }
   return { grip: act.at, release: act.at + 0.8 }
+}
+
+/** What the conductor does: deal, turn the board, draw the bets in, pay the pot, shuffle while nobody is playing. */
+export function dealerBeats(hand: readonly Act[]): Beat[] {
+  const beats: Beat[] = []
+  let last = Number.NEGATIVE_INFINITY
+  for (const act of hand) {
+    if (act.kind === 'deal') {
+      if (act.at - last > 7) beats.push({ at: act.at - 4, gesture: 'shuffle' })
+      beats.push({ at: act.at - 0.3, gesture: 'deal' })
+    } else if (act.kind === 'board') beats.push({ at: act.at - 0.35, gesture: 'burn' })
+    else if (act.kind === 'gather') beats.push({ at: act.at - 0.35, gesture: 'sweep' })
+    else if (act.kind === 'win') {
+      const { grip } = contact(act)
+      const x = act.seat === HERO ? HERO_AT.x : (SEATS[act.seat]?.x ?? 0)
+      beats.push({ at: grip - 0.5, gesture: x < 0 ? 'pushL' : 'pushR' })
+    }
+    last = Math.max(last, act.at)
+  }
+  return beats
+}
+
+/** He watches whoever is to act, and the board when it comes. */
+export function dealerLooks(hand: readonly Act[]): Look[] {
+  const looks: Look[] = [{ at: -1, yaw: 0, pitch: 8 }]
+  const toward = (at: number, point: Spot) => {
+    const [dx, dy, dz] = [point[0] - DEALER.x, point[1] - 1.24, point[2] - DEALER.z]
+    const yaw = Math.atan2(dx, dz) * (180 / Math.PI)
+    looks.push({
+      at,
+      yaw: Math.max(-70, Math.min(70, yaw)),
+      pitch: -Math.atan2(dy, Math.hypot(dx, dz)) * (180 / Math.PI),
+    })
+  }
+  for (const act of hand) {
+    if (act.kind === 'turn')
+      toward(
+        act.at + 0.15,
+        act.seat === HERO
+          ? [HERO_AT.x, 1.2, HERO_AT.z]
+          : [SEATS[act.seat]?.x ?? 0, 1.15, SEATS[act.seat]?.z ?? 0],
+      )
+    else if (act.kind === 'board') toward(act.at, [0, FELT, 0.02])
+    else if (act.kind === 'gather' || act.kind === 'deal') toward(act.at, [0, FELT, -0.3])
+    else if (act.kind === 'win')
+      toward(
+        act.at + 0.2,
+        act.seat === HERO
+          ? [HERO_AT.x, 1.2, HERO_AT.z]
+          : [SEATS[act.seat]?.x ?? 0, 1.15, SEATS[act.seat]?.z ?? 0],
+      )
+  }
+  return looks
 }
 
 export function beatsFor(seat: number, hand: readonly Act[]): Beat[] {

@@ -21,6 +21,7 @@ import {
   PLACE,
   POT,
   SEATS,
+  SHOE,
   type Spot,
 } from './stage'
 
@@ -318,7 +319,6 @@ function backTexture(): THREE.Texture {
 /** For drawing only: a ten is written out, as the rest of the game writes it. */
 const parse = (code: string): Card =>
   ({ rank: code.slice(0, -1).replace('T', '10'), suit: code.slice(-1) }) as unknown as Card
-const SHOE: Spot = [0.52, FELT + 0.03, -0.3]
 
 interface CardState {
   at: Spot

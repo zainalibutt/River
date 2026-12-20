@@ -32,7 +32,8 @@ export type Keys = readonly (readonly [time: number, values: Partial<Pose>])[]
 export type GestureName =
   | 'peek' | 'check' | 'bet' | 'fold' | 'allin' | 'win' | 'winBig' | 'lose' | 'bust'
   | 'think' | 'riffle' | 'nod' | 'reveal' | 'greet' | 'cuffs' | 'glasses' | 'stretch'
-  | 'laugh' | 'chat' | 'listen' | 'scoff' | 'sip' | 'wince' // biome-ignore format: list
+  | 'laugh' | 'chat' | 'listen' | 'scoff' | 'sip' | 'wince'
+  | 'deal' | 'burn' | 'sweep' | 'pushL' | 'pushR' | 'shuffle' // biome-ignore format: list
 
 /** When a hand is on an object, so props and fingers move as one thing. Seconds. */
 export const CONTACT = {
@@ -64,7 +65,7 @@ const both = (values: Partial<Pose>): Partial<Pose> => {
 const smile = (amount: number): Partial<Pose> => ({ smileL: amount, smileR: amount })
 const brows = (amount: number): Partial<Pose> => ({ browUpL: amount, browUpR: amount })
 
-export const GESTURES: Readonly<Record<GestureName, Keys>> = {
+export const GESTURES: Record<GestureName, Keys> = {
   // Both hands close round the cards, the near edge comes up, and only the eyes go down to it.
   peek: [
     [0, {}],
@@ -274,6 +275,13 @@ export const GESTURES: Readonly<Record<GestureName, Keys>> = {
     [3.7, {}],
   ],
   // Somebody else's bad beat, felt from across the table.
+  // The dealer's are built below.
+  deal: [],
+  burn: [],
+  sweep: [],
+  pushL: [],
+  pushR: [],
+  shuffle: [],
   wince: [
     [0, {}],
     [0.18, { squint: 0.8, tight: 0.6, frown: 0.4, furrow: 0.7, hp: -4, lean: -3, smileR: 0.3 }],
@@ -281,6 +289,209 @@ export const GESTURES: Readonly<Record<GestureName, Keys>> = {
     [1.6, {}],
   ],
 } // biome-ignore format: one key a line reads as a timeline
+
+/** The deck held low in the left hand, the right taking from it. */
+const DECK = { lx: -0.1, ly: 0.01, lz: 0.12, lr: -55, lp: 8, lc: 0.35, lg: 0.6 }
+
+/** One card off the top and away, every `every` seconds, `count` times. Card n goes toward `aim(n)`, -1 left to 1 right. */
+function pitches(count: number, every: number, aim: (n: number) => number): Keys {
+  const keys: [number, Partial<Pose>][] = [
+    [0, {}],
+    [0.25, { ...DECK, rx: 0.1, ry: 0.012, rz: 0.12, rg: 0.6, hp: 8, gp: 10 }],
+  ]
+  for (let n = 0; n < count; n++) {
+    const t = 0.3 + n * every
+    const a = aim(n)
+    keys.push([t, { ...DECK, rx: 0.12, ry: 0.014, rz: 0.13, rp: 4, rg: 0.85, hp: 9, gp: 10 }])
+    keys.push([
+      t + every * 0.55,
+      {
+        ...DECK,
+        rx: 0.02 - a * 0.13,
+        ry: 0.02,
+        rz: 0.2 + 0.04 * (1 - Math.abs(a)),
+        rp: -12,
+        rw: a * 25,
+        rg: 0.15,
+        hp: 8,
+        gp: 6,
+        hy: -a * 12,
+        gy: -a * 18,
+        lean: 4,
+      },
+    ])
+  }
+  const end = 0.3 + count * every
+  keys.push([end + 0.1, { ...DECK, rx: 0.1, ry: 0.012, rz: 0.12, rg: 0.5, hp: 6 }], [end + 0.6, {}])
+  return keys
+}
+
+/** Both hands out to the bets and drawn in to the middle. */
+const SWEEP: Keys = [
+  [0, {}],
+  [
+    0.3,
+    {
+      rx: -0.08,
+      ry: 0.03,
+      rz: 0.24,
+      rp: 10,
+      rw: 20,
+      rc: 0.1,
+      lx: 0.08,
+      ly: 0.03,
+      lz: 0.24,
+      lp: 10,
+      lw: -20,
+      lc: 0.1,
+      lean: 9,
+      hp: 10,
+      gp: 12,
+    },
+  ],
+  [
+    0.42,
+    {
+      rx: -0.1,
+      ry: 0.006,
+      rz: 0.29,
+      rp: 4,
+      rw: 25,
+      rc: 0.1,
+      lx: 0.1,
+      ly: 0.006,
+      lz: 0.29,
+      lp: 4,
+      lw: -25,
+      lc: 0.1,
+      lean: 12,
+      hp: 12,
+      gp: 14,
+    },
+  ],
+  [
+    0.85,
+    {
+      rx: 0.04,
+      ry: 0.006,
+      rz: 0.27,
+      rp: 4,
+      rw: -10,
+      rc: 0.15,
+      lx: -0.04,
+      ly: 0.006,
+      lz: 0.27,
+      lp: 4,
+      lw: 10,
+      lc: 0.15,
+      lean: 11,
+      hp: 12,
+      gp: 14,
+    },
+  ],
+  [
+    1.1,
+    { rx: 0.03, ry: 0.03, rz: 0.2, rp: -6, lx: -0.03, ly: 0.03, lz: 0.2, lp: -6, lean: 6, hp: 6 },
+  ],
+  [1.6, {}],
+]
+
+const push = (side: number): Keys => [
+  [0, {}],
+  [0.35, { rx: side * 0.02, ry: 0.03, rz: 0.22, rp: 8, rc: 0.1, lean: 8, hp: 10, gp: 12 }],
+  [
+    0.5,
+    {
+      rx: side * 0.02,
+      ry: 0.006,
+      rz: 0.27,
+      rp: 4,
+      rw: -side * 30,
+      rc: 0.15,
+      lean: 10,
+      hp: 11,
+      gp: 13,
+    },
+  ],
+  [
+    1.25,
+    {
+      rx: -side * 0.17,
+      ry: 0.006,
+      rz: 0.3,
+      rp: 4,
+      rw: -side * 55,
+      rc: 0.15,
+      lean: 12,
+      twist: -side * 8,
+      hp: 9,
+      hy: -side * 20,
+      gy: -side * 15,
+    },
+  ],
+  [
+    1.5,
+    {
+      rx: -side * 0.15,
+      ry: 0.035,
+      rz: 0.26,
+      rp: -8,
+      rw: -side * 40,
+      lean: 9,
+      twist: -side * 6,
+      hy: -side * 18,
+      ...{ smileL: 0.3, smileR: 0.3 },
+    },
+  ],
+  [2.2, { smileL: 0.2, smileR: 0.2 }],
+  [2.6, {}],
+]
+
+/** Between hands: the deck cut, riffled and squared, without once looking at it. */
+const SHUFFLE: Keys = (() => {
+  const keys: [number, Partial<Pose>][] = [[0, {}]]
+  const halves = {
+    rx: 0.06,
+    ry: 0.012,
+    rz: 0.12,
+    rr: 40,
+    rc: 0.3,
+    rg: 0.6,
+    lx: -0.06,
+    ly: 0.012,
+    lz: 0.12,
+    lr: -40,
+    lc: 0.3,
+    lg: 0.6,
+  }
+  for (let n = 0; n < 2; n++) {
+    const t = 0.45 + n * 1.3
+    keys.push([t, { ...halves, rx: 0.1, lx: -0.1, hp: 6, gp: 6 }])
+    keys.push([
+      t + 0.35,
+      { ...halves, rx: 0.075, lx: -0.075, rp: -16, lp: -16, rg: 0.85, lg: 0.85, hp: 7 },
+    ])
+    keys.push([
+      t + 0.7,
+      { ...halves, rx: 0.035, lx: -0.035, rp: 6, lp: 6, rg: 0.6, lg: 0.6, hp: 6 },
+    ])
+    keys.push([
+      t + 1.0,
+      { ...halves, rx: 0.02, lx: -0.02, ry: 0.02, ly: 0.02, rp: 10, lp: 10, hp: 5 },
+    ])
+  }
+  keys.push([3.2, { ...DECK, rx: 0.1, ry: 0.012, rz: 0.12, rg: 0.4 }], [3.8, {}])
+  return keys
+})()
+
+Object.assign(GESTURES, {
+  deal: pitches(12, 0.16, (n) => Math.cos(((n % 6) / 5) * Math.PI)),
+  burn: pitches(4, 0.24, (n) => (n === 0 ? 0.9 : -0.1 + 0.1 * n)),
+  sweep: SWEEP,
+  pushL: push(-1),
+  pushR: push(1),
+  shuffle: SHUFFLE,
+})
 
 export const gestureLength = (name: GestureName): number => GESTURES[name].at(-1)?.[0] ?? 0
 
