@@ -5,12 +5,11 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import * as THREE from 'three'
 import { EVERYONE, STYLISED_CAST, type StylisedId } from './cast'
 import { Character, type Clock } from './character'
-import { cuesFor, shotAt } from './director'
 import { EngineTable } from './engine-table'
+import { Filming } from './lens'
 import { LiveTable, type TableState } from './live'
 import { GESTURES, type GestureName, gestureLength } from './motion'
 import {
-  type Act,
   DEMO_BOARD,
   DEMO_HAND,
   DEMO_LENGTH,
@@ -21,6 +20,7 @@ import {
   SEATS,
 } from './stage'
 import { NightTable } from './table'
+import type { Mood } from './train'
 import { Train } from './train'
 
 /**
@@ -77,28 +77,8 @@ function Rail({
   return null
 }
 
-/** The camera the player would have: the chair, and the few moments it leaves it. */
-function Live({
-  clock,
-  still,
-  hand,
-}: {
-  clock: { current: Clock }
-  still: boolean
-  hand: readonly Act[]
-}) {
-  const cues = useMemo(() => cuesFor(hand), [hand])
-  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
-  useFrame(() => {
-    const shot = shotAt(cues, clock.current.now, still)
-    camera.position.set(...shot.at)
-    camera.near = 0.05
-    camera.fov = shot.fov
-    camera.lookAt(...shot.aim)
-    camera.updateProjectionMatrix()
-  }, -1)
-  return null
-}
+/** The lab's one room: how far its lights are down, shared by the table and the camera. */
+const MOOD: { current: Mood } = { current: { dim: 0 } }
 
 function Aim({ shot }: { shot: Shot }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
@@ -184,8 +164,8 @@ function EngineRoom({
   }, -2)
   return (
     <>
-      <NightTable state={state} clock={clock} />
-      {camera ? <Live clock={clock} still={still} hand={state.hand} /> : null}
+      <NightTable state={state} clock={clock} mood={MOOD} />
+      {camera ? <Filming hand={state.hand} clock={clock} still={still} mood={MOOD} /> : null}
     </>
   )
 }
@@ -276,7 +256,7 @@ export function StylisedLab() {
         <Rail clock={clock} playing={playing} speed={speed} length={length} />
         {solo || view !== 'live' ? <Aim shot={shot} /> : null}
         {mode === 'table' && view === 'live' ? (
-          <Live clock={clock} still={still} hand={DEMO_HAND} />
+          <Filming hand={DEMO_HAND} clock={clock} still={still} mood={MOOD} />
         ) : null}
         <Gauge onMeter={onMeter} />
         <Suspense fallback={null}>
@@ -299,7 +279,7 @@ export function StylisedLab() {
               seed={query.get('seed') ?? 'lab'}
             />
           ) : (
-            <NightTable state={DEMO} clock={clock} />
+            <NightTable state={DEMO} clock={clock} mood={MOOD} />
           )}
           <Inspect wire={wire} bones={bones} />
         </Suspense>

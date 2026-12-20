@@ -1,0 +1,99 @@
+'use client'
+
+/**
+ * The camera's lens: depth of field for the moments the director asks for, and nothing at all
+ * the rest of the time. While everything is sharp the scene is drawn straight to the screen,
+ * so the seat the viewer plays from costs what it always did.
+ */
+
+import { useFrame, useThree } from '@react-three/fiber'
+import { type RefObject, useEffect, useMemo, useRef } from 'react'
+import * as THREE from 'three'
+import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import type { Clock } from './character'
+import { cuesFor, shotAt } from './director'
+import type { Act } from './stage'
+import type { Mood } from './train'
+
+export interface LensState {
+  /** Distance to the sharp plane, in metres. */
+  focus: number
+  /** 0 to 1. */
+  blur: number
+}
+
+/** Below this nothing is drawn through the lens. */
+const SHARP = 0.02
+
+export function Lens({ lens }: { lens: RefObject<LensState> }) {
+  const { gl, scene, camera, size } = useThree()
+  const chain = useMemo(() => {
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
+    const composer = new EffectComposer(gl, target)
+    composer.addPass(new RenderPass(scene, camera))
+    const bokeh = new BokehPass(scene, camera, { focus: 1.6, aperture: 0, maxblur: 0.008 })
+    composer.addPass(bokeh)
+    composer.addPass(new OutputPass())
+    return { composer, bokeh }
+  }, [gl, scene, camera])
+  useEffect(() => {
+    chain.composer.setPixelRatio(gl.getPixelRatio())
+    chain.composer.setSize(size.width, size.height)
+  }, [chain, gl, size])
+  useEffect(() => () => chain.composer.dispose(), [chain])
+
+  useFrame(() => {
+    const { blur, focus } = lens.current
+    if (blur < SHARP) {
+      gl.render(scene, camera)
+      return
+    }
+    const uniforms = chain.bokeh.uniforms as Record<string, THREE.IUniform<number>>
+    if (uniforms.focus) uniforms.focus.value = focus
+    // Wider open with the blur, but the subject's own depth (a face, a row of cards) stays sharp.
+    if (uniforms.aperture) uniforms.aperture.value = 0.02 * blur
+    if (uniforms.maxblur) uniforms.maxblur.value = 0.032 * blur
+    chain.composer.render()
+  }, 1)
+  return null
+}
+
+/**
+ * Films a hand: puts the camera where the director says, sets the room's lights and the lens.
+ * The hand is only what the table has been told, so nothing here can know more than the viewer.
+ */
+export function Filming({
+  hand,
+  clock,
+  still,
+  mood,
+}: {
+  hand: readonly Act[]
+  clock: RefObject<Clock>
+  still: boolean
+  mood: RefObject<Mood>
+}) {
+  const cues = useMemo(() => cuesFor(hand), [hand])
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
+  const lens = useRef<LensState>({ focus: 1.6, blur: 0 })
+  useFrame(() => {
+    const shot = shotAt(cues, clock.current.now, still)
+    camera.position.set(...shot.at)
+    camera.near = 0.05
+    camera.far = 60
+    camera.fov = shot.fov
+    camera.lookAt(...shot.aim)
+    camera.updateProjectionMatrix()
+    mood.current.dim = shot.dim
+    lens.current.blur = shot.blur
+    lens.current.focus = Math.hypot(
+      shot.focus[0] - shot.at[0],
+      shot.focus[1] - shot.at[1],
+      shot.focus[2] - shot.at[2],
+    )
+  }, -1)
+  return <Lens lens={lens} />
+}

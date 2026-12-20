@@ -8,11 +8,12 @@ import type { HoleSeat, SeatChips } from '@/components/river-venue-scene'
 import type { AnimationCue } from '@/lib/animation'
 import type { ChipMoment } from '@/lib/chip-flow'
 import { type Clock, fetchCast } from './character'
-import { cuesFor, shotAt } from './director'
 import { TableFeed } from './feed'
+import { Filming } from './lens'
 import { placeOf } from './live'
 import { HERO, HERO_AT, SEATS } from './stage'
 import { NightTable } from './table'
+import type { Mood } from './train'
 
 interface Props {
   seatIds: string[]
@@ -97,7 +98,6 @@ function Room({
   const clock = useRef<Clock>({ now: 0 })
   const [feed] = useState(() => new TableFeed())
   const [state, setState] = useState(feed.live.state)
-  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const seats = seatIds.length
 
   useEffect(() => {
@@ -114,16 +114,10 @@ function Room({
     if (changed) setState(feed.live.state)
   }, [feed, seats, heroSeat, handNumber, seatChips, holeSeats, chipMoments, cues, board])
 
-  const moves = useMemo(() => cuesFor(state.hand), [state.hand])
+  const mood = useRef<Mood>({ dim: 0 })
   useFrame((_, dt) => {
     // A tab that has been away comes back to the present, not to a burst of old motion.
     clock.current.now += Math.min(dt, 1)
-    const shot = shotAt(moves, clock.current.now, still)
-    camera.position.set(...shot.at)
-    camera.near = 0.05
-    camera.fov = shot.fov
-    camera.lookAt(...shot.aim)
-    camera.updateProjectionMatrix()
   }, -2)
 
   const places = useMemo(
@@ -132,7 +126,8 @@ function Room({
   )
   return (
     <>
-      <NightTable state={state} clock={clock} occupied={places} />
+      <NightTable state={state} clock={clock} occupied={places} mood={mood} />
+      <Filming hand={state.hand} clock={clock} still={still} mood={mood} />
       <Plates seatIds={seatIds} seatRefs={seatRefs} heroSeat={heroSeat} />
       {sittableSeats.map((seat) => {
         const at = SEATS[placeOf(seat, heroSeat, seats) ?? -1]

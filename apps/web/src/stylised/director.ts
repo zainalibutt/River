@@ -14,9 +14,21 @@ export interface Shot {
   fov: number
 }
 
+/** A shot as it is filmed: where it is sharp, how soft the rest is, how far the room lights are down. */
+export interface Frame extends Shot {
+  /** The point kept in focus. */
+  focus: Spot
+  /** 0 is everything sharp, 1 is a long lens wide open. */
+  blur: number
+  /** 0 is the carriage as lit, 1 is only the table lamp left. */
+  dim: number
+}
+
 export const CHAIR: Shot = { at: [0, 1.47, 1.66], aim: [0, 0.96, -0.24], fov: 60.5 }
 const CARDS: Shot = { at: [0, 1.42, 0.95], aim: [0, 0.78, -0.06], fov: 44 }
 const TABLE_EDGE: Shot = { at: [0.34, 1.34, 1.15], aim: [0.05, 0.84, -0.4], fov: 46 }
+/** Low over the felt, the board filling the middle of the picture. */
+const RIVER: Shot = { at: [0.06, 1.12, 0.7], aim: [0, 0.8, -0.04], fov: 34 }
 
 const player = (seat: number): Shot => ({
   at: fromSeat(seat, 0.3, 1.27, 1.28),
@@ -30,6 +42,10 @@ export interface Cue {
   shot: Shot
   /** How much of the way there it goes. */
   far: number
+  blur?: number
+  dim?: number
+  /** How long it takes to get there: a held breath is slower than a cut. */
+  move?: number
 }
 
 const MOVE = 1.1
@@ -57,13 +73,15 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
   const reveals = hand.filter((act) => act.kind === 'reveal')
   for (const act of hand) {
     if (act.kind === 'board')
-      cues.push({ from: act.at - 0.3, to: act.at + 2.2, shot: CARDS, far: 0.42 })
+      cues.push({ from: act.at - 0.3, to: act.at + 2.2, shot: CARDS, far: 0.42, blur: 0.25 })
     else if (act.kind === 'allin' && act.seat !== HERO)
       cues.push({
         from: contact(act).grip - 0.6,
         to: contact(act).release + 2,
         shot: player(act.seat),
         far: 0.8,
+        blur: 0.75,
+        dim: 0.35,
       })
     else if (act.kind === 'win' && act.seat !== HERO)
       cues.push({
@@ -71,7 +89,12 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
         to: act.at + 5.2,
         shot: player(act.seat),
         far: act.big ? 0.9 : 0.55,
+        blur: act.big ? 0.9 : 0.4,
+        dim: act.big ? 0.45 : 0.1,
       })
+    else if (act.kind === 'win' && act.big)
+      // The viewer's own big pot: the room goes quiet around them, the camera stays in their chair.
+      cues.push({ from: act.at + 0.1, to: act.at + 4, shot: CHAIR, far: 1, dim: 0.4, blur: 0.3 })
   }
   const [first, last] = [reveals[0], reveals.at(-1)]
   if (first !== undefined && last !== undefined) {
@@ -83,7 +106,23 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
       to: (river?.at ?? last.at) + 2.1,
       shot: TABLE_EDGE,
       far: 0.85,
+      blur: 0.5,
+      dim: 0.3,
     })
+    const cards = hand.filter((act) => act.kind === 'board')
+    const end = cards.at(-1)
+    if (end !== undefined && end.at > last.at && cards.length >= 3) {
+      // Cards still to come with everybody's hand face up: the room holds its breath for the last.
+      cues.push({
+        from: Math.max(first.at + 1.2, end.at - 2.6),
+        to: end.at + 0.9,
+        shot: RIVER,
+        far: 0.75,
+        blur: 1,
+        dim: 0.6,
+        move: 2.4,
+      })
+    }
   }
   const busy = deciding(hand)
   return cues
@@ -102,16 +141,21 @@ const blend = (a: Spot, b: Spot, k: number): Spot => [
 ]
 
 /** The camera at a moment. With `still`, it is the chair and nothing else, whatever happens. */
-export function shotAt(cues: readonly Cue[], t: number, still: boolean): Shot {
-  if (still) return CHAIR
-  let shot = CHAIR
+export function shotAt(cues: readonly Cue[], t: number, still: boolean): Frame {
+  if (still) return { ...CHAIR, focus: CHAIR.aim, blur: 0, dim: 0 }
+  let shot: Frame = { ...CHAIR, focus: CHAIR.aim, blur: 0, dim: 0 }
   for (const cue of cues) {
-    const k = ease((t - cue.from) / MOVE) * (1 - ease((t - cue.to) / MOVE)) * cue.far
+    const move = cue.move ?? MOVE
+    const k = ease((t - cue.from) / move) * (1 - ease((t - cue.to) / MOVE))
     if (k <= 0) continue
+    const g = k * cue.far
     shot = {
-      at: blend(shot.at, cue.shot.at, k),
-      aim: blend(shot.aim, cue.shot.aim, k),
-      fov: shot.fov + (cue.shot.fov - shot.fov) * k,
+      at: blend(shot.at, cue.shot.at, g),
+      aim: blend(shot.aim, cue.shot.aim, g),
+      fov: shot.fov + (cue.shot.fov - shot.fov) * g,
+      focus: blend(shot.focus, cue.shot.aim, k),
+      blur: shot.blur + ((cue.blur ?? 0) - shot.blur) * k,
+      dim: shot.dim + ((cue.dim ?? 0) - shot.dim) * k,
     }
   }
   // The carriage moves under the chair: a few millimetres, and never a shake.

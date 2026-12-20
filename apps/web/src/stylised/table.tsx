@@ -5,7 +5,7 @@ import { Character, type Clock } from './character'
 import type { TableState } from './live'
 import { Cards, Chips } from './pieces'
 import { banter, beatsFor, DEALER, dealerBeats, dealerLooks, HERO, looksFor, SEATS } from './stage'
-import { Train } from './train'
+import { type Mood, Train } from './train'
 
 const EVERYBODY: readonly number[] = SEATS.map((seat) => seat.index)
 
@@ -59,14 +59,16 @@ export function NightTable({
   state,
   clock,
   occupied = EVERYBODY,
+  mood,
 }: {
   state: TableState
   clock: RefObject<Clock>
   occupied?: readonly number[]
+  mood?: RefObject<Mood> | undefined
 }) {
   return (
     <>
-      <Train clock={clock} />
+      <Train clock={clock} mood={mood} />
       {occupied.map((place) =>
         place < HERO ? (
           // Somebody still being fetched leaves an empty chair, not an empty room.

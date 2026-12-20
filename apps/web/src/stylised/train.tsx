@@ -149,7 +149,38 @@ function Passing({ clock }: { clock: RefObject<Clock> }) {
   )
 }
 
-export function Train({ clock, bench }: { clock: RefObject<Clock>; bench?: boolean }) {
+/** How far the room's own lights are down, 0 to 1; the table lamp is never touched. */
+export interface Mood {
+  dim: number
+}
+
+/** Holds each light it is given at its own level times what the mood leaves of it. */
+function useDimmer(mood: RefObject<Mood> | undefined) {
+  const room = useRef<THREE.Group>(null)
+  const scene = useThree((s) => s.scene)
+  useFrame(() => {
+    const dim = mood?.current.dim ?? 0
+    room.current?.traverse((node) => {
+      const light = node as THREE.Light
+      if (!light.isLight) return
+      light.userData.base ??= light.intensity
+      light.intensity = light.userData.base * (1 - 0.62 * dim)
+    })
+    scene.environmentIntensity = 1 - 0.5 * dim
+  })
+  return room
+}
+
+export function Train({
+  clock,
+  bench,
+  mood,
+}: {
+  clock: RefObject<Clock>
+  bench?: boolean
+  mood?: RefObject<Mood> | undefined
+}) {
+  const room = useDimmer(mood)
   const made = useMemo(() => {
     const carpet = carpetTexture()
     carpet.repeat.set(9, 6)
@@ -235,7 +266,14 @@ export function Train({ clock, bench }: { clock: RefObject<Clock>; bench?: boole
           scale={[2, 1, 1]}
         />
       </Environment>
-      <hemisphereLight args={['#46587f', '#5a3426', 0.42]} />
+      <group ref={room}>
+        <hemisphereLight args={['#46587f', '#5a3426', 0.42]} />
+        <pointLight position={[0, 1.75, 1.75]} intensity={3.4} decay={1.4} color="#ffe6cc" />
+        <directionalLight position={[-2.2, 2.6, -4]} intensity={1.15} color="#7ea2f0" />
+        <pointLight position={[-1.95, 1.65, -1.35]} intensity={1.1} color="#ff9a4d" />
+        <pointLight position={[1.95, 1.65, -1.35]} intensity={1.1} color="#ff9a4d" />
+        <Lamps clock={clock} />
+      </group>
       {/* The table lamp has the only shadow, soft because the lamp is long. */}
       <spotLight
         position={[0, 2.35, 0.1]}
@@ -254,12 +292,7 @@ export function Train({ clock, bench }: { clock: RefObject<Clock>; bench?: boole
       />
       {/* What the felt and the cards throw back up into a face. */}
       <pointLight position={[0, 0.98, 0.1]} intensity={2} decay={1.3} color="#ffe2c4" />
-      <pointLight position={[0, 1.75, 1.75]} intensity={3.4} decay={1.4} color="#ffe6cc" />
-      <directionalLight position={[-2.2, 2.6, -4]} intensity={1.15} color="#7ea2f0" />
-      <pointLight position={[-1.95, 1.65, -1.35]} intensity={1.1} color="#ff9a4d" />
-      <pointLight position={[1.95, 1.65, -1.35]} intensity={1.1} color="#ff9a4d" />
       <Passing clock={clock} />
-      <Lamps clock={clock} />
 
       <mesh geometry={parts.wood} receiveShadow>
         <meshStandardMaterial map={made.wood} roughness={0.42} />
