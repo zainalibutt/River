@@ -179,7 +179,11 @@ export function StylisedLab() {
   const [view, setView] = useState(query.get('view') ?? (mode === 'solo' ? 'front' : 'live'))
   const [who, setWho] = useState<StylisedId>((query.get('who') as StylisedId) ?? 'marlowe')
   const [gesture, setGesture] = useState<GestureName | ''>(
-    (query.get('gesture') as GestureName) ?? '',
+    // A name the lab does not know is no gesture, not a crash.
+    (() => {
+      const asked = query.get('gesture') ?? ''
+      return asked in GESTURES ? (asked as GestureName) : ''
+    })(),
   )
   const [playing, setPlaying] = useState(query.get('paused') !== '1')
   const [speed, setSpeed] = useState(1)

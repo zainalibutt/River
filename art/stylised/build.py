@@ -11,7 +11,7 @@ from head import EYE, EYE_R, smooth
 from look import Look, lin
 from person import person
 
-FINISH = {"cloth": (0.86, 0), "skin": (0.62, 0), "hair": (0.74, 0), "leather": (0.38, 0), "metal": (0.28, 1),
+FINISH = {"cloth": (0.86, 0), "skin": (0.62, 0), "hair": (0.92, 0), "leather": (0.38, 0), "metal": (0.28, 1),
           "satin": (0.42, 0), "glass": (0.08, 0), "eye": (0.38, 0), "glint": (0.05, 0), "lip": (0.34, 0)}
 
 COMMON = {"teeth": "f3ead8", "tongue": "a8444a", "freckles": "a8633f", "peak": "17131a"}
