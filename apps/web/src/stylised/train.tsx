@@ -135,14 +135,14 @@ function Passing({ clock }: { clock: RefObject<Clock> }) {
   useFrame(() => {
     if (light.current === null) return
     const k = ((clock.current.now + 5) % 17) / 1.5
-    light.current.intensity = k < 1 ? Math.sin(Math.PI * k) ** 2 * 3.5 : 0
+    light.current.intensity = k < 1 ? Math.sin(Math.PI * k) ** 2 * 2.6 : 0
     light.current.position.x = 4 - k * 8
   })
   return (
     <pointLight
       ref={light}
       position={[0, 1.7, FAR + 0.35]}
-      color="#bcd2ff"
+      color="#ffdcae"
       intensity={0}
       distance={5}
     />
