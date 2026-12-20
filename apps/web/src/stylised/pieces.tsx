@@ -1,0 +1,506 @@
+'use client'
+
+import { useFrame } from '@react-three/fiber'
+import type { Card } from '@river/engine'
+import { denominations } from '@river/engine'
+import { type RefObject, useLayoutEffect, useMemo, useRef } from 'react'
+import * as THREE from 'three'
+import { cardFaceTexture } from '@/lib/card-faces'
+import type { Clock } from './character'
+import { handful } from './chips'
+import { FELT } from './rig'
+import {
+  type Act,
+  BOARD,
+  contact,
+  DEMO_BOARD,
+  DEMO_OWN,
+  DEMO_SHOWN,
+  fromSeat,
+  HERO,
+  MUCK,
+  PLACE,
+  POT,
+  type Spot,
+} from './stage'
+
+const ease = (x: number) => {
+  const c = Math.min(1, Math.max(0, x))
+  return c * c * (3 - 2 * c)
+}
+const between = (t: number, from: number, to: number) =>
+  ease((t - from) / Math.max(1e-6, to - from))
+const mix = (a: Spot, b: Spot, k: number, lift = 0): Spot => [
+  a[0] + (b[0] - a[0]) * k,
+  a[1] + (b[1] - a[1]) * k + Math.sin(Math.PI * k) * lift,
+  a[2] + (b[2] - a[2]) * k,
+]
+
+export interface Pile {
+  amount: number
+  at: Spot
+  facing: number
+}
+
+/**
+ * Every chip on the table at a moment, as piles with exact amounts.
+ *
+ * What a seat puts in leaves its stack when the hand closes and becomes a bet when the hand
+ * lets go; until then it is its own pile on the way. So the piles always sum to what the
+ * table began with, in the middle of a push as much as between hands.
+ */
+export function pilesAt(hand: readonly Act[], stacks: readonly number[], t: number): Pile[] {
+  const behind = [...stacks]
+  const bets = stacks.map(() => 0)
+  let pot = 0
+  const piles: Pile[] = []
+  const stackAt = (seat: number) => fromSeat(seat, PLACE.stack.x, FELT, PLACE.stack.z)
+  const betAt = (seat: number) => fromSeat(seat, PLACE.bet.x, FELT, PLACE.bet.z)
+  for (const act of hand) {
+    if (act.kind === 'bet' || act.kind === 'allin') {
+      const { grip, release } = contact(act)
+      if (t < grip) continue
+      behind[act.seat] = (behind[act.seat] ?? 0) - act.amount
+      if (t >= release) bets[act.seat] = (bets[act.seat] ?? 0) + act.amount
+      else
+        piles.push({
+          amount: act.amount,
+          at: mix(stackAt(act.seat), betAt(act.seat), between(t, grip, release), 0.006),
+          facing: act.seat,
+        })
+    } else if (act.kind === 'gather' && t >= act.at) {
+      const k = between(t, act.at, act.at + 0.9)
+      for (const [seat, amount] of bets.entries()) {
+        if (amount === 0) continue
+        if (k < 1) piles.push({ amount, at: mix(betAt(seat), POT, k), facing: seat })
+        else pot += amount
+        bets[seat] = 0
+      }
+    } else if (act.kind === 'win') {
+      const { grip, release } = contact(act)
+      if (t < grip || pot === 0) continue
+      const k = between(t, grip, release)
+      if (k < 1) piles.push({ amount: pot, at: mix(POT, stackAt(act.seat), k), facing: act.seat })
+      else behind[act.seat] = (behind[act.seat] ?? 0) + pot
+      pot = 0
+    }
+  }
+  for (const [seat, amount] of behind.entries())
+    if (amount > 0) piles.push({ amount, at: stackAt(seat), facing: seat })
+  for (const [seat, amount] of bets.entries())
+    if (amount > 0) piles.push({ amount, at: betAt(seat), facing: seat })
+  if (pot > 0) piles.push({ amount: pot, at: POT, facing: HERO })
+  return piles
+}
+
+// A third over life size: the chips are the score, and have to read from the chair.
+const RADIUS = 0.027
+const HEIGHT = 0.0056
+const PITCH = RADIUS * 2 + 0.0015
+const MAX = 1600
+
+/** A chip with a bevelled edge and six inlays, as one small geometry with its values baked in. */
+function chipGeometry(): THREE.BufferGeometry {
+  const profile = [[0, 0], [0.62, 0], [0.64, -0.06], [0.92, -0.06], [1, 0.1], [1, 0.9], [0.92, 1.06], [0.64, 1.06], [0.62, 1], [0, 1]] // biome-ignore format: a profile
+  const points = profile.map(([r, h]) => new THREE.Vector2((r ?? 0) * RADIUS, (h ?? 0) * HEIGHT))
+  const geometry = new THREE.LatheGeometry(points, 24).toNonIndexed()
+  const at = geometry.getAttribute('position')
+  const shade = new Float32Array(at.count * 3)
+  for (let i = 0; i < at.count; i += 3) {
+    let [x, z] = [0, 0]
+    for (let k = 0; k < 3; k++) {
+      x += at.getX(i + k) / 3
+      z += at.getZ(i + k) / 3
+    }
+    const r = Math.hypot(x, z) / RADIUS
+    const wedge = Math.floor(((Math.atan2(z, x) + Math.PI) / (2 * Math.PI)) * 24)
+    const inlay = r > 0.62 && wedge % 4 === 0
+    const value = inlay ? 2.6 : r < 0.6 ? 1.25 : 0.82
+    for (let k = 0; k < 9; k++) shade[i * 3 + k] = value
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(shade, 3))
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+export function Chips({
+  hand,
+  stacks,
+  clock,
+}: {
+  hand: readonly Act[]
+  stacks: readonly number[]
+  clock: RefObject<Clock>
+}) {
+  const mesh = useRef<THREE.InstancedMesh>(null)
+  const geometry = useMemo(chipGeometry, [])
+  const colours = useMemo(
+    () => new Map(denominations().map((d) => [d.value, new THREE.Color(`#${d.colour}`)])),
+    [],
+  )
+  const scratch = useMemo(
+    () => ({
+      m: new THREE.Matrix4(),
+      q: new THREE.Quaternion(),
+      p: new THREE.Vector3(),
+      one: new THREE.Vector3(1, 1, 1),
+      up: new THREE.Vector3(0, 1, 0),
+      grey: new THREE.Color('#777'),
+    }),
+    [],
+  )
+  useFrame(() => {
+    const chips = mesh.current
+    if (chips === null) return
+    let n = 0
+    for (const pile of pilesAt(hand, stacks, clock.current.now)) {
+      const columns = handful(pile.amount, 30)
+      columns.forEach((column, c) => {
+        // Columns stand in two rows, close enough to be one player's stack.
+        const row = Math.floor(c / 4)
+        const across = (c % 4) * PITCH - ((Math.min(4, columns.length) - 1) * PITCH) / 2
+        const [bx, , bz] = fromSeat(pile.facing, 0, 0, 0)
+        const [ox, , oz] = fromSeat(pile.facing, across, 0, row * PITCH)
+        for (let i = 0; i < column.count && n < MAX; i++) {
+          const wobble = Math.sin(i * 12.9 + c * 78.2 + pile.facing * 37.7)
+          scratch.p.set(
+            pile.at[0] + ox - bx + wobble * 0.0008,
+            pile.at[1] + 0.0006 + i * HEIGHT,
+            pile.at[2] + oz - bz + Math.cos(i * 4.1 + c) * 0.0008,
+          )
+          scratch.q.setFromAxisAngle(scratch.up, wobble * 3)
+          chips.setMatrixAt(n, scratch.m.compose(scratch.p, scratch.q, scratch.one))
+          chips.setColorAt(n, colours.get(column.value) ?? scratch.grey)
+          n++
+        }
+      })
+    }
+    chips.count = n
+    chips.instanceMatrix.needsUpdate = true
+    if (chips.instanceColor !== null) chips.instanceColor.needsUpdate = true
+  })
+  return (
+    <instancedMesh
+      ref={mesh}
+      args={[geometry, undefined, MAX]}
+      castShadow
+      receiveShadow
+      frustumCulled={false}
+    >
+      <meshStandardMaterial vertexColors roughness={0.5} metalness={0} envMapIntensity={0.5} />
+    </instancedMesh>
+  )
+}
+
+const CARD = { w: 0.07, l: 0.0978, t: 0.0009, r: 0.0045 }
+
+/** A card with round corners, real thickness and a morph that curls its near edge up. */
+function cardGeometry(): THREE.BufferGeometry {
+  const { w, l, t, r } = CARD
+  const rows = 12
+  const inset = (y: number) => {
+    const d = Math.max(0, Math.abs(y) - (l / 2 - r))
+    return r - Math.sqrt(Math.max(0, r * r - d * d))
+  }
+  const position: number[] = []
+  const uv: number[] = []
+  const index: number[] = []
+  const groups: [number, number][] = []
+  const cuts = [-l / 2, -l / 2 + r * 0.3, -l / 2 + r]
+  for (let i = 1; i < rows; i++) cuts.push(-l / 2 + r + ((l - 2 * r) * i) / rows)
+  cuts.push(l / 2 - r, l / 2 - r * 0.3, l / 2)
+  const sheet = (y: number, up: boolean) => {
+    const base = position.length / 3
+    const start = index.length
+    for (const z of cuts) {
+      const half = w / 2 - inset(z)
+      for (const x of [-half, half]) {
+        position.push(x, y, z)
+        uv.push(up ? x / w + 0.5 : 0.5 - x / w, 0.5 - z / l)
+      }
+    }
+    for (let i = 0; i < cuts.length - 1; i++) {
+      const a = base + i * 2
+      if (up) index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3)
+      else index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
+    }
+    groups.push([start, index.length - start])
+  }
+  sheet(t, true)
+  sheet(0, false)
+  const start = index.length
+  for (const side of [-1, 1]) {
+    const base = position.length / 3
+    for (const z of cuts) {
+      const x = side * (w / 2 - inset(z))
+      position.push(x, 0, z, x, t, z)
+      uv.push(0.02, 0.02, 0.02, 0.02)
+    }
+    for (let i = 0; i < cuts.length - 1; i++) {
+      const a = base + i * 2
+      if (side > 0) index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
+      else index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3)
+    }
+  }
+  groups.push([start, index.length - start])
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  geometry.setIndex(index)
+  groups.forEach(([from, count], i) => {
+    geometry.addGroup(from, count, i)
+  })
+  // The far half stays flat under a fingertip; the near edge rolls up toward its owner.
+  const bent = position.slice()
+  for (let i = 0; i < bent.length; i += 3) {
+    const along = Math.max(0, (position[i + 2] ?? 0) / l + 0.22) / 0.72
+    bent[i + 1] = (position[i + 1] ?? 0) + along ** 2 * 0.034
+    bent[i + 2] = (position[i + 2] ?? 0) - along ** 2 * 0.011
+  }
+  geometry.morphAttributes.position = [new THREE.Float32BufferAttribute(bent, 3)]
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/** River's card back: wine, with a fine brass lattice and a framed border. */
+function backTexture(): THREE.Texture {
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 358
+  const g = canvas.getContext('2d')
+  if (g !== null) {
+    g.fillStyle = '#f3ead9'
+    g.fillRect(0, 0, 256, 358)
+    g.fillStyle = '#5c1522'
+    g.fillRect(16, 16, 224, 326)
+    g.save()
+    g.beginPath()
+    g.rect(28, 28, 200, 302)
+    g.clip()
+    g.strokeStyle = '#a9743f'
+    g.lineWidth = 2.5
+    for (let i = -20; i < 40; i++) {
+      for (const way of [1, -1]) {
+        g.beginPath()
+        g.moveTo(i * 25, 0)
+        g.lineTo(i * 25 + way * 358, 358)
+        g.stroke()
+      }
+    }
+    g.restore()
+    g.strokeStyle = '#d6a860'
+    g.lineWidth = 4
+    g.strokeRect(27, 27, 202, 304)
+    g.fillStyle = '#5c1522'
+    g.beginPath()
+    g.arc(128, 179, 40, 0, Math.PI * 2)
+    g.fill()
+    g.stroke()
+    g.fillStyle = '#e8c27d'
+    g.font = '600 52px Georgia, serif'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText('R', 129, 182)
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = 8
+  return texture
+}
+
+const parse = (code: string): Card =>
+  ({ rank: code.slice(0, -1), suit: code.slice(-1) }) as unknown as Card
+const SHOE: Spot = [0.52, FELT + 0.03, -0.3]
+
+interface CardState {
+  at: Spot
+  yaw: number
+  /** Half turns about the long edge: 0 face down, 1 face up. */
+  flip: number
+  peel: number
+  shown: boolean
+}
+
+export function holeAt(
+  hand: readonly Act[],
+  seat: number,
+  which: number,
+  t: number,
+  facing: number,
+): CardState | null {
+  const deal = hand.find((act) => act.kind === 'deal')
+  if (deal === undefined) return null
+  const order = (seat + 2) % 7
+  const leaves = deal.at + (order + which * 7) * 0.16
+  if (t < leaves) return null
+  const home = fromSeat(
+    seat,
+    PLACE.cards.x + (which - 0.5) * 0.03,
+    FELT + 0.0008 + which * 0.0012,
+    PLACE.cards.z + which * 0.006,
+  )
+  const k = 1 - (1 - Math.min(1, (t - leaves) / 0.5)) ** 3
+  const state: CardState = {
+    at: mix(SHOE, home, k, 0.02),
+    yaw: facing + Math.PI + (1 - k) * -5 + (which ? 0.1 : -0.06),
+    flip: 0,
+    peel: 0,
+    shown: false,
+  }
+  if (seat === HERO) {
+    // The viewer's own cards turn up for the viewer, side by side, until they are thrown away.
+    const folds = hand.find((act) => act.kind === 'fold' && act.seat === HERO)
+    const up =
+      between(t, leaves + 0.9, leaves + 1.35) *
+      (1 - (folds === undefined ? 0 : between(t, folds.at, folds.at + 0.35)))
+    const open = fromSeat(
+      seat,
+      PLACE.cards.x + 0.07 + (0.5 - which) * 0.112,
+      FELT + 0.001,
+      PLACE.cards.z + 0.005,
+    )
+    state.at = mix(state.at, open, up, 0.03)
+    state.yaw += (which ? -0.05 : 0.02) * up
+    state.flip = up
+    state.shown = up > 0
+  }
+  for (const act of hand) {
+    if (!('seat' in act) || act.seat !== seat) continue
+    if (act.kind === 'fold') {
+      const { grip, release } = contact(act)
+      const off = fromSeat(seat, 0.02, FELT + 0.004, 0.75)
+      const carried = between(t, grip, release)
+      const slide = 1 - (1 - Math.min(1, Math.max(0, (t - release) / 0.55))) ** 3
+      const pile: Spot = [
+        MUCK[0] + ((seat * 7 + which * 3) % 5) * 0.008,
+        FELT + 0.001 + (seat * 2 + which) * 0.0012,
+        MUCK[2] + ((seat * 5 + which) % 4) * 0.007,
+      ]
+      if (t >= grip)
+        state.at = t < release ? mix(state.at, off, carried, 0.012) : mix(off, pile, slide)
+      state.yaw += slide * (2.2 + seat * 0.3 + which)
+    } else if (act.kind === 'reveal') {
+      const { grip, release } = contact(act)
+      const k = between(t, grip, release + 0.1)
+      const open = fromSeat(seat, PLACE.cards.x + (0.5 - which) * 0.092, FELT + 0.001, 0.72)
+      state.at = mix(home, open, k, 0.05)
+      state.flip = k
+      // Turned over and round in one move, so they read the right way up from the chair.
+      state.yaw += Math.atan2(Math.sin(-state.yaw), Math.cos(-state.yaw)) * k
+      state.shown = t > grip
+    } else if (act.kind === 'mood' && act.gesture === 'peek') {
+      state.peel = Math.max(
+        state.peel,
+        between(t, act.at + 0.55, act.at + 0.85) * (1 - between(t, act.at + 1.75, act.at + 2.05)),
+      )
+    }
+  }
+  return state
+}
+
+function boardAt(hand: readonly Act[], i: number, t: number): CardState | null {
+  const act = hand.find((a) => a.kind === 'board' && i >= a.from && i < a.from + a.count)
+  if (act === undefined || act.kind !== 'board') return null
+  const starts = act.at + (i - act.from) * 0.14
+  if (t < starts) return null
+  const home = BOARD[i] ?? POT
+  const k = 1 - (1 - Math.min(1, (t - starts) / 0.5)) ** 3
+  const flip = between(
+    t,
+    act.at + 0.62 + (i - act.from) * 0.11,
+    act.at + 1.0 + (i - act.from) * 0.11,
+  )
+  return {
+    at: mix(SHOE, [home[0], home[1] + 0.0008, home[2]], k, 0.02),
+    yaw: 0,
+    flip,
+    peel: 0,
+    shown: true,
+  }
+}
+
+export function Cards({
+  hand,
+  clock,
+  facings,
+}: {
+  hand: readonly Act[]
+  clock: RefObject<Clock>
+  facings: readonly number[]
+}) {
+  const group = useRef<THREE.Group>(null)
+  const geometry = useMemo(cardGeometry, [])
+  const made = useMemo(() => {
+    const back = new THREE.MeshStandardMaterial({
+      map: backTexture(),
+      color: '#c9c4bd',
+      roughness: 0.55,
+      envMapIntensity: 0.35,
+    })
+    const edge = new THREE.MeshStandardMaterial({ color: '#efe7d8', roughness: 0.7 })
+    const face = (code: string | undefined) =>
+      code === undefined
+        ? back
+        : new THREE.MeshStandardMaterial({
+            map: cardFaceTexture(parse(code)),
+            color: '#b9b4ac',
+            roughness: 0.6,
+            envMapIntensity: 0.25,
+          })
+    const cards: {
+      mesh: THREE.Mesh
+      state: (t: number) => CardState | null
+      shown: THREE.Material
+    }[] = []
+    const add = (state: (t: number) => CardState | null, shown: THREE.Material, scale: number) => {
+      const mesh = new THREE.Mesh(geometry, [back, back, edge])
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      mesh.scale.setScalar(scale)
+      cards.push({ mesh, state, shown })
+    }
+    for (const [seat, facing] of facings.entries())
+      for (const which of [0, 1])
+        add(
+          (t) => holeAt(hand, seat, which, t, facing),
+          face(seat === HERO ? DEMO_OWN[which] : DEMO_SHOWN[seat]?.[which]),
+          seat === HERO ? 1.5 : 1.2,
+        )
+    for (let i = 0; i < 5; i++) add((t) => boardAt(hand, i, t), face(DEMO_BOARD[i]), 1.5)
+    return cards
+  }, [geometry, hand, facings])
+  useLayoutEffect(() => {
+    const parent = group.current
+    if (parent === null) return
+    for (const card of made) parent.add(card.mesh)
+    return () => {
+      for (const card of made) parent.remove(card.mesh)
+    }
+  }, [made])
+  const q = useMemo(() => new THREE.Quaternion(), [])
+  const long = useMemo(() => new THREE.Vector3(0, 0, 1), [])
+  const up = useMemo(() => new THREE.Vector3(0, 1, 0), [])
+  useFrame(() => {
+    for (const { mesh, state, shown } of made) {
+      const s = state(clock.current.now)
+      mesh.visible = s !== null
+      if (s === null) continue
+      // Flat on the felt a card is too thin for its own shadow, which only frays its edge.
+      mesh.castShadow = s.at[1] > FELT + 0.006 || s.peel > 0.02 || (s.flip > 0.01 && s.flip < 0.99)
+      mesh.position.set(
+        s.at[0],
+        s.at[1] +
+          Math.sin(Math.PI * s.flip) * CARD.w * 0.5 * mesh.scale.x +
+          s.flip * CARD.t * mesh.scale.x,
+        s.at[2],
+      )
+      mesh.quaternion.setFromAxisAngle(up, s.yaw)
+      mesh.quaternion.multiply(q.setFromAxisAngle(long, Math.PI * s.flip))
+      const materials = mesh.material as THREE.Material[]
+      // A face is only ever put on a card the table has been shown.
+      materials[1] = s.shown ? shown : (materials[0] as THREE.Material)
+      if (mesh.morphTargetInfluences) mesh.morphTargetInfluences[0] = s.peel
+    }
+  })
+  return <group ref={group} />
+}
