@@ -137,6 +137,7 @@ export class RiverSocket {
     venueId?: string,
     botSeats?: number,
     botPreset?: BotTablePreset,
+    maxSeats?: number,
   ): string {
     return this.send({
       kind: 'enter',
@@ -147,6 +148,7 @@ export class RiverSocket {
       ...(venueId === undefined ? {} : { venueId }),
       ...(botSeats === undefined ? {} : { botSeats }),
       ...(botPreset === undefined ? {} : { botPreset }),
+      ...(maxSeats === undefined ? {} : { maxSeats }),
     })
   }
 

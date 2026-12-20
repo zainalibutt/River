@@ -45,4 +45,14 @@ describe('the table "Start a table" opens', () => {
     expect(target.botPreset).toBe('midas')
     expect(target.botSeats).toBeUndefined()
   })
+
+  it('asks for a six-seat table only when one was chosen, with room for its creator', () => {
+    const six = openedFrom(startTableHref({ bots: 'off', seats: 6 }))
+    expect(six.maxSeats).toBe(6)
+    expect(six.botSeats).toBe(0)
+    expect(openedFrom(startTableHref({ bots: 'fill', preset: 'casual' })).maxSeats).toBeUndefined()
+    expect(openedFrom('/table?new=1&bots=fill&seats=6').botSeats).toBe(5)
+    // No other size is offered, so no other size is passed on.
+    expect(openedFrom('/table?new=1&seats=4').maxSeats).toBeUndefined()
+  })
 })

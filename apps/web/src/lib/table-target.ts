@@ -8,6 +8,8 @@ export type RoomTarget = {
   venueId: VenueId
   botSeats?: number
   botPreset?: BotTablePreset
+  /** Only for a new table; the server keeps the size a table was made with. */
+  maxSeats?: number
 }
 
 export const LAST_TABLE_KEY = 'river:last-table'
@@ -235,9 +237,12 @@ export function initialRoomTarget(): RoomTarget {
   const botSeats = params.get('bots') === 'off' ? 0 : params.get('bots') === 'fill' ? 7 : undefined
   const requestedPreset = params.get('strength')
   const botPreset = isBotTablePreset(requestedPreset) ? requestedPreset : undefined
+  // Six is the only smaller table anything offers; any other number is ignored.
+  const maxSeats = params.get('seats') === '6' ? 6 : undefined
   const botSettings = {
-    ...(botSeats === undefined ? {} : { botSeats }),
+    ...(botSeats === undefined ? {} : { botSeats: Math.min(botSeats, (maxSeats ?? 9) - 1) }),
     ...(botPreset === undefined ? {} : { botPreset }),
+    ...(maxSeats === undefined ? {} : { maxSeats }),
   }
   const fromUrl = params.get('room')?.trim()
   if (fromUrl !== undefined && fromUrl.length > 0) {

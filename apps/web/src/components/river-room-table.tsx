@@ -215,6 +215,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
       venueId: initialVenue,
       botSeats: requestedBotSeats,
       botPreset: requestedBotPreset,
+      maxSeats: requestedMaxSeats,
     },
   ] = useState(initialRoomTarget)
   const [view, setView] = useState<RoomView>(() => emptyView('pending', initialVenue))
@@ -854,6 +855,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           initialVenue,
           requestedBotSeats,
           requestedBotPreset,
+          requestedMaxSeats,
         )
       } catch {
         if (!disposed && kickRef.current?.reason !== 'duplicate-session') {
@@ -887,6 +889,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     initialVenue,
     requestedBotSeats,
     requestedBotPreset,
+    requestedMaxSeats,
     flushSeatRequest,
     pushCues,
     lab,

@@ -63,6 +63,13 @@ const BOT_PRESET_LABELS: Readonly<Record<TableStrength, string>> = {
   random: 'Random',
 }
 
+/**
+ * The stylised room seats the viewer and six others, so a developer with the 3D switch on can
+ * start a six-seat table to try it. Nobody else sees the choice: a production build drops it.
+ */
+const SIX_SEAT_CHOICE =
+  process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_RIVER_3D === 'on'
+
 interface Me {
   playerId: string
   anonymous: boolean
@@ -113,6 +120,7 @@ export function ClubMenu() {
   const [joining, setJoining] = useState(false)
   const [playSetup, setPlaySetup] = useState(false)
   const [botMode, setBotMode] = useState<'fill' | 'off'>('fill')
+  const [tableSeats, setTableSeats] = useState<6 | 9>(9)
   const [botPreset, setBotPreset] = useState<TableStrength>('random')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [preferences, setPreferences] = usePreferences()
@@ -422,10 +430,15 @@ export function ClubMenu() {
   }, [inviteLink, router])
 
   const startTable = useCallback(() => {
+    const seats = SIX_SEAT_CHOICE && tableSeats === 6 ? { seats: 6 as const } : {}
     router.push(
-      startTableHref(botMode === 'off' ? { bots: 'off' } : { bots: 'fill', preset: botPreset }),
+      startTableHref(
+        botMode === 'off'
+          ? { bots: 'off', ...seats }
+          : { bots: 'fill', preset: botPreset, ...seats },
+      ),
     )
-  }, [botMode, botPreset, router])
+  }, [botMode, botPreset, tableSeats, router])
 
   const draftProblem = nameDraft.length === 0 ? null : nameProblem(nameDraft)
   const nameClaimable =
@@ -803,6 +816,25 @@ export function ClubMenu() {
                 ) : (
                   <span className="club-capsule-sub">No bots will take empty seats.</span>
                 )}
+                {SIX_SEAT_CHOICE ? (
+                  <fieldset className="club-choice-row">
+                    <legend className="club-choice-legend">Table size (development)</legend>
+                    <button
+                      type="button"
+                      aria-pressed={tableSeats === 9}
+                      onClick={() => setTableSeats(9)}
+                    >
+                      Nine seats
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={tableSeats === 6}
+                      onClick={() => setTableSeats(6)}
+                    >
+                      Six seats
+                    </button>
+                  </fieldset>
+                ) : null}
                 <button type="button" className="club-primary" onClick={startTable}>
                   Take a seat
                 </button>
