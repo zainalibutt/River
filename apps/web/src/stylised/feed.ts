@@ -64,6 +64,11 @@ export class TableFeed {
       this.moment = 0
     }
 
+    live.dealt(
+      now,
+      news.holeSeats.flatMap((hole) => place(hole.seat) ?? []),
+    )
+
     const ended = mine.some((moment) => moment.awards.length > 0)
     if (!ended)
       for (const hole of news.holeSeats) {
@@ -71,6 +76,7 @@ export class TableFeed {
         if (hole.mucked && at !== null) live.fold(now, at)
       }
 
+    let swept = false
     let awarded: { at: number; awards: { seat: number; amount: number }[] } | null = null
     for (const moment of mine) {
       if (moment.serial <= this.moment) continue
@@ -79,7 +85,10 @@ export class TableFeed {
         const at = place(seat)
         if (at !== null) live.commit(now, at, amount, path === 'shove')
       }
-      if (moment.sweep) live.sweep(now)
+      if (moment.sweep) {
+        live.sweep(now)
+        swept = true
+      }
       if (moment.awards.length > 0)
         awarded = {
           at: now + (moment.awardDelaySeconds ?? 0),
@@ -89,7 +98,7 @@ export class TableFeed {
           }),
         }
     }
-    live.board(now, news.board.map(code))
+    live.board(now, news.board.map(code), swept && ended)
     for (const hole of news.holeSeats) {
       const at = place(hole.seat)
       const [first, second] = hole.shown ?? []
@@ -118,8 +127,10 @@ export class TableFeed {
   /** While the viewer still has cards any moment could be theirs, so the camera keeps to the chair. */
   private holdTheCamera(now: number): void {
     const { hand } = this.live.state
-    const deal = hand[0]
+    const deal = hand.find((act) => act.kind === 'deal')
     if (deal?.kind !== 'deal' || deal.places?.includes(HERO) !== true) return
+    // Once cards are shown or chips are won there is nothing left for anybody to decide.
+    if (hand.some((act) => act.kind === 'reveal' || act.kind === 'win')) return
     const own = hand.filter((act) => 'seat' in act && act.seat === HERO)
     if (own.at(-1)?.kind === 'turn' || own.some((act) => act.kind === 'fold')) return
     this.live.turn(now, HERO)

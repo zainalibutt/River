@@ -1,6 +1,6 @@
 'use client'
 
-import { type RefObject, useMemo } from 'react'
+import { type RefObject, Suspense, useMemo } from 'react'
 import { Character, type Clock } from './character'
 import type { TableState } from './live'
 import { Cards, Chips } from './pieces'
@@ -49,7 +49,12 @@ export function NightTable({
     <>
       <Train clock={clock} />
       {occupied.map((place) =>
-        place < HERO ? <Player key={place} place={place} state={state} clock={clock} /> : null,
+        place < HERO ? (
+          // Somebody still being fetched leaves an empty chair, not an empty room.
+          <Suspense key={place} fallback={null}>
+            <Player place={place} state={state} clock={clock} />
+          </Suspense>
+        ) : null,
       )}
       <Chips state={state} clock={clock} />
       <Cards state={state} clock={clock} />

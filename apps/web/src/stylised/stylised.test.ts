@@ -352,6 +352,72 @@ describe('the game table feeding the room', () => {
     expect(feed.live.state.faces.shown).toEqual({ [placeOf(1, 2, 6) ?? -1]: ['Ah', 'Kd'] })
   })
 
+  it('deals to people it only hears about after the hand has started', () => {
+    const feed = new TableFeed()
+    feed.tell(0, news({ stacks: blinds, moments: [first], holeSeats: [] }))
+    feed.tell(1, news({ stacks: blinds, moments: [first] }))
+    for (const seat of [0, 1, 2])
+      expect(holeAt(feed.live.state.hand, placeOf(seat, 2, 6) ?? -1, 0, 8, 0)).not.toBeNull()
+    // Nothing is on the felt before the table said so, and the camera knows the viewer is in.
+    expect(holeAt(feed.live.state.hand, HERO, 0, 0.9, 0)).toBeNull()
+    feed.tell(
+      4,
+      news({ stacks: blinds, moments: [first], board: [{ rank: '2', suit: 'h' }] as never }),
+    )
+    expect(cuesFor(feed.live.state.hand)).toEqual([])
+  })
+
+  it('deals a run-out while the last bets are drawn in, not after', () => {
+    const feed = new TableFeed()
+    feed.tell(0, news({ stacks: blinds, moments: [first] }))
+    const board = ['2', '7', '9', 'J', 'K'].map((rank) => ({ rank, suit: 'h' })) as never
+    const end = {
+      ...first,
+      serial: 2,
+      commits: [],
+      sweep: true,
+      awards: [{ seat: 0, amount: 150 }],
+      awardDelaySeconds: 4,
+      truth: { bets: [], pot: 0 },
+    }
+    feed.tell(
+      6,
+      news({
+        stacks: [
+          { seat: 0, amount: 1100 },
+          { seat: 1, amount: 900 },
+          { seat: 2, amount: 1000 },
+        ],
+        moments: [first, end],
+        board,
+      }),
+    )
+    const { hand, stacks, pot } = feed.live.state
+    const when = (kind: string) => hand.find((act) => act.kind === kind)?.at ?? 0
+    expect(when('board')).toBeLessThanOrEqual(when('gather'))
+    expect(when('win')).toBeGreaterThan(when('gather') + 0.9)
+    for (let t = 0; t < 20; t += 0.1) expect(sum(pilesAt(hand, stacks, t, pot))).toBe(3000)
+  })
+
+  it('lets the camera go to a showdown the viewer is part of', () => {
+    const feed = new TableFeed()
+    feed.tell(0, news({ stacks: blinds, moments: [first] }))
+    const hands = news({}).holeSeats.map((hole) =>
+      hole.seat === 0
+        ? hole
+        : {
+            ...hole,
+            shown: [
+              { rank: 'A', suit: 'h' },
+              { rank: 'K', suit: 'd' },
+            ] as never,
+          },
+    )
+    feed.tell(9, news({ stacks: blinds, moments: [first], holeSeats: hands }))
+    feed.tell(10, news({ stacks: blinds, moments: [first], holeSeats: hands }))
+    expect(cuesFor(feed.live.state.hand).length).toBe(1)
+  })
+
   it('keeps the camera in the chair for as long as the viewer has cards', () => {
     const feed = new TableFeed()
     const board = [

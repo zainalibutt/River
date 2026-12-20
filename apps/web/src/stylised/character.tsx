@@ -103,3 +103,8 @@ export function Character({ id, position, facing, clock, beats, looks, onPose }:
   })
   return <primitive object={body} position={position} rotation={[0, facing, 0]} />
 }
+
+/** Everybody, fetched while the table is still empty. */
+export function fetchCast(): void {
+  for (const member of Object.values(STYLISED_CAST)) useGLTF.preload(member.asset)
+}

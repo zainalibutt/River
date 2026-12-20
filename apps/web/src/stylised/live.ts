@@ -91,6 +91,22 @@ export class LiveTable {
     this.version++
   }
 
+  /** Who turned out to be in the hand: the table can announce a hand before it says. */
+  dealt(now: number, places: readonly number[]): void {
+    const deal = this.state.hand.find((act) => act.kind === 'deal')
+    if (deal?.kind !== 'deal') return
+    const known = deal.places ?? []
+    const late = places.filter((place) => !known.includes(place))
+    if (late.length === 0) return
+    // Cards already on the felt stay where they lie; with none out yet, the deal starts now.
+    const at = known.length === 0 ? now : deal.at
+    const hand = this.state.hand.map((act) =>
+      act === deal ? { ...deal, at, places: [...known, ...late] } : act,
+    )
+    this.state = { ...this.state, hand: hand.sort((a, b) => a.at - b.at) }
+    this.version++
+  }
+
   turn(now: number, seat: number): void {
     this.put({ at: Math.max(now, this.clear), kind: 'turn', seat })
   }
@@ -138,12 +154,13 @@ export class LiveTable {
     this.put({ at, kind: 'gather' })
   }
 
-  board(now: number, cards: readonly string[]): void {
+  /** `last` when nothing is left to bet on: the cards need not wait for the chips to be drawn in. */
+  board(now: number, cards: readonly string[], last = false): void {
     const from = this.state.faces.board.length
     if (cards.length <= from) return
-    const at = Math.max(now, this.landed)
+    const at = Math.max(now, last ? this.landed - GATHER : this.landed)
     this.state = { ...this.state, faces: { ...this.state.faces, board: [...cards] } }
-    this.landed = at + 1.1
+    this.landed = Math.max(this.landed, at + 1.1)
     this.clear = Math.max(this.clear, at + 0.6)
     this.put({ at, kind: 'board', from, count: cards.length - from })
   }

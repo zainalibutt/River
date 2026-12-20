@@ -36,7 +36,8 @@ export const SEATS: readonly Seat[] = ANGLES.map((degrees, index) => {
 })
 
 export const HERO = 6
-export const HERO_AT = { x: 0, z: TABLE.rz + 0.42, facing: Math.PI }
+/** The viewer's things lie right of centre: the game's action dial stands in the middle of the near rail. */
+export const HERO_AT = { x: 0.24, z: TABLE.rz + 0.42, facing: Math.PI }
 
 export type Spot = readonly [x: number, y: number, z: number]
 

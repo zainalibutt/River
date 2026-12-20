@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import type { HoleSeat, SeatChips } from '@/components/river-venue-scene'
 import type { AnimationCue } from '@/lib/animation'
 import type { ChipMoment } from '@/lib/chip-flow'
-import type { Clock } from './character'
+import { type Clock, fetchCast } from './character'
 import { cuesFor, shotAt } from './director'
 import { TableFeed } from './feed'
 import { placeOf } from './live'
@@ -29,6 +29,8 @@ interface Props {
   onSit?: ((seat: number) => void) | undefined
 }
 
+/** How far from the middle of the picture a name plate may stand, the edge being 1. */
+const EDGE = 0.92
 const PROJECTED = ['--seat-x', '--seat-y', '--chair-x', '--chair-y', '--stem']
 
 /** Keeps the game's own name plates over the people they belong to. */
@@ -59,9 +61,14 @@ function Plates({
         return
       }
       // The viewer has no body here; their plate sits on the rail in front of them.
-      point.set(at.x, place === HERO ? 0.8 : 1.46, place === HERO ? 0.8 : at.z).project(camera)
-      element.style.visibility = point.z > 1 ? 'hidden' : 'visible'
-      const [x, y] = [`${(point.x + 1) * 50}%`, `${(1 - point.y) * 50}%`]
+      point
+        .set(place === HERO ? 0 : at.x, place === HERO ? 0.8 : 1.46, place === HERO ? 0.8 : at.z)
+        .project(camera)
+      // The end players sit half out of the picture, so their plates wait just inside its edge.
+      // Somebody the camera has turned right away from has no plate at all.
+      element.style.visibility = point.z > 1 || Math.abs(point.x) > 1.3 ? 'hidden' : 'visible'
+      const across = Math.max(-EDGE, Math.min(EDGE, point.x))
+      const [x, y] = [`${(across + 1) * 50}%`, `${(1 - point.y) * 50}%`]
       element.style.setProperty('--seat-x', x)
       element.style.setProperty('--seat-y', y)
       element.style.setProperty('--chair-x', x)
@@ -145,6 +152,7 @@ function Room({
 /** The Night Train, given exactly what the game gives its other rooms. */
 export function NightTrainVenue(props: Props) {
   const [still, setStill] = useState(false)
+  useEffect(fetchCast, [])
   useEffect(() => {
     const query = window.matchMedia('(prefers-reduced-motion: reduce)')
     const read = () => setStill(query.matches)

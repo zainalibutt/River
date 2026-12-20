@@ -7,7 +7,7 @@ import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from 'rea
 import * as THREE from 'three'
 import { cardFaceTexture } from '@/lib/card-faces'
 import type { Clock } from './character'
-import { handful, PLAQUES } from './chips'
+import { fullness, handful, PLAQUES } from './chips'
 import type { TableState } from './live'
 import { FELT } from './rig'
 import {
@@ -158,8 +158,10 @@ export function Chips({ state, clock }: { state: TableState; clock: RefObject<Cl
     const chips = mesh.current
     if (chips === null) return
     let n = 0
-    for (const pile of pilesAt(state.hand, state.stacks, clock.current.now, state.pot)) {
-      const columns = handful(pile.amount, 30)
+    const piles = pilesAt(state.hand, state.stacks, clock.current.now, state.pot)
+    const inPlay = piles.reduce((total, pile) => total + pile.amount, 0)
+    for (const pile of piles) {
+      const columns = handful(pile.amount, fullness(pile.amount, inPlay))
       columns.forEach((column, c) => {
         // Columns stand in two rows, close enough to be one player's stack.
         const row = Math.floor(c / 4)
@@ -313,8 +315,9 @@ function backTexture(): THREE.Texture {
   return texture
 }
 
+/** For drawing only: a ten is written out, as the rest of the game writes it. */
 const parse = (code: string): Card =>
-  ({ rank: code.slice(0, -1), suit: code.slice(-1) }) as unknown as Card
+  ({ rank: code.slice(0, -1).replace('T', '10'), suit: code.slice(-1) }) as unknown as Card
 const SHOE: Spot = [0.52, FELT + 0.03, -0.3]
 
 interface CardState {
@@ -390,7 +393,7 @@ export function holeAt(
       const { grip, release } = contact(act)
       if (t <= grip) continue
       const k = between(t, grip, release + 0.1)
-      const open = fromSeat(seat, PLACE.cards.x + (0.5 - which) * 0.092, FELT + 0.001, 0.72)
+      const open = fromSeat(seat, PLACE.cards.x + 0.06 + (0.5 - which) * 0.092, FELT + 0.001, 0.72)
       state.at = mix(home, open, k, 0.05)
       state.flip = k
       // Turned over and round in one move, so they read the right way up from the chair.

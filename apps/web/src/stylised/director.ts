@@ -78,7 +78,8 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
     // One move for the whole showdown, held through the river if it is still to come.
     const river = hand.find((act) => act.kind === 'board' && act.at > last.at)
     cues.push({
-      from: first.at - 0.4,
+      // Not a moment before: until then somebody may still be choosing.
+      from: first.at + 0.05,
       to: (river?.at ?? last.at) + 2.1,
       shot: TABLE_EDGE,
       far: 0.85,

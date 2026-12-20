@@ -22,6 +22,10 @@ export const PLAQUES = [
 /** A column taller than this is hard to count at a glance, so it becomes two. */
 export const TALLEST = 20
 
+/** How many chips a pile should look like: somebody with the whole table's money looks it. */
+export const fullness = (amount: number, inPlay: number): number =>
+  Math.round(24 + 56 * Math.min(1, amount / Math.max(1, inPlay)))
+
 /**
  * An amount as the chips somebody would really have in front of them.
  *
