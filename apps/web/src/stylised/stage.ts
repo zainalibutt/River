@@ -1,0 +1,227 @@
+/** Where everything at the table is, and the demonstration hand the lab plays. */
+
+import { CAST_IDS, STYLISED_CAST, type StylisedId } from './cast'
+import { type Beat, CONTACT, type GestureName, gestureLength, type Look } from './motion'
+import { FELT } from './rig'
+
+export const TABLE = { rx: 1.12, rz: 0.72 }
+
+export interface Seat {
+  index: number
+  id: StylisedId
+  x: number
+  z: number
+  /** Rotation about Y that turns +Z, a character's forward, to the table. */
+  facing: number
+}
+
+/** Six players and the viewer, who has the near side to themselves. Degrees, clockwise from the viewer's left. */
+const ANGLES = [186, 147, 110, 70, 33, -6]
+
+export const SEATS: readonly Seat[] = ANGLES.map((degrees, index) => {
+  const a = (degrees * Math.PI) / 180
+  const [ex, ez] = [Math.cos(a) * TABLE.rx, -Math.sin(a) * TABLE.rz]
+  // Square to the rail where they sit, not to the table's centre: the table is an oval.
+  let [nx, nz] = [ex / TABLE.rx ** 2, ez / TABLE.rz ** 2]
+  const n = Math.hypot(nx, nz)
+  nx /= n
+  nz /= n
+  return {
+    index,
+    id: CAST_IDS[index] as StylisedId,
+    x: ex + nx * 0.42,
+    z: ez + nz * 0.42,
+    facing: Math.atan2(-nx, -nz),
+  }
+})
+
+export const HERO = 6
+export const HERO_AT = { x: 0, z: TABLE.rz + 0.42, facing: Math.PI }
+
+export type Spot = readonly [x: number, y: number, z: number]
+
+/** A place given in a sitter's own frame, in the room's. */
+export function fromSeat(seat: number, x: number, y: number, z: number): Spot {
+  const s = seat === HERO ? HERO_AT : (SEATS[seat] ?? HERO_AT)
+  const c = Math.cos(s.facing)
+  const d = Math.sin(s.facing)
+  return [s.x + x * c + z * d, y, s.z - x * d + z * c]
+}
+
+/** Where a seat keeps its things: matched to where the gestures put the hands. */
+export const PLACE = {
+  stack: { x: -0.185, z: 0.625 },
+  bet: { x: -0.11, z: 0.83 },
+  cards: { x: 0.0, z: 0.625 },
+}
+/** Beyond the board from the chair, so a deep pot never stands in front of a card. */
+export const POT: Spot = [0, FELT, -0.19]
+export const MUCK: Spot = [-0.5, FELT, -0.14]
+export const BOARD_PITCH = 0.118
+export const BOARD = [-2, -1, 0, 1, 2].map((i): Spot => [i * BOARD_PITCH, FELT, 0.02])
+
+export type Act =
+  | { at: number; kind: 'deal' }
+  | { at: number; kind: 'board'; from: number; count: number }
+  | { at: number; kind: 'turn'; seat: number }
+  | { at: number; kind: 'check' | 'fold'; seat: number }
+  | { at: number; kind: 'bet' | 'allin'; seat: number; amount: number }
+  | { at: number; kind: 'gather' }
+  | { at: number; kind: 'reveal'; seat: number }
+  | { at: number; kind: 'win'; seat: number; big: boolean }
+  | { at: number; kind: 'mood'; seat: number; gesture: GestureName }
+
+/**
+ * A whole hand, chosen to use every part of the performance.
+ *
+ * Amounts are what each action puts in, so the stacks, the bets and the pot always add up to
+ * what the table started with; stage.test.ts holds it to that.
+ */
+export const DEMO_STACKS = [18_500, 24_000, 41_250, 9_750, 26_300, 15_200, 20_000]
+export const DEMO_HAND: readonly Act[] = [
+  { at: 0.2, kind: 'bet', seat: 4, amount: 50 },
+  { at: 0.5, kind: 'bet', seat: 5, amount: 100 },
+  { at: 1.6, kind: 'deal' },
+  { at: 5.2, kind: 'mood', seat: 1, gesture: 'peek' },
+  { at: 5.5, kind: 'mood', seat: 3, gesture: 'peek' },
+  { at: 6.1, kind: 'mood', seat: 2, gesture: 'peek' },
+  { at: 6.9, kind: 'mood', seat: 0, gesture: 'peek' },
+  { at: 7.4, kind: 'mood', seat: 4, gesture: 'peek' },
+  { at: 8.0, kind: 'mood', seat: 5, gesture: 'peek' },
+  { at: 6.6, kind: 'turn', seat: 6 },
+  { at: 8.2, kind: 'bet', seat: 6, amount: 100 },
+  { at: 9.0, kind: 'turn', seat: 0 },
+  { at: 10.0, kind: 'fold', seat: 0 },
+  { at: 11.6, kind: 'turn', seat: 1 },
+  { at: 12.8, kind: 'bet', seat: 1, amount: 300 },
+  { at: 15.2, kind: 'turn', seat: 2 },
+  { at: 16.2, kind: 'bet', seat: 2, amount: 300 },
+  { at: 18.4, kind: 'turn', seat: 3 },
+  { at: 19.0, kind: 'bet', seat: 3, amount: 300 },
+  { at: 20.9, kind: 'turn', seat: 4 },
+  { at: 22.2, kind: 'fold', seat: 4 },
+  { at: 23.8, kind: 'turn', seat: 5 },
+  { at: 24.8, kind: 'fold', seat: 5 },
+  { at: 25.8, kind: 'turn', seat: 6 },
+  { at: 26.8, kind: 'bet', seat: 6, amount: 200 },
+  { at: 28.4, kind: 'gather' },
+  { at: 29.6, kind: 'board', from: 0, count: 3 },
+  { at: 31.9, kind: 'turn', seat: 6 },
+  { at: 32.5, kind: 'check', seat: 6 },
+  { at: 32.7, kind: 'turn', seat: 1 },
+  { at: 33.2, kind: 'check', seat: 1 },
+  { at: 34.0, kind: 'turn', seat: 2 },
+  { at: 35.4, kind: 'bet', seat: 2, amount: 750 },
+  { at: 37.8, kind: 'turn', seat: 3 },
+  { at: 38.4, kind: 'bet', seat: 3, amount: 750 },
+  { at: 39.6, kind: 'turn', seat: 6 },
+  { at: 40.4, kind: 'fold', seat: 6 },
+  { at: 40.6, kind: 'turn', seat: 1 },
+  { at: 41.4, kind: 'mood', seat: 1, gesture: 'think' },
+  { at: 45.6, kind: 'fold', seat: 1 },
+  { at: 47.8, kind: 'gather' },
+  { at: 49.2, kind: 'board', from: 3, count: 1 },
+  { at: 51.2, kind: 'turn', seat: 2 },
+  { at: 52.6, kind: 'check', seat: 2 },
+  { at: 54.2, kind: 'turn', seat: 3 },
+  { at: 55.8, kind: 'allin', seat: 3, amount: 8700 },
+  { at: 60.4, kind: 'turn', seat: 2 },
+  { at: 61.0, kind: 'mood', seat: 2, gesture: 'think' },
+  { at: 65.8, kind: 'bet', seat: 2, amount: 8700 },
+  { at: 68.6, kind: 'gather' },
+  { at: 69.8, kind: 'reveal', seat: 3 },
+  { at: 71.4, kind: 'reveal', seat: 2 },
+  { at: 74.4, kind: 'board', from: 4, count: 1 },
+  { at: 76.4, kind: 'win', seat: 3, big: true },
+  { at: 76.8, kind: 'mood', seat: 2, gesture: 'lose' },
+  { at: 77.4, kind: 'mood', seat: 0, gesture: 'nod' },
+]
+export const DEMO_LENGTH = 84
+/** The viewer's own two, which only the viewer's client is ever sent. */
+export const DEMO_OWN: readonly [string, string] = ['Ah', 'Jc']
+export const DEMO_BOARD = ['Qh', '8s', '3d', 'Kc', '9h']
+export const DEMO_SHOWN: Readonly<Record<number, readonly [string, string]>> = {
+  3: ['Jh', 'Th'],
+  2: ['Ks', 'Kd'],
+}
+
+const tempo = (seat: number) => STYLISED_CAST[SEATS[seat]?.id ?? 'sato'].manner.tempo
+
+/** When a hand closes on and lets go of what an act moves. */
+export function contact(act: Act): { grip: number; release: number } {
+  if (
+    act.kind === 'bet' ||
+    act.kind === 'allin' ||
+    act.kind === 'fold' ||
+    act.kind === 'reveal' ||
+    act.kind === 'win'
+  ) {
+    const t = CONTACT[act.kind]
+    // The big win is a celebration first; the chips come in with the second half of it.
+    const wait = act.kind === 'win' && act.big ? 3 : 0
+    return {
+      grip: act.at + wait + t.grip / tempo(act.seat),
+      release: act.at + wait + t.release / tempo(act.seat),
+    }
+  }
+  return { grip: act.at, release: act.at + 0.8 }
+}
+
+export function beatsFor(seat: number, hand: readonly Act[]): Beat[] {
+  const beats: Beat[] = []
+  for (const act of hand) {
+    if (!('seat' in act) || act.seat !== seat) continue
+    if (act.kind === 'mood') beats.push({ at: act.at, gesture: act.gesture })
+    else if (act.kind === 'win') {
+      beats.push({ at: act.at, gesture: act.big ? 'winBig' : 'win' })
+      if (act.big) beats.push({ at: act.at + 3, gesture: 'win' })
+    } else if (act.kind !== 'turn') beats.push({ at: act.at, gesture: act.kind })
+  }
+  return beats
+}
+
+/** The angles from a sitter's eyes to a point in the room. */
+export function angleTo(seat: number, point: Spot): { yaw: number; pitch: number } {
+  const s = SEATS[seat]
+  if (s === undefined) return { yaw: 0, pitch: 0 }
+  const [dx, dy, dz] = [point[0] - s.x, point[1] - 1.22, point[2] - s.z]
+  let yaw = Math.atan2(dx, dz) - s.facing
+  yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw))
+  const deg = 180 / Math.PI
+  return {
+    yaw: Math.max(-72, Math.min(72, yaw * deg)),
+    pitch: -Math.atan2(dy, Math.hypot(dx, dz)) * deg,
+  }
+}
+
+const faceOf = (seat: number): Spot =>
+  seat === HERO ? [0, 1.25, HERO_AT.z] : [SEATS[seat]?.x ?? 0, 1.2, SEATS[seat]?.z ?? 0]
+
+/** Everybody watches the action, each a beat later than the last and not always the same part of it. */
+export function looksFor(seat: number, hand: readonly Act[]): Look[] {
+  const looks: Look[] = [{ at: -1, ...angleTo(seat, [0, 0.9, 0]) }]
+  const add = (at: number, point: Spot) => looks.push({ at, ...angleTo(seat, point) })
+  for (const act of hand) {
+    const late = 0.12 + ((seat * 37 + Math.floor(act.at * 10)) % 10) * 0.045
+    if (act.kind === 'board') add(act.at + late, [0, FELT, 0])
+    else if (act.kind === 'gather') add(act.at + late, POT)
+    else if (act.kind === 'deal')
+      add(act.at + late, fromSeat(seat, PLACE.cards.x, FELT, PLACE.cards.z))
+    else if (act.kind === 'reveal') add(act.at + late + 0.4, fromSeat(act.seat, 0, FELT, 0.75))
+    else if (act.kind === 'mood') continue
+    else if (act.seat !== seat) add(act.at + late, faceOf(act.seat))
+    else if (act.kind === 'turn') add(act.at, (seat + Math.floor(act.at)) % 2 ? POT : [0, FELT, 0])
+    else if (act.kind === 'bet' || act.kind === 'allin')
+      add(contact(act).release + 0.3, faceOf((seat + 1) % 6))
+  }
+  return looks.sort((a, b) => a.at - b.at)
+}
+
+export const actLength = (act: Act): number =>
+  'seat' in act && act.kind !== 'turn'
+    ? act.kind === 'mood'
+      ? gestureLength(act.gesture)
+      : act.kind === 'win'
+        ? 6
+        : gestureLength(act.kind)
+    : 1

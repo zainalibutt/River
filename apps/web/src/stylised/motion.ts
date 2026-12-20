@@ -1,0 +1,393 @@
+/**
+ * How a seated player moves, as numbers.
+ *
+ * A pose is a flat record of channels and a gesture is a few keys on those channels, all of
+ * them offsets from the resting pose that begin and end at zero. So gestures add, overlap and
+ * mirror without a blend tree, and the whole performance is a function of time: the lab can
+ * pause it, scrub it or run it backwards and always see the same frame.
+ *
+ * Nothing here knows a card. The only inputs are what every player at the table can already
+ * see - who acted, what they did, who won - so a body can never give away a hand.
+ */
+
+/** Right hand, left hand: x across, y up, z over the table, in metres; pitch, yaw, roll in
+ * degrees about the hand itself; c curls the fingers and g pinches thumb to fingers. */
+const CHANNELS = [
+  'rx', 'ry', 'rz', 'rp', 'rw', 'rr', 'rc', 'rg',
+  'lx', 'ly', 'lz', 'lp', 'lw', 'lr', 'lc', 'lg',
+  // Trunk and head, in degrees. Positive leans in, turns to the sitter's left, looks down.
+  'lean', 'twist', 'tilt', 'shrug', 'hy', 'hp', 'hr', 'gy', 'gp',
+  // Face: lid 1 is shut, the rest are expression weights.
+  'lid', 'smileL', 'smileR', 'frown', 'tight', 'browUpL', 'browUpR', 'furrow',
+  // How far the player's own cards are lifted off the felt to be read by them alone.
+  'peel',
+] as const // biome-ignore format: grouped by limb
+
+export type Channel = (typeof CHANNELS)[number]
+export type Pose = Record<Channel, number>
+export type Keys = readonly (readonly [time: number, values: Partial<Pose>])[]
+
+export type GestureName =
+  | 'peek' | 'check' | 'bet' | 'fold' | 'allin' | 'win' | 'winBig' | 'lose' | 'bust'
+  | 'think' | 'riffle' | 'nod' | 'reveal' | 'greet' | 'cuffs' | 'glasses' | 'stretch' // biome-ignore format: list
+
+/** When a hand is on an object, so props and fingers move as one thing. Seconds. */
+export const CONTACT = {
+  bet: { grip: 0.62, release: 1.32 },
+  allin: { grip: 0.72, release: 1.5 },
+  fold: { grip: 0.42, release: 0.78 },
+  reveal: { grip: 0.45, release: 1.0 },
+  win: { grip: 0.95, release: 1.85 },
+} as const
+
+const both = (values: Partial<Pose>): Partial<Pose> => {
+  // Mirror what the right hand does onto the left.
+  const out: Partial<Pose> = { ...values }
+  const flip: readonly [Channel, Channel, number][] = [
+    ['rx', 'lx', -1], ['ry', 'ly', 1], ['rz', 'lz', 1], ['rp', 'lp', 1],
+    ['rw', 'lw', -1], ['rr', 'lr', -1], ['rc', 'lc', 1], ['rg', 'lg', 1],
+  ] // biome-ignore format: table
+  for (const [from, to, sign] of flip) {
+    const value = values[from]
+    if (value !== undefined) out[to] = value * sign
+  }
+  return out
+}
+
+const smile = (amount: number): Partial<Pose> => ({ smileL: amount, smileR: amount })
+const brows = (amount: number): Partial<Pose> => ({ browUpL: amount, browUpR: amount })
+
+export const GESTURES: Readonly<Record<GestureName, Keys>> = {
+  // Both hands close round the cards, the near edge comes up, and only the eyes go down to it.
+  peek: [
+    [0, {}],
+    [0.55, { rx: 0.085, rz: 0.06, ry: -0.005, rp: 4, rw: 10, rg: 0.5, lx: -0.075, lz: 0.085, ly: 0.012, lp: -6, lw: 14, lr: -24, lc: 0.2, lean: 5, hp: 12, gp: 12, peel: 0 }],
+    [0.85, { rx: 0.085, rz: 0.055, ry: 0.004, rp: -9, rw: 10, rg: 0.8, lx: -0.075, lz: 0.085, ly: 0.014, lp: -6, lw: 14, lr: -26, lc: 0.25, lean: 7, hp: 17, gp: 17, lid: 0.12, peel: 1 }],
+    [1.75, { rx: 0.085, rz: 0.055, ry: 0.004, rp: -10, rw: 10, rg: 0.8, lx: -0.075, lz: 0.085, ly: 0.014, lp: -6, lw: 14, lr: -26, lc: 0.25, lean: 7, hp: 18, gp: 16, lid: 0.1, peel: 1 }],
+    [2.05, { rx: 0.08, rz: 0.06, ry: -0.004, rp: 4, rg: 0.5, lx: -0.06, lz: 0.07, ly: 0.012, lr: -14, lean: 4, hp: 6, gp: 4, peel: 0 }],
+    [2.65, {}],
+  ],
+  // Two raps of the knuckles.
+  check: [
+    [0, {}],
+    [0.28, { ry: 0.055, rz: 0.05, rc: 0.75, rp: -10, hp: 3 }],
+    [0.4, { ry: -0.012, rz: 0.06, rc: 0.8, rp: 14, hp: 5 }],
+    [0.54, { ry: 0.034, rz: 0.06, rc: 0.8, rp: -4, hp: 3 }],
+    [0.66, { ry: -0.012, rz: 0.065, rc: 0.8, rp: 14, hp: 5 }],
+    [0.86, { ry: 0.012, rz: 0.05, rc: 0.5, hp: 1 }],
+    [1.25, {}],
+  ],
+  // Reach, close on the stack, carry it low across the line, let go, come home.
+  bet: [
+    [0, {}],
+    [0.42, { rx: 0.0, ry: 0.035, rz: 0.05, rp: 8, rg: 0.1, hp: 9, gp: 10, gy: -6, lean: 2 }],
+    [0.62, { rx: 0.0, ry: 0.012, rz: 0.045, rp: 12, rg: 0.85, rc: 0.15, hp: 10, gp: 12, gy: -6, lean: 3 }],
+    [0.8, { rx: 0.015, ry: 0.034, rz: 0.08, rp: 10, rg: 0.9, rc: 0.15, hp: 8, gp: 8, lean: 6 }],
+    [1.22, { rx: 0.07, ry: 0.016, rz: 0.235, rp: 10, rg: 0.9, rc: 0.15, hp: 5, gp: 7, lean: 11 }],
+    [1.36, { rx: 0.07, ry: 0.03, rz: 0.235, rp: 2, rg: 0.1, lean: 10, hp: 2 }],
+    [1.62, { rx: 0.05, ry: 0.055, rz: 0.17, rp: -6, rg: 0, lean: 6 }],
+    [2.15, {}],
+  ],
+  // The cards are flicked in, then the player sits back out of the hand.
+  fold: [
+    [0, {}],
+    [0.4, { rx: 0.1, ry: -0.004, rz: 0.075, rp: 6, rw: 8, rg: 0.8, hp: 8, gp: 9, lean: 3 }],
+    [0.58, { rx: 0.1, ry: 0.004, rz: 0.06, rp: -6, rw: 14, rg: 0.85, hp: 6, gp: 6, lean: 2 }],
+    [0.78, { rx: 0.12, ry: 0.022, rz: 0.19, rp: -16, rw: -10, rg: 0.2, lean: 6, hp: 2 }],
+    [1.05, { rx: 0.08, ry: 0.04, rz: 0.12, rp: -8, rg: 0, lean: 0, hp: -2, tight: 0.5 }],
+    [1.7, { ry: 0, lean: -5, hp: -3, hy: 8, tight: 0.7, lid: 0.12 }],
+    [2.8, { lean: -4, hy: 4, tight: 0.3 }],
+    [3.6, {}],
+  ],
+  allin: [
+    [0, {}],
+    [0.35, { lean: -4, hp: -3, furrow: 0.5, lid: 0.12, shrug: 3 }],
+    [0.72, { ...both({ rx: 0.0, ry: 0.016, rz: 0.04, rp: 8, rw: -12, rc: 0.1 }), lean: 4, hp: 8, gp: 8, furrow: 0.7 }],
+    [1.5, { ...both({ rx: 0.045, ry: 0.016, rz: 0.25, rp: 4, rw: -14, rc: 0.08 }), lean: 15, hp: -2, gp: 4, furrow: 0.8, shrug: 4 }],
+    [1.75, { ...both({ rx: 0.0, ry: 0.06, rz: 0.2, rp: -14, rw: -22, rc: 0 }), lean: 10, hp: -6, furrow: 0.6, browUpL: 0.3 }],
+    [2.6, { ...both({ rx: 0.0, ry: 0.0, rz: -0.02 }), lean: -5, hp: -6, browUpL: 0.7, tight: 0.6 }],
+    [3.8, { lean: -4, hp: -4, browUpL: 0.3, tight: 0.4 }],
+    [4.8, {}],
+  ],
+  win: [
+    [0, {}],
+    [0.35, { ...smile(0.6), ...brows(0.5), hp: -3 }],
+    [0.95, { ...both({ rx: 0.02, ry: 0.02, rz: 0.24, rp: 4, rw: -26, rr: 12, rc: 0.2 }), lean: 13, ...smile(0.8), hp: 5, gp: 8 }],
+    [1.85, { ...both({ rx: 0.05, ry: 0.016, rz: 0.04, rp: 6, rw: -30, rr: 14, rc: 0.3 }), lean: 2, ...smile(0.85), hp: 7, gp: 10 }],
+    [2.4, { ...smile(0.8), lean: -2, hp: -2, hr: 3 }],
+    [3.6, { ...smile(0.4) }],
+    [4.6, {}],
+  ],
+  // A held breath, then it lands: up out of the chair back, one fist, and then the chips.
+  winBig: [
+    [0, {}],
+    [0.22, { lean: 3, ...brows(0.9), lid: -0.12, hp: -2 }],
+    [0.6, { rx: -0.05, ry: 0.34, rz: -0.14, rr: 75, rc: 1, rg: 0.5, lean: -8, hp: -11, ...smile(1), ...brows(0.6), shrug: 8, lid: 0.15 }],
+    [0.82, { rx: -0.04, ry: 0.24, rz: -0.1, rp: 12, rr: 75, rc: 1, rg: 0.5, lean: -2, hp: -3, ...smile(1), shrug: 4, lid: 0.3 }],
+    [1.04, { rx: -0.05, ry: 0.33, rz: -0.13, rr: 75, rc: 1, rg: 0.5, lean: -6, hp: -8, ...smile(1), shrug: 7, lid: 0.2 }],
+    [1.7, { ry: 0.1, rz: -0.02, rr: 20, rc: 0.5, lean: -3, ...smile(0.95), hp: -2 }],
+    [2.5, { ...smile(0.9), lean: 2 }],
+    [4.2, { ...smile(0.5) }],
+    [5.4, {}],
+  ],
+  lose: [
+    [0, {}],
+    [0.3, { lid: 0.25, tight: 0.8, hp: 2 }],
+    [0.9, { lid: 0.75, frown: 0.7, tight: 0.5, hp: 13, lean: 3, shrug: -4 }],
+    [1.5, { lid: 0.6, frown: 0.8, hp: 10, hy: 6, shrug: -5 }],
+    [1.9, { lid: 0.4, frown: 0.7, hp: 6, hy: -6, shrug: -4 }],
+    [2.4, { lid: 0.2, frown: 0.5, hp: 2, hy: 3, lean: -4, shrug: -2 }],
+    [4, {}],
+  ],
+  // Hands to the head, then a nod to the table: beaten, not broken.
+  bust: [
+    [0, {}],
+    [0.5, { ...brows(0.9), lid: -0.1, lean: -3, hp: -3 }],
+    [1.2, { ...both({ rx: 0.1, ry: 0.27, rz: -0.2, rp: 6, rw: 6, rr: 150, rc: 0.22 }), lean: 9, hp: 22, lid: 0.9, frown: 0.8 }],
+    [2.4, { ...both({ rx: 0.1, ry: 0.265, rz: -0.2, rp: 6, rw: 6, rr: 150, rc: 0.22 }), lean: 10, hp: 24, lid: 0.9, frown: 0.8 }],
+    [3.3, { lean: -3, hp: -2, frown: 0.2, tight: 0.6, lid: 0.1 }],
+    [3.7, { hp: 9, tight: 0.5 }],
+    [4.1, { hp: -1, smileL: 0.3 }],
+    [5, {}],
+  ],
+  // Chin on a loose fist, elbow staying on the rail.
+  think: [
+    [0, {}],
+    [0.75, { rx: 0.1, ry: 0.21, rz: -0.21, rp: 28, rr: 120, rc: 0.62, rg: 0.2, lean: 7, twist: 3, hp: 5, hr: -3, gp: 7, furrow: 0.25 }],
+    [1.7, { rx: 0.1, ry: 0.21, rz: -0.21, rp: 30, rr: 120, rc: 0.7, rg: 0.2, lean: 8, twist: 3, hp: 4, hr: -4, gp: 6, furrow: 0.5, lid: 0.12 }],
+    [3.1, { rx: 0.1, ry: 0.212, rz: -0.208, rp: 28, rr: 120, rc: 0.58, rg: 0.2, lean: 7, twist: 2, hp: 2, hr: -2, gp: 1, furrow: 0.3 }],
+    [4, {}],
+  ],
+  // Two short stacks fed into one another, over and over, without looking.
+  riffle: [
+    [0, {}],
+    [0.4, { rx: 0, rz: 0.04, ry: 0.006, rp: 14, rg: 0.5 }],
+    [0.65, { rx: 0, rz: 0.04, ry: 0.014, rp: 8, rg: 0.9, rc: 0.1 }],
+    [0.85, { rx: 0, rz: 0.04, ry: 0.004, rp: 16, rg: 0.35 }],
+    [1.1, { rx: 0, rz: 0.04, ry: 0.014, rp: 8, rg: 0.9, rc: 0.1 }],
+    [1.3, { rx: 0, rz: 0.04, ry: 0.004, rp: 16, rg: 0.35 }],
+    [1.55, { rx: 0, rz: 0.04, ry: 0.014, rp: 8, rg: 0.9, rc: 0.1 }],
+    [2.1, {}],
+  ],
+  nod: [
+    [0, {}],
+    [0.22, { hp: 8, lid: 0.15 }],
+    [0.5, { hp: -2 }],
+    [0.8, {}],
+  ],
+  reveal: [
+    [0, {}],
+    [0.45, { rx: 0.1, ry: 0.0, rz: 0.06, rp: 4, rw: 10, rg: 0.8, hp: 9, gp: 10, lean: 4 }],
+    [0.75, { rx: 0.1, ry: 0.06, rz: 0.09, rp: -4, rr: 50, rg: 0.8, hp: 5, gp: 7, lean: 6 }],
+    [1.0, { rx: 0.1, ry: 0.016, rz: 0.12, rp: 6, rr: 70, rg: 0.3, hp: 3, lean: 7 }],
+    [1.3, { rx: 0.06, ry: 0.04, rz: 0.08, rr: 20, lean: 3 }],
+    [1.8, {}],
+  ],
+  greet: [
+    [0, {}],
+    [0.4, { ry: 0.24, rz: -0.12, rp: -6, rw: -8, rc: 0.08, ...smile(0.6), ...brows(0.5), hp: 5 }],
+    [0.8, { ry: 0.25, rz: -0.12, rp: -8, rw: 10, rc: 0.08, ...smile(0.7), hp: -2 }],
+    [1.6, { ...smile(0.4) }],
+    [2.4, {}],
+  ],
+  cuffs: [
+    [0, {}],
+    [0.55, { rx: 0.19, ry: 0.045, rz: -0.03, rw: 46, rp: 10, rg: 0.85, lx: -0.06, ly: 0.02, lz: -0.01, lr: -30, hp: 9, hy: 9, gp: 12 }],
+    [0.85, { rx: 0.175, ry: 0.045, rz: -0.045, rw: 46, rp: 10, rg: 0.9, lx: -0.055, ly: 0.02, lr: -34, hp: 9, hy: 9, gp: 12 }],
+    [1.1, { rx: 0.19, ry: 0.045, rz: -0.03, rw: 46, rp: 10, rg: 0.85, lx: -0.06, ly: 0.02, lr: -30, hp: 7, hy: 7, gp: 8 }],
+    [1.8, {}],
+  ],
+  glasses: [
+    [0, {}],
+    [0.5, { rx: 0.115, ry: 0.27, rz: -0.19, rp: 20, rw: 10, rr: 135, rc: 0.3, hp: 5 }],
+    [0.72, { rx: 0.115, ry: 0.285, rz: -0.2, rp: 24, rw: 10, rr: 135, rc: 0.3, hp: 1, ...brows(0.35) }],
+    [1.4, {}],
+  ],
+  stretch: [
+    [0, {}],
+    [0.8, { lean: -8, shrug: 9, hr: 10, hp: -4, lid: 0.35 }],
+    [1.5, { lean: -8, shrug: 2, hr: -10, hp: -3, lid: 0.4 }],
+    [2.4, {}],
+  ],
+} // biome-ignore format: one key a line reads as a timeline
+
+export const gestureLength = (name: GestureName): number => GESTURES[name].at(-1)?.[0] ?? 0
+
+export function rest(): Pose {
+  const pose = {} as Pose
+  for (const channel of CHANNELS) pose[channel] = 0
+  return pose
+}
+
+/**
+ * One channel of a timeline at a moment, through every key that names it.
+ *
+ * A monotone cubic: it passes through each key without overshooting, so a hand set down on
+ * the felt at one key cannot dip through it on the way to the next.
+ */
+function channelAt(keys: Keys, channel: Channel, t: number): number {
+  const last = keys.length - 1
+  if (t <= 0 || t >= (keys[last]?.[0] ?? 0)) return 0
+  let i = 0
+  while (i < last - 1 && t >= (keys[i + 1]?.[0] ?? 0)) i++
+  const time = (k: number) => keys[Math.min(last, Math.max(0, k))]?.[0] ?? 0
+  const value = (k: number) => keys[Math.min(last, Math.max(0, k))]?.[1][channel] ?? 0
+  const slope = (k: number) => (value(k + 1) - value(k)) / Math.max(1e-6, time(k + 1) - time(k))
+  const tangent = (k: number) => {
+    if (k <= 0 || k >= last) return 0
+    const a = slope(k - 1)
+    const b = slope(k)
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b)
+  }
+  const h = time(i + 1) - time(i)
+  const s = (t - time(i)) / h
+  const s2 = s * s
+  const s3 = s2 * s
+  return (
+    (2 * s3 - 3 * s2 + 1) * value(i) +
+    (s3 - 2 * s2 + s) * h * tangent(i) +
+    (-2 * s3 + 3 * s2) * value(i + 1) +
+    (s3 - s2) * h * tangent(i + 1)
+  )
+}
+
+/** What makes one player's version of a gesture theirs. */
+export interface Manner {
+  seed: number
+  /** Above 1 is quicker. */
+  tempo: number
+  /** How large the trunk, head and face go; hands must still reach what they reach for. */
+  size: number
+  /** Channels held all the time: how this person sits. */
+  posture: Partial<Pose>
+  /** What they do when nothing is happening, and roughly how often, in seconds. */
+  habits: readonly GestureName[]
+  habitEvery: number
+  blinkEvery: number
+  breath: number
+}
+
+export interface Beat {
+  at: number
+  gesture: GestureName
+}
+
+/** Where a player is looking, as angles from straight ahead: yaw to their left, pitch down. */
+export interface Look {
+  at: number
+  yaw: number
+  pitch: number
+}
+
+const HANDS = /^(r|l)(x|y|z|p|w|r|c|g)$/
+
+export function addGesture(pose: Pose, name: GestureName, t: number, manner: Manner): void {
+  const keys = GESTURES[name]
+  for (const channel of CHANNELS) {
+    const value = channelAt(keys, channel, t)
+    if (value !== 0)
+      pose[channel] += HANDS.test(channel) || channel === 'peel' ? value : value * manner.size
+  }
+}
+
+/** A repeatable random number in 0..1 for the nth of something. */
+export function chance(seed: number, n: number): number {
+  const x = Math.sin(seed * 127.1 + n * 311.7) * 43758.5453
+  return x - Math.floor(x)
+}
+
+/** The nth irregular moment of a habit: evenly spaced, then pushed off the beat. */
+const moment = (seed: number, n: number, every: number) =>
+  (n + 0.15 + 0.7 * chance(seed, n)) * every
+
+function blink(t: number, manner: Manner): number {
+  const n = Math.floor(t / manner.blinkEvery)
+  const since = t - moment(manner.seed + 9, n, manner.blinkEvery)
+  if (since < 0 || since > 0.26) return 0
+  return since < 0.08 ? since / 0.08 : since < 0.12 ? 1 : (0.26 - since) / 0.14
+}
+
+const ease = (x: number) => {
+  const c = Math.min(1, Math.max(0, x))
+  return c * c * (3 - 2 * c)
+}
+
+/** The gaze at a moment: the eyes jump, the head follows after and not all the way. */
+export function gazeAt(looks: readonly Look[], t: number): { eyes: Look; head: Look } {
+  const follow = (seconds: number, delay: number): Look => {
+    let yaw = 0
+    let pitch = 0
+    for (const look of looks) {
+      const k = ease((t - look.at - delay) / seconds)
+      yaw += (look.yaw - yaw) * k
+      pitch += (look.pitch - pitch) * k
+    }
+    return { at: t, yaw, pitch }
+  }
+  return { eyes: follow(0.12, 0), head: follow(0.55, 0.06) }
+}
+
+/**
+ * Everything a player's body is doing at a moment.
+ *
+ * `beats` must be what the table saw, in order. Habits stay out of the way of them.
+ */
+export function poseAt(
+  manner: Manner,
+  beats: readonly Beat[],
+  looks: readonly Look[],
+  t: number,
+): Pose {
+  const pose = rest()
+  for (const [channel, value] of Object.entries(manner.posture)) pose[channel as Channel] += value
+
+  let busy = 0
+  for (const beat of beats) {
+    const since = (t - beat.at) * manner.tempo
+    if (since > 0 && since < gestureLength(beat.gesture)) {
+      addGesture(pose, beat.gesture, since, manner)
+      busy = 1
+    }
+  }
+
+  const n = Math.floor(t / manner.habitEvery)
+  const start = moment(manner.seed, n, manner.habitEvery)
+  const pick = manner.habits[Math.floor(chance(manner.seed + 3, n) * manner.habits.length)]
+  if (pick !== undefined) {
+    const end = start + gestureLength(pick) / manner.tempo
+    // A habit is dropped whole if the table asks anything of the player while it would run.
+    const clear = beats.every((beat) => {
+      const beatEnd = beat.at + gestureLength(beat.gesture) / manner.tempo
+      return beatEnd < start - 0.2 || beat.at > end + 0.1
+    })
+    if (clear && t > start && t < end) addGesture(pose, pick, (t - start) * manner.tempo, manner)
+  }
+
+  // Breath, and the slow drift of somebody who is not a statue. The rates share no factor.
+  const p = manner.seed * 1.7
+  const breath = Math.sin((t * 2 * Math.PI) / manner.breath + p)
+  const still = 1 - 0.5 * busy
+  pose.shrug += breath * 1.1
+  pose.lean += breath * 0.5 + Math.sin(t * 0.31 + p) * 0.9 * still
+  pose.twist += Math.sin(t * 0.23 + p * 2) * 1.6 * still
+  pose.tilt += Math.sin(t * 0.19 + p * 3) * 1.1 * still
+  pose.hr += Math.sin(t * 0.41 + p) * 1.3 * still
+  pose.hp += Math.sin(t * 0.53 + p * 2) * 0.9 - breath * 0.4
+  pose.rc += Math.max(0, Math.sin(t * 0.9 + p)) * 0.06
+  pose.lc += Math.max(0, Math.sin(t * 0.7 + p * 2)) * 0.06
+
+  const { eyes, head } = gazeAt(looks, t)
+  pose.hy += head.yaw * 0.62
+  pose.hp += head.pitch * 0.55
+  pose.twist += head.yaw * 0.1
+  pose.gy += eyes.yaw - head.yaw * 0.72
+  pose.gp += eyes.pitch - head.pitch * 0.55
+  // Small darts of the eye while the head is still.
+  const dart = Math.floor(t * 1.3 + p)
+  pose.gy += (chance(manner.seed + 5, dart) - 0.5) * 3
+  pose.gp += (chance(manner.seed + 6, dart) - 0.5) * 2
+  // The lid follows the eye down, and a blink closes whatever is left.
+  pose.lid += Math.max(-0.12, pose.gp * 0.011)
+  pose.lid += (1 - pose.lid) * blink(t, manner)
+  return pose
+}
