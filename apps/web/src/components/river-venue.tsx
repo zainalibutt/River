@@ -16,11 +16,13 @@ const RiverScene = dynamic(
 )
 
 /**
- * The stylised room in place of the venues, for development: it needs the 3D switch as well,
- * and like that one it is fixed when the app is built, so a public build never fetches it.
+ * The stylised room in place of the venues, for development only: it needs the 3D switch as
+ * well. A production build drops it whatever the switches say, and does not carry its code.
  */
 const NightTrain =
-  process.env.NEXT_PUBLIC_RIVER_3D === 'on' && process.env.NEXT_PUBLIC_RIVER_3D_ROOM === 'train'
+  process.env.NODE_ENV !== 'production' &&
+  process.env.NEXT_PUBLIC_RIVER_3D === 'on' &&
+  process.env.NEXT_PUBLIC_RIVER_3D_ROOM === 'train'
     ? dynamic(() => import('@/stylised/venue').then((module) => module.NightTrainVenue), {
         ssr: false,
       })
