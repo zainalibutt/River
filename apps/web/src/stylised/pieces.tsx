@@ -3,24 +3,24 @@
 import { useFrame } from '@react-three/fiber'
 import type { Card } from '@river/engine'
 import { denominations } from '@river/engine'
-import { type RefObject, useLayoutEffect, useMemo, useRef } from 'react'
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { cardFaceTexture } from '@/lib/card-faces'
 import type { Clock } from './character'
-import { handful } from './chips'
+import { handful, PLAQUES } from './chips'
+import type { TableState } from './live'
 import { FELT } from './rig'
 import {
   type Act,
   BOARD,
   contact,
-  DEMO_BOARD,
-  DEMO_OWN,
-  DEMO_SHOWN,
   fromSeat,
   HERO,
+  HERO_AT,
   MUCK,
   PLACE,
   POT,
+  SEATS,
   type Spot,
 } from './stage'
 
@@ -49,10 +49,15 @@ export interface Pile {
  * lets go; until then it is its own pile on the way. So the piles always sum to what the
  * table began with, in the middle of a push as much as between hands.
  */
-export function pilesAt(hand: readonly Act[], stacks: readonly number[], t: number): Pile[] {
+export function pilesAt(
+  hand: readonly Act[],
+  stacks: readonly number[],
+  t: number,
+  opening = 0,
+): Pile[] {
   const behind = [...stacks]
   const bets = stacks.map(() => 0)
-  let pot = 0
+  let pot = opening
   const piles: Pile[] = []
   const stackAt = (seat: number) => fromSeat(seat, PLACE.stack.x, FELT, PLACE.stack.z)
   const betAt = (seat: number) => fromSeat(seat, PLACE.bet.x, FELT, PLACE.bet.z)
@@ -60,11 +65,14 @@ export function pilesAt(hand: readonly Act[], stacks: readonly number[], t: numb
     if (act.kind === 'bet' || act.kind === 'allin') {
       const { grip, release } = contact(act)
       if (t < grip) continue
-      behind[act.seat] = (behind[act.seat] ?? 0) - act.amount
-      if (t >= release) bets[act.seat] = (bets[act.seat] ?? 0) + act.amount
+      // Nobody can put in more than they have, whatever a repeated message says.
+      const amount = Math.min(act.amount, behind[act.seat] ?? 0)
+      if (amount <= 0) continue
+      behind[act.seat] = (behind[act.seat] ?? 0) - amount
+      if (t >= release) bets[act.seat] = (bets[act.seat] ?? 0) + amount
       else
         piles.push({
-          amount: act.amount,
+          amount,
           at: mix(stackAt(act.seat), betAt(act.seat), between(t, grip, release), 0.006),
           facing: act.seat,
         })
@@ -79,10 +87,11 @@ export function pilesAt(hand: readonly Act[], stacks: readonly number[], t: numb
     } else if (act.kind === 'win') {
       const { grip, release } = contact(act)
       if (t < grip || pot === 0) continue
+      const won = Math.min(pot, act.amount ?? pot)
       const k = between(t, grip, release)
-      if (k < 1) piles.push({ amount: pot, at: mix(POT, stackAt(act.seat), k), facing: act.seat })
-      else behind[act.seat] = (behind[act.seat] ?? 0) + pot
-      pot = 0
+      if (k < 1) piles.push({ amount: won, at: mix(POT, stackAt(act.seat), k), facing: act.seat })
+      else behind[act.seat] = (behind[act.seat] ?? 0) + won
+      pot -= won
     }
   }
   for (const [seat, amount] of behind.entries())
@@ -123,19 +132,15 @@ function chipGeometry(): THREE.BufferGeometry {
   return geometry
 }
 
-export function Chips({
-  hand,
-  stacks,
-  clock,
-}: {
-  hand: readonly Act[]
-  stacks: readonly number[]
-  clock: RefObject<Clock>
-}) {
+export function Chips({ state, clock }: { state: TableState; clock: RefObject<Clock> }) {
   const mesh = useRef<THREE.InstancedMesh>(null)
   const geometry = useMemo(chipGeometry, [])
+  useEffect(() => () => geometry.dispose(), [geometry])
   const colours = useMemo(
-    () => new Map(denominations().map((d) => [d.value, new THREE.Color(`#${d.colour}`)])),
+    () =>
+      new Map(
+        [...denominations(), ...PLAQUES].map((d) => [d.value, new THREE.Color(`#${d.colour}`)]),
+      ),
     [],
   )
   const scratch = useMemo(
@@ -153,7 +158,7 @@ export function Chips({
     const chips = mesh.current
     if (chips === null) return
     let n = 0
-    for (const pile of pilesAt(hand, stacks, clock.current.now)) {
+    for (const pile of pilesAt(state.hand, state.stacks, clock.current.now, state.pot)) {
       const columns = handful(pile.amount, 30)
       columns.forEach((column, c) => {
         // Columns stand in two rows, close enough to be one player's stack.
@@ -327,9 +332,11 @@ export function holeAt(
   which: number,
   t: number,
   facing: number,
+  own = true,
 ): CardState | null {
   const deal = hand.find((act) => act.kind === 'deal')
-  if (deal === undefined) return null
+  if (deal === undefined || deal.kind !== 'deal') return null
+  if (deal.places !== undefined && !deal.places.includes(seat)) return null
   const order = (seat + 2) % 7
   const leaves = deal.at + (order + which * 7) * 0.16
   if (t < leaves) return null
@@ -347,7 +354,7 @@ export function holeAt(
     peel: 0,
     shown: false,
   }
-  if (seat === HERO) {
+  if (seat === HERO && own) {
     // The viewer's own cards turn up for the viewer, side by side, until they are thrown away.
     const folds = hand.find((act) => act.kind === 'fold' && act.seat === HERO)
     const up =
@@ -381,6 +388,7 @@ export function holeAt(
       state.yaw += slide * (2.2 + seat * 0.3 + which)
     } else if (act.kind === 'reveal') {
       const { grip, release } = contact(act)
+      if (t <= grip) continue
       const k = between(t, grip, release + 0.1)
       const open = fromSeat(seat, PLACE.cards.x + (0.5 - which) * 0.092, FELT + 0.001, 0.72)
       state.at = mix(home, open, k, 0.05)
@@ -419,15 +427,27 @@ function boardAt(hand: readonly Act[], i: number, t: number): CardState | null {
   }
 }
 
-export function Cards({
-  hand,
-  clock,
-  facings,
-}: {
-  hand: readonly Act[]
-  clock: RefObject<Clock>
-  facings: readonly number[]
-}) {
+const faces = new Map<string, THREE.MeshStandardMaterial>()
+/** One material a card for the life of the page: there are only fifty-two. */
+function faceOf(code: string | undefined, back: THREE.Material): THREE.Material {
+  if (code === undefined) return back
+  const made =
+    faces.get(code) ??
+    new THREE.MeshStandardMaterial({
+      map: cardFaceTexture(parse(code)),
+      color: '#b9b4ac',
+      roughness: 0.6,
+      envMapIntensity: 0.25,
+    })
+  faces.set(code, made)
+  return made
+}
+
+const FACINGS = [...SEATS.map((seat) => seat.facing), HERO_AT.facing]
+
+export function Cards({ state, clock }: { state: TableState; clock: RefObject<Clock> }) {
+  const latest = useRef(state)
+  latest.current = state
   const group = useRef<THREE.Group>(null)
   const geometry = useMemo(cardGeometry, [])
   const made = useMemo(() => {
@@ -438,50 +458,62 @@ export function Cards({
       envMapIntensity: 0.35,
     })
     const edge = new THREE.MeshStandardMaterial({ color: '#efe7d8', roughness: 0.7 })
-    const face = (code: string | undefined) =>
-      code === undefined
-        ? back
-        : new THREE.MeshStandardMaterial({
-            map: cardFaceTexture(parse(code)),
-            color: '#b9b4ac',
-            roughness: 0.6,
-            envMapIntensity: 0.25,
-          })
     const cards: {
       mesh: THREE.Mesh
       state: (t: number) => CardState | null
-      shown: THREE.Material
+      face: () => string | undefined
     }[] = []
-    const add = (state: (t: number) => CardState | null, shown: THREE.Material, scale: number) => {
+    const add = (
+      state: (t: number) => CardState | null,
+      face: () => string | undefined,
+      scale: number,
+    ) => {
       const mesh = new THREE.Mesh(geometry, [back, back, edge])
       mesh.castShadow = true
       mesh.receiveShadow = true
       mesh.scale.setScalar(scale)
-      cards.push({ mesh, state, shown })
+      cards.push({ mesh, state, face })
     }
-    for (const [seat, facing] of facings.entries())
-      for (const which of [0, 1])
+    for (const [seat, facing] of FACINGS.entries())
+      for (const which of [0, 1] as const)
         add(
-          (t) => holeAt(hand, seat, which, t, facing),
-          face(seat === HERO ? DEMO_OWN[which] : DEMO_SHOWN[seat]?.[which]),
+          (t) =>
+            holeAt(latest.current.hand, seat, which, t, facing, latest.current.faces.own !== null),
+          () =>
+            (seat === HERO ? latest.current.faces.own : undefined)?.[which] ??
+            latest.current.faces.shown[seat]?.[which],
           seat === HERO ? 1.5 : 1.2,
         )
-    for (let i = 0; i < 5; i++) add((t) => boardAt(hand, i, t), face(DEMO_BOARD[i]), 1.5)
-    return cards
-  }, [geometry, hand, facings])
+    for (let i = 0; i < 5; i++)
+      add(
+        (t) => boardAt(latest.current.hand, i, t),
+        () => latest.current.faces.board[i],
+        1.5,
+      )
+    return { cards, back, edge }
+  }, [geometry])
+  useEffect(
+    () => () => {
+      geometry.dispose()
+      made.back.map?.dispose()
+      made.back.dispose()
+      made.edge.dispose()
+    },
+    [geometry, made],
+  )
   useLayoutEffect(() => {
     const parent = group.current
     if (parent === null) return
-    for (const card of made) parent.add(card.mesh)
+    for (const card of made.cards) parent.add(card.mesh)
     return () => {
-      for (const card of made) parent.remove(card.mesh)
+      for (const card of made.cards) parent.remove(card.mesh)
     }
   }, [made])
   const q = useMemo(() => new THREE.Quaternion(), [])
   const long = useMemo(() => new THREE.Vector3(0, 0, 1), [])
   const up = useMemo(() => new THREE.Vector3(0, 1, 0), [])
   useFrame(() => {
-    for (const { mesh, state, shown } of made) {
+    for (const { mesh, state, face } of made.cards) {
       const s = state(clock.current.now)
       mesh.visible = s !== null
       if (s === null) continue
@@ -498,7 +530,7 @@ export function Cards({
       mesh.quaternion.multiply(q.setFromAxisAngle(long, Math.PI * s.flip))
       const materials = mesh.material as THREE.Material[]
       // A face is only ever put on a card the table has been shown.
-      materials[1] = s.shown ? shown : (materials[0] as THREE.Material)
+      materials[1] = s.shown ? faceOf(face(), made.back) : made.back
       if (mesh.morphTargetInfluences) mesh.morphTargetInfluences[0] = s.peel
     }
   })

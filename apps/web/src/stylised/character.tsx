@@ -2,12 +2,12 @@
 
 import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { type RefObject, useMemo } from 'react'
+import { type RefObject, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { STYLISED_CAST, type StylisedId } from './cast'
 import { type Beat, type Look, type Pose, poseAt } from './motion'
-import { applyPose, createRig, type Rig } from './rig'
+import { applyPose, createRig } from './rig'
 
 export interface Clock {
   /** Seconds into the performance. */
@@ -62,21 +62,10 @@ export interface CharacterProps {
   clock: RefObject<Clock>
   beats: readonly Beat[]
   looks: readonly Look[]
-  onRig?: (rig: Rig) => void
   onPose?: (pose: Pose) => void
-  wireframe?: boolean
 }
 
-export function Character({
-  id,
-  position,
-  facing,
-  clock,
-  beats,
-  looks,
-  onRig,
-  onPose,
-}: CharacterProps) {
+export function Character({ id, position, facing, clock, beats, looks, onPose }: CharacterProps) {
   const member = STYLISED_CAST[id]
   const { scene } = useGLTF(member.asset)
   const { body, rig } = useMemo(() => {
@@ -94,9 +83,18 @@ export function Character({
       mesh.frustumCulled = false
     })
     const rig = createRig(body)
-    onRig?.(rig)
     return { body, rig }
-  }, [scene, onRig])
+  }, [scene])
+  useEffect(
+    () => () => {
+      // The geometry is the cache's; the skeleton, and the texture its bones are sent in, are ours.
+      body.traverse((node) => {
+        if ((node as THREE.SkinnedMesh).isSkinnedMesh)
+          (node as THREE.SkinnedMesh).skeleton.dispose()
+      })
+    },
+    [body],
+  )
 
   useFrame(() => {
     const pose = poseAt(member.manner, beats, looks, clock.current.now)

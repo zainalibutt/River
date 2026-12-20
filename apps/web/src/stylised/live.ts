@@ -1,0 +1,171 @@
+/**
+ * A table that is still being played.
+ *
+ * The scene draws a hand from a list of what has happened and when. In the lab that list is
+ * written in advance; here it is written as the news arrives. The table decides nothing and
+ * nothing waits on it: each piece of news is given the first moment it could start without
+ * two things on the felt contradicting each other, and a new deal clears whatever was left.
+ */
+
+import { type Act, contact, HERO } from './stage'
+
+export interface Faces {
+  board: readonly string[]
+  /** Hands the whole table has been shown. */
+  shown: Readonly<Record<number, readonly [string, string]>>
+  /** The viewer's own, if the viewer's client has been given them. */
+  own: readonly [string, string] | null
+}
+
+export interface TableState {
+  hand: readonly Act[]
+  /** The end of the last hand, so nobody's head snaps round when the next one starts. */
+  past: readonly Act[]
+  /** What every place had behind, and what was in the middle, before the first act. */
+  stacks: readonly number[]
+  pot: number
+  faces: Faces
+}
+
+const PLACES = HERO + 1
+const GATHER = 0.9
+const BIG = 0.3
+
+export const emptyTable = (): TableState => ({
+  hand: [],
+  past: [],
+  stacks: new Array(PLACES).fill(0),
+  pot: 0,
+  faces: { board: [], shown: {}, own: null },
+})
+
+/** Where a seat at the real table sits in the carriage: the viewer near, the rest in order round to their right. */
+export function placeOf(seat: number, hero: number | null, seats: number): number | null {
+  if (hero === null) return seat < HERO ? seat : null
+  if (seat === hero) return HERO
+  const after = (((seat - hero) % seats) + seats) % seats
+  // Fewer players spread out across the far side instead of bunching at one end.
+  const others = seats - 1
+  if (others > HERO) return after <= HERO ? after - 1 : null
+  return Math.round(((after - 0.5) * HERO) / others - 0.5)
+}
+
+export class LiveTable {
+  state: TableState = emptyTable()
+  version = 0
+  /** Chips may be put in from here on: the last sweep has finished. */
+  private clear = 0
+  /** Everything already under way has landed by here. */
+  private landed = 0
+  /** When each seat last lets go of something: two hands cannot do three things. */
+  private free = new Map<number, number>()
+
+  private put(act: Act): void {
+    // Kept in time order: the chips are added up by reading the list once from the top.
+    const hand = [...this.state.hand, act].sort((a, b) => a.at - b.at)
+    this.state = { ...this.state, hand }
+    this.version++
+  }
+
+  /** A new hand: who is in it, and what each place has behind before a chip goes in. */
+  begin(
+    now: number,
+    places: readonly number[],
+    stacks: readonly number[],
+    own: Faces['own'] = null,
+    pot = 0,
+  ): void {
+    const past = [...this.state.past, ...this.state.hand].filter(
+      (act) => act.at > now - 14 && act.at <= now && act.kind !== 'deal',
+    )
+    this.state = {
+      past,
+      hand: [{ at: now, kind: 'deal', places: [...places] }],
+      stacks: Array.from({ length: PLACES }, (_, i) => stacks[i] ?? 0),
+      pot,
+      faces: { board: [], shown: {}, own },
+    }
+    this.clear = now
+    this.landed = now
+    this.free.clear()
+    this.version++
+  }
+
+  turn(now: number, seat: number): void {
+    this.put({ at: Math.max(now, this.clear), kind: 'turn', seat })
+  }
+
+  commit(now: number, seat: number, amount: number, shove = false): void {
+    const put = this.state.hand.reduce(
+      (total, act) =>
+        (act.kind === 'bet' || act.kind === 'allin') && act.seat === seat
+          ? total + act.amount
+          : total,
+      0,
+    )
+    const paid = Math.min(amount, (this.state.stacks[seat] ?? 0) - put)
+    if (paid <= 0) return
+    const act = {
+      at: Math.max(now, this.clear, this.free.get(seat) ?? 0),
+      kind: shove ? ('allin' as const) : ('bet' as const),
+      seat,
+      amount: paid,
+    }
+    const { release } = contact(act)
+    this.free.set(seat, release)
+    this.landed = Math.max(this.landed, release)
+    this.put(act)
+  }
+
+  check(now: number, seat: number): void {
+    this.put({ at: Math.max(now, this.clear), kind: 'check', seat })
+  }
+
+  fold(now: number, seat: number): void {
+    if (this.state.hand.some((act) => act.kind === 'fold' && act.seat === seat)) return
+    this.put({ at: Math.max(now, this.clear), kind: 'fold', seat })
+  }
+
+  mood(now: number, seat: number, gesture: Extract<Act, { kind: 'mood' }>['gesture']): void {
+    this.put({ at: now, kind: 'mood', seat, gesture })
+  }
+
+  /** The bets go to the middle, once the last of them has been let go of. */
+  sweep(now: number): void {
+    const at = Math.max(now, this.landed + 0.05)
+    this.clear = at + GATHER
+    this.landed = this.clear
+    this.put({ at, kind: 'gather' })
+  }
+
+  board(now: number, cards: readonly string[]): void {
+    const from = this.state.faces.board.length
+    if (cards.length <= from) return
+    const at = Math.max(now, this.landed)
+    this.state = { ...this.state, faces: { ...this.state.faces, board: [...cards] } }
+    this.landed = at + 1.1
+    this.clear = Math.max(this.clear, at + 0.6)
+    this.put({ at, kind: 'board', from, count: cards.length - from })
+  }
+
+  reveal(now: number, seat: number, cards: readonly [string, string]): void {
+    if (this.state.faces.shown[seat] !== undefined) return
+    const act = { at: Math.max(now, this.landed), kind: 'reveal' as const, seat }
+    this.state = {
+      ...this.state,
+      faces: { ...this.state.faces, shown: { ...this.state.faces.shown, [seat]: cards } },
+    }
+    this.put(act)
+  }
+
+  /** The middle pays out. Side pots to one player arrive as one pile. */
+  award(now: number, awards: readonly { seat: number; amount: number }[]): void {
+    const bySeat = new Map<number, number>()
+    for (const { seat, amount } of awards)
+      if (amount > 0) bySeat.set(seat, (bySeat.get(seat) ?? 0) + amount)
+    const at = Math.max(now, this.landed)
+    const inPlay = this.state.stacks.reduce((a, b) => a + b, this.state.pot)
+    for (const [seat, amount] of bySeat)
+      this.put({ at, kind: 'win', seat, amount, big: amount >= inPlay * BIG })
+  }
+}

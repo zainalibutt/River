@@ -6,18 +6,21 @@ import * as THREE from 'three'
 import { CAST_IDS, STYLISED_CAST, type StylisedId } from './cast'
 import { Character, type Clock } from './character'
 import { cuesFor, shotAt } from './director'
+import { EngineTable } from './engine-table'
+import { LiveTable, type TableState } from './live'
 import { GESTURES, type GestureName, gestureLength } from './motion'
-import { Cards, Chips } from './pieces'
 import {
-  beatsFor,
+  type Act,
+  DEMO_BOARD,
   DEMO_HAND,
   DEMO_LENGTH,
+  DEMO_OWN,
+  DEMO_SHOWN,
   DEMO_STACKS,
   fromSeat,
-  HERO_AT,
-  looksFor,
   SEATS,
 } from './stage'
+import { NightTable } from './table'
 import { Train } from './train'
 
 /**
@@ -65,14 +68,24 @@ function Rail({
   length: number
 }) {
   useFrame((_, dt) => {
-    if (playing) clock.current.now = (clock.current.now + Math.min(dt, 0.1) * speed) % length
+    if (playing)
+      clock.current.now =
+        (clock.current.now + Math.min(dt, 0.1) * speed) % (Number.isFinite(length) ? length : 1e9)
   }, -2)
   return null
 }
 
 /** The camera the player would have: the chair, and the few moments it leaves it. */
-function Live({ clock, still }: { clock: { current: Clock }; still: boolean }) {
-  const cues = useMemo(() => cuesFor(DEMO_HAND), [])
+function Live({
+  clock,
+  still,
+  hand,
+}: {
+  clock: { current: Clock }
+  still: boolean
+  hand: readonly Act[]
+}) {
+  const cues = useMemo(() => cuesFor(hand), [hand])
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   useFrame(() => {
     const shot = shotAt(cues, clock.current.now, still)
@@ -131,13 +144,55 @@ for (const seat of SEATS) {
 
 const BENCH = { x: 0, z: 0 }
 
+type Mode = 'table' | 'solo' | 'engine'
+
+/** The written hand, as the scene reads it. */
+const DEMO: TableState = {
+  hand: DEMO_HAND,
+  past: [],
+  stacks: DEMO_STACKS,
+  pot: 0,
+  faces: { board: DEMO_BOARD, shown: DEMO_SHOWN, own: DEMO_OWN },
+}
+
+/** Hands nobody wrote: the engine plays, and the scene is told as it happens. */
+function EngineRoom({
+  clock,
+  still,
+  camera,
+  seed,
+}: {
+  clock: { current: Clock }
+  still: boolean
+  camera: boolean
+  seed: string
+}) {
+  const [room] = useState(() => {
+    const live = new LiveTable()
+    return { live, engine: new EngineTable(live, seed) }
+  })
+  const [state, setState] = useState(room.live.state)
+  useEffect(() => {
+    Object.assign(window, { stylisedEngine: room })
+  }, [room])
+  useFrame(() => {
+    let said = 0
+    while (said < 400 && room.engine.play(clock.current.now)) said++
+    if (said > 0) setState(room.live.state)
+  }, -2)
+  return (
+    <>
+      <NightTable state={state} clock={clock} />
+      {camera ? <Live clock={clock} still={still} hand={state.hand} /> : null}
+    </>
+  )
+}
+
 export function StylisedLab() {
   const [query] = useState(
     () => new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search),
   )
-  const [mode, setMode] = useState<'table' | 'solo'>(
-    query.get('mode') === 'solo' ? 'solo' : 'table',
-  )
+  const [mode, setMode] = useState<Mode>((query.get('mode') as Mode) ?? 'table')
   const [view, setView] = useState(query.get('view') ?? (mode === 'solo' ? 'front' : 'live'))
   const [who, setWho] = useState<StylisedId>((query.get('who') as StylisedId) ?? 'marlowe')
   const [gesture, setGesture] = useState<GestureName | ''>(
@@ -172,23 +227,15 @@ export function StylisedLab() {
   }, [])
 
   const solo = mode === 'solo'
-  const table = useMemo(
-    () =>
-      SEATS.map((seat) => ({
-        seat,
-        beats: beatsFor(seat.index, DEMO_HAND),
-        looks: looksFor(seat.index, DEMO_HAND),
-      })),
-    [],
-  )
-  const facings = useMemo(() => [...SEATS.map((seat) => seat.facing), HERO_AT.facing], [])
   const soloBeats = useMemo(() => (gesture === '' ? [] : [{ at: 0.4, gesture }]), [gesture])
   const soloLooks = useMemo(() => [{ at: -1, yaw: 0, pitch: 6 }], [])
   const length = solo
     ? gesture === ''
       ? 30
       : 1.2 + gestureLength(gesture) / STYLISED_CAST[who].manner.tempo
-    : DEMO_LENGTH
+    : mode === 'engine'
+      ? Number.POSITIVE_INFINITY
+      : DEMO_LENGTH
   const shots = solo ? SOLO : { ...SHOTS, ...SEAT_SHOTS }
   const shot = shots[view] ?? (Object.values(shots)[0] as Shot)
   const onMeter = useCallback((m: Meter) => setMeter(m), [])
@@ -225,10 +272,13 @@ export function StylisedLab() {
         onCreated={(state) => Object.assign(window, { riverScene: state })}
       >
         <Rail clock={clock} playing={playing} speed={speed} length={length} />
-        {!solo && view === 'live' ? <Live clock={clock} still={still} /> : <Aim shot={shot} />}
+        {solo || view !== 'live' ? <Aim shot={shot} /> : null}
+        {mode === 'table' && view === 'live' ? (
+          <Live clock={clock} still={still} hand={DEMO_HAND} />
+        ) : null}
         <Gauge onMeter={onMeter} />
         <Suspense fallback={null}>
-          <Train clock={clock} bench={solo} />
+          {solo ? <Train clock={clock} bench /> : null}
           {solo ? (
             <Character
               key={who}
@@ -239,22 +289,15 @@ export function StylisedLab() {
               beats={soloBeats}
               looks={soloLooks}
             />
+          ) : mode === 'engine' ? (
+            <EngineRoom
+              clock={clock}
+              still={still}
+              camera={view === 'live'}
+              seed={query.get('seed') ?? 'lab'}
+            />
           ) : (
-            <>
-              {table.map(({ seat, beats, looks }) => (
-                <Character
-                  key={seat.id}
-                  id={seat.id}
-                  position={[seat.x, 0, seat.z]}
-                  facing={seat.facing}
-                  clock={clock}
-                  beats={beats}
-                  looks={looks}
-                />
-              ))}
-              <Chips hand={DEMO_HAND} stacks={DEMO_STACKS} clock={clock} />
-              <Cards hand={DEMO_HAND} clock={clock} facings={facings} />
-            </>
+            <NightTable state={DEMO} clock={clock} />
           )}
           <Inspect wire={wire} bones={bones} />
         </Suspense>
@@ -274,8 +317,13 @@ export function StylisedLab() {
             font: '12px system-ui',
           }}
         >
-          {button('Table', !solo, () => {
+          {button('Table', mode === 'table', () => {
             setMode('table')
+            setView('live')
+          })}
+          {button('Engine', mode === 'engine', () => {
+            clock.current.now = 0
+            setMode('engine')
             setView('live')
           })}
           {button('Solo', solo, () => {
@@ -295,7 +343,7 @@ export function StylisedLab() {
             aria-label="Scrub"
             type="range"
             min={0}
-            max={length}
+            max={Number.isFinite(length) ? length : 1e4}
             step={0.01}
             value={shown}
             onChange={(e) => {

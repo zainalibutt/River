@@ -61,14 +61,15 @@ export const BOARD_PITCH = 0.118
 export const BOARD = [-2, -1, 0, 1, 2].map((i): Spot => [i * BOARD_PITCH, FELT, 0.02])
 
 export type Act =
-  | { at: number; kind: 'deal' }
+  | { at: number; kind: 'deal'; places?: readonly number[] }
   | { at: number; kind: 'board'; from: number; count: number }
   | { at: number; kind: 'turn'; seat: number }
   | { at: number; kind: 'check' | 'fold'; seat: number }
   | { at: number; kind: 'bet' | 'allin'; seat: number; amount: number }
   | { at: number; kind: 'gather' }
   | { at: number; kind: 'reveal'; seat: number }
-  | { at: number; kind: 'win'; seat: number; big: boolean }
+  /** Without an amount, the whole of the middle. */
+  | { at: number; kind: 'win'; seat: number; big: boolean; amount?: number }
   | { at: number; kind: 'mood'; seat: number; gesture: GestureName }
 
 /**

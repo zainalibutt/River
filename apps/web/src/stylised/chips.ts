@@ -5,6 +5,20 @@ export interface Column {
   count: number
 }
 
+/**
+ * Above the engine's largest chip. A deep stack in five-thousands runs to thousands of discs,
+ * which no table could hold and no scene should draw.
+ */
+export const PLAQUES = [
+  { value: 25_000, colour: 'c8641e' },
+  { value: 100_000, colour: '1f8f8a' },
+  { value: 500_000, colour: 'b9a46a' },
+  { value: 2_500_000, colour: '9aa3b5' },
+  { value: 25_000_000, colour: 'd8c24a' },
+  { value: 250_000_000, colour: 'e9e4da' },
+  { value: 2_500_000_000, colour: '7a1f3d' },
+] as const
+
 /** A column taller than this is hard to count at a glance, so it becomes two. */
 export const TALLEST = 20
 
@@ -18,6 +32,7 @@ export const TALLEST = 20
 export function handful(amount: number, want: number): Column[] {
   const values = denominations()
     .map((d) => d.value)
+    .concat(PLAQUES.map((plaque) => plaque.value))
     .sort((a, b) => b - a)
   const counts = new Map<number, number>()
   const put = (value: number, count: number) => counts.set(value, (counts.get(value) ?? 0) + count)

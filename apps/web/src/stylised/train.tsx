@@ -2,7 +2,7 @@
 
 import { Environment, Lightformer } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { type RefObject, useMemo, useRef } from 'react'
+import { type RefObject, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { buildCarriage, FAR, feltGeometry, HALF, HEAD, NEAR, plain, rod, SILL } from './carriage'
@@ -168,6 +168,22 @@ export function Train({ clock, bench }: { clock: RefObject<Clock>; bench?: boole
     const time = made.country.uniforms.time
     if (time !== undefined) time.value = clock.current.now
   })
+  useEffect(
+    () => () => {
+      for (const thing of [
+        made.wood,
+        made.trim,
+        made.carpet,
+        made.felt,
+        made.pane,
+        made.country,
+        made.top,
+        ...Object.values(made.parts),
+      ])
+        thing.dispose()
+    },
+    [made],
+  )
   const { parts } = made
   return (
     // A lone player at the origin takes the viewer's own place, so the table comes to them.

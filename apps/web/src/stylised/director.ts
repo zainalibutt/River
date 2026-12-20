@@ -41,7 +41,12 @@ export function deciding(hand: readonly Act[]): readonly (readonly [from: number
     if (act.kind !== 'turn' || act.seat !== HERO) return
     const done = hand
       .slice(i + 1)
-      .find((later) => 'seat' in later && later.seat === HERO && later.kind !== 'turn')
+      .find(
+        (later) =>
+          later.kind === 'reveal' ||
+          later.kind === 'win' ||
+          ('seat' in later && later.seat === HERO && later.kind !== 'turn'),
+      )
     spans.push([act.at, done?.at ?? Number.POSITIVE_INFINITY])
   })
   return spans

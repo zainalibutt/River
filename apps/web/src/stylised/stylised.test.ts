@@ -5,12 +5,16 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { CAST_IDS, STYLISED_CAST } from './cast'
 import { handful, TALLEST } from './chips'
 import { CHAIR, cuesFor, deciding, shotAt } from './director'
+import { EngineTable } from './engine-table'
+import { LiveTable, placeOf } from './live'
 import { addGesture, GESTURES, type GestureName, gestureLength, poseAt, rest } from './motion'
 import { holeAt, pilesAt } from './pieces'
 import { applyPose, createRig, type Rig, tableFloor } from './rig'
 import { beatsFor, contact, DEMO_HAND, DEMO_LENGTH, DEMO_STACKS, HERO, looksFor } from './stage'
 
 const names = Object.keys(GESTURES) as GestureName[]
+const sum = (piles: readonly { amount: number }[]) =>
+  piles.reduce((total, pile) => total + pile.amount, 0)
 const worth = (columns: readonly { value: number; count: number }[]) =>
   columns.reduce((sum, c) => sum + c.value * c.count, 0)
 
@@ -24,6 +28,27 @@ describe('chips', () => {
   it('stand in countable columns, and nothing is nothing', () => {
     for (const column of handful(987_654, 30)) expect(column.count).toBeLessThanOrEqual(TALLEST)
     expect(handful(0, 30)).toEqual([])
+  })
+
+  it('never need more of them than the table can draw', () => {
+    for (const amount of [1e7, 987_654_321, 99_999_999_999]) {
+      const columns = handful(amount, 30)
+      expect(worth(columns)).toBe(amount)
+      // Sixteen hundred are drawn at most: seven stacks, seven bets and a pot.
+      expect(columns.reduce((n, c) => n + c.count, 0)).toBeLessThan(1600 / 15)
+    }
+  })
+
+  it('cannot be paid twice by the same message, or by somebody who has run out', () => {
+    const bet = { at: 1, kind: 'bet', seat: 0, amount: 100 } as const
+    expect(sum(pilesAt([bet, bet], [100], 10))).toBe(100)
+    const live = new LiveTable()
+    live.begin(0, [0], [100, 0, 0, 0, 0, 0, 0])
+    live.commit(1, 0, 80)
+    live.commit(1, 0, 80)
+    expect(live.state.hand.flatMap((act) => (act.kind === 'bet' ? [act.amount] : []))).toEqual([
+      80, 20,
+    ])
   })
 
   it('are neither made nor lost at any moment of a hand', () => {
@@ -47,6 +72,17 @@ describe('cards', () => {
           if (seat !== HERO && t <= from) expect(card?.shown ?? false).toBe(false)
         }
     }
+  })
+
+  it('do not move for something that has not happened yet', () => {
+    const dealt = [{ at: 0, kind: 'deal' }] as const
+    const later = [
+      { at: 10, kind: 'reveal', seat: 2 },
+      { at: 11, kind: 'fold', seat: 3 },
+    ] as const
+    for (const seat of [2, 3])
+      for (let t = 0; t < 10; t += 0.1)
+        expect(holeAt([...dealt, ...later], seat, 0, t, 0)).toEqual(holeAt(dealt, seat, 0, t, 0))
   })
 
   it('never jump from one place to another', () => {
@@ -85,7 +121,7 @@ describe('gestures', () => {
     for (let t = 1; t < 60; t += 1) {
       const poses = CAST_IDS.map((id) => poseAt(STYLISED_CAST[id].manner, [], [], t))
       const heads = poses.map((pose) => pose.hr.toFixed(3))
-      expect(new Set(heads).size).toBeGreaterThan(4)
+      expect(new Set(heads).size).toBe(CAST_IDS.length)
     }
   })
 
@@ -153,5 +189,69 @@ describe('the camera', () => {
       const [a, b] = [shotAt(cues, t - 0.05, false), shotAt(cues, t, false)]
       expect(Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1], a.at[2] - b.at[2])).toBeLessThan(0.2)
     }
+  })
+})
+
+describe('a live table', () => {
+  it('ends every hand with exactly what the engine says each place has', () => {
+    let shared = 0
+    for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
+      const live = new LiveTable()
+      const engine = new EngineTable(live, seed)
+      let hands = 0
+      for (let now = 0; now < 4_000 && hands < 30; now += 0.5) {
+        const { state } = live
+        const { sittings } = engine
+        const over = engine.idle && state.hand.length > 0
+        if (!engine.play(now) || !over) continue
+        const total = state.stacks.reduce((a, b) => a + b, state.pot)
+        if (state.hand.filter((act) => act.kind === 'win').length > 1) shared++
+        for (let t = state.hand[0]?.at ?? 0; t < now; t += 0.37)
+          expect(sum(pilesAt(state.hand, state.stacks, t, state.pot))).toBe(total)
+        // The pot is always paid before the next deal, so only stacks are left.
+        const settled = pilesAt(state.hand, state.stacks, now, state.pot)
+        expect(sum(settled)).toBe(total)
+        if (engine.sittings !== sittings) continue
+        // The next hand starts from the engine's own account of this one.
+        expect(
+          state.stacks.map((_, place) => sum(settled.filter((pile) => pile.facing === place))),
+        ).toEqual(live.state.stacks)
+        hands++
+      }
+      expect(hands).toBeGreaterThan(5)
+    }
+    expect(shared).toBeGreaterThan(0)
+  })
+
+  it('finishes a sweep before anybody bets on the next street, however fast the news comes', () => {
+    const live = new LiveTable()
+    live.begin(0, [0, 1], [500, 500, 0, 0, 0, 0, 0])
+    live.commit(0.1, 0, 100)
+    live.commit(0.1, 1, 100)
+    live.sweep(0.1)
+    live.board(0.1, ['Ah', 'Kd', '2c'])
+    live.commit(0.1, 0, 50)
+    const kinds = live.state.hand.map((act) => act.kind)
+    expect(kinds).toEqual(['deal', 'bet', 'bet', 'gather', 'board', 'bet'])
+    const bets = live.state.hand.filter((act) => act.kind === 'bet')
+    const gather = live.state.hand.find((act) => act.kind === 'gather')
+    expect(gather?.at).toBeGreaterThan(
+      Math.max(...bets.slice(0, 2).map((act) => contact(act).release)),
+    )
+    expect(bets[2]?.at).toBeGreaterThan((gather?.at ?? 0) + 0.8)
+  })
+
+  it('keeps the viewer near and the others in order, whatever seat they took', () => {
+    for (let seats = 2; seats <= 7; seats++)
+      for (let hero = 0; hero < seats; hero++) {
+        const places = Array.from({ length: seats }, (_, i) =>
+          placeOf((hero + i) % seats, hero, seats),
+        )
+        expect(places[0]).toBe(HERO)
+        const others = places.slice(1)
+        expect(others.every((place) => place !== null && place >= 0 && place < HERO)).toBe(true)
+        expect([...others].sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual(others)
+        expect(new Set(others).size).toBe(seats - 1)
+      }
   })
 })

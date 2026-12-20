@@ -1,0 +1,58 @@
+'use client'
+
+import { type RefObject, useMemo } from 'react'
+import { Character, type Clock } from './character'
+import type { TableState } from './live'
+import { Cards, Chips } from './pieces'
+import { beatsFor, HERO, looksFor, SEATS } from './stage'
+import { Train } from './train'
+
+const EVERYBODY: readonly number[] = SEATS.map((seat) => seat.index)
+
+function Player({
+  place,
+  state,
+  clock,
+}: {
+  place: number
+  state: TableState
+  clock: RefObject<Clock>
+}) {
+  const seat = SEATS[place]
+  const acts = useMemo(() => [...state.past, ...state.hand], [state.past, state.hand])
+  const beats = useMemo(() => beatsFor(place, acts), [place, acts])
+  const looks = useMemo(() => looksFor(place, acts), [place, acts])
+  if (seat === undefined) return null
+  return (
+    <Character
+      id={seat.id}
+      position={[seat.x, 0, seat.z]}
+      facing={seat.facing}
+      clock={clock}
+      beats={beats}
+      looks={looks}
+    />
+  )
+}
+
+/** The whole room with a hand in it, whoever is telling it what happened. */
+export function NightTable({
+  state,
+  clock,
+  occupied = EVERYBODY,
+}: {
+  state: TableState
+  clock: RefObject<Clock>
+  occupied?: readonly number[]
+}) {
+  return (
+    <>
+      <Train clock={clock} />
+      {occupied.map((place) =>
+        place < HERO ? <Player key={place} place={place} state={state} clock={clock} /> : null,
+      )}
+      <Chips state={state} clock={clock} />
+      <Cards state={state} clock={clock} />
+    </>
+  )
+}
