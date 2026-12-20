@@ -48,8 +48,37 @@ const liquid = (radius: number, from: number, to: number, colour: string, opacit
   return mesh
 }
 
+/**
+ * How a hand takes each drink, in metres: the height the fingers close round, the drink's
+ * radius there, the height of its rim, and how far over it goes to be drunk from. A stem is
+ * pinched; a tumbler fills the hand; a flute is tipped further than a cup.
+ */
+export interface Hold {
+  grip: number
+  radius: number
+  rim: number
+  /** The rim's own radius: its near edge, not its middle, meets the lip. */
+  lip: number
+  tip: number
+}
+export const HOLD: Readonly<Record<Drink, Hold>> = {
+  tumbler: { grip: 0.035, radius: 0.037, rim: 0.084, lip: 0.038, tip: 1 },
+  martini: { grip: 0.045, radius: 0.004, rim: 0.15, lip: 0.054, tip: 0.95 },
+  flute: { grip: 0.05, radius: 0.004, rim: 0.21, lip: 0.026, tip: 1.15 },
+  tea: { grip: 0.032, radius: 0.034, rim: 0.062, lip: 0.048, tip: 0.85 },
+  mug: { grip: 0.045, radius: 0.044, rim: 0.094, lip: 0.044, tip: 1.05 },
+  cup: { grip: 0.018, radius: 0.029, rim: 0.046, lip: 0.033, tip: 0.95 },
+  espresso: { grip: 0.024, radius: 0.03, rim: 0.056, lip: 0.033, tip: 0.95 },
+}
+/** What a cup stands on: it stays on the felt when the cup is lifted. */
+export const SAUCER = 'saucer'
+
+/** The sip gesture's tilt, in radians at full tip. */
+export const TIP = 1.05
+
 export function makeDrink(kind: Drink): THREE.Group {
   const group = new THREE.Group()
+  group.name = `drink:${kind}`
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
     const mesh = new THREE.Mesh(geometry, material)
     mesh.castShadow = material !== glass
@@ -135,7 +164,7 @@ export function makeDrink(kind: Drink): THREE.Group {
         28,
       ),
       china,
-    )
+    ).name = SAUCER
     const cup = add(
       turn(
         [
@@ -226,7 +255,7 @@ export function makeDrink(kind: Drink): THREE.Group {
         26,
       ),
       china,
-    )
+    ).name = SAUCER
     add(
       turn(
         [

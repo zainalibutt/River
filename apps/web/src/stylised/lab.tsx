@@ -59,6 +59,7 @@ const SOLO: Readonly<Record<string, Shot>> = {
   side: { at: [1.85, 1.1, 0.35], aim: [0, 0.88, 0.25], fov: 38 },
   threequarter: { at: [1.1, 1.35, 1.35], aim: [0, 0.95, 0.12], fov: 38 },
   hands: { at: [0.35, 1.3, 0.95], aim: [-0.03, 0.82, 0.5], fov: 34 },
+  drink: { at: [0.42, 1.28, 0.78], aim: [-0.1, 1.16, 0.12], fov: 32 },
   back: { at: [-0.9, 1.4, -1.5], aim: [0, 0.95, 0.1], fov: 38 },
 }
 

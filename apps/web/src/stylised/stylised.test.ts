@@ -499,7 +499,7 @@ describe('the sound', () => {
 })
 
 describe('the carriage for each size of table', () => {
-  it('has a chair for everybody, each a shoulder-width from the next and in the viewer\'s picture', () => {
+  it("has a chair for everybody, each a shoulder-width from the next and in the viewer's picture", () => {
     for (let others = 1; others <= HERO; others++) {
       const layout = layoutFor(others)
       expect(layout.seats).toHaveLength(others)
@@ -519,7 +519,7 @@ describe('the carriage for each size of table', () => {
     arrange(6)
   })
 
-  it('deals once to every chair and the viewer, from the conductor\'s left', () => {
+  it("deals once to every chair and the viewer, from the conductor's left", () => {
     for (const others of [5, 6, 8]) {
       arrange(others)
       const order = [...SEATS.map((seat) => dealOrder(seat.index)), dealOrder(HERO)]
