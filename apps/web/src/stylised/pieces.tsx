@@ -41,7 +41,17 @@ export interface Pile {
   amount: number
   at: Spot
   facing: number
+  /** A bet on its way: whose hand it is in, and how far along (0 to 1). */
+  carry?: { seat: number; k: number }
 }
+
+const smooth = (x: number) => {
+  const c = Math.max(0, Math.min(1, x))
+  return c * c * (3 - 2 * c)
+}
+
+/** Where each player's right hand is this frame, closed round whatever it holds. */
+export type Hands = Map<number, THREE.Vector3>
 
 /**
  * Every chip on the table at a moment, as piles with exact amounts.
@@ -76,6 +86,7 @@ export function pilesAt(
           amount,
           at: mix(stackAt(act.seat), betAt(act.seat), between(t, grip, release), 0.006),
           facing: act.seat,
+          carry: { seat: act.seat, k: (t - grip) / (release - grip) },
         })
     } else if (act.kind === 'gather' && t >= act.at) {
       const k = between(t, act.at, act.at + 0.9)
@@ -133,7 +144,15 @@ function chipGeometry(): THREE.BufferGeometry {
   return geometry
 }
 
-export function Chips({ state, clock }: { state: TableState; clock: RefObject<Clock> }) {
+export function Chips({
+  state,
+  clock,
+  hands,
+}: {
+  state: TableState
+  clock: RefObject<Clock>
+  hands?: Hands
+}) {
   const mesh = useRef<THREE.InstancedMesh>(null)
   const geometry = useMemo(chipGeometry, [])
   useEffect(() => () => geometry.dispose(), [geometry])
@@ -162,6 +181,18 @@ export function Chips({ state, clock }: { state: TableState; clock: RefObject<Cl
     const piles = pilesAt(state.hand, state.stacks, clock.current.now, state.pot)
     const inPlay = piles.reduce((total, pile) => total + pile.amount, 0)
     for (const pile of piles) {
+      // A bet in a hand goes where the hand goes, eased in after the fingers close and out before
+      // they open, so it leaves the stack and lands on the felt exactly where the table says.
+      const hand = pile.carry === undefined ? undefined : hands?.get(pile.carry.seat)
+      if (pile.carry !== undefined && hand !== undefined) {
+        const { k } = pile.carry
+        const w = smooth(Math.min(1, k / 0.18, (1 - k) / 0.22))
+        pile.at = [
+          pile.at[0] + (hand.x - pile.at[0]) * w,
+          pile.at[1] + (hand.y - 0.012 - pile.at[1]) * w,
+          pile.at[2] + (hand.z - pile.at[2]) * w,
+        ]
+      }
       const columns = handful(pile.amount, fullness(pile.amount, inPlay))
       columns.forEach((column, c) => {
         // Columns stand in two rows, close enough to be one player's stack.

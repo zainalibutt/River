@@ -82,9 +82,20 @@ export interface CharacterProps {
   beats: readonly Beat[]
   looks: readonly Look[]
   onPose?: (pose: Pose) => void
+  /** Filled each frame with where the right hand holds things, for the chips to follow. */
+  hand?: THREE.Vector3 | undefined
 }
 
-export function Character({ id, position, facing, clock, beats, looks, onPose }: CharacterProps) {
+export function Character({
+  id,
+  position,
+  facing,
+  clock,
+  beats,
+  looks,
+  onPose,
+  hand,
+}: CharacterProps) {
   const member = STYLISED_CAST[id]
   const { scene } = useGLTF(member.asset)
   const { body, rig, drink } = useMemo(() => {
@@ -145,6 +156,14 @@ export function Character({ id, position, facing, clock, beats, looks, onPose }:
     const pose = poseAt(member.manner, beats, looks, clock.current.now)
     applyPose(rig, pose)
     onPose?.(pose)
+    if (hand !== undefined) {
+      body.updateMatrixWorld(true)
+      const arm = rig.arms.r
+      arm.hand.getWorldPosition(held.hand)
+      arm.hand.getWorldQuaternion(held.turn)
+      held.along.copy(arm.outAxis).applyQuaternion(held.turn)
+      hand.copy(held.hand).addScaledVector(held.along, 0.045)
+    }
     if (drink === null) return
     // Where it stands, and where it would be in the hand: between them by how far it is held.
     const c = Math.cos(facing)

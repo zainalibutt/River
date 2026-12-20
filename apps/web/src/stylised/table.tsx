@@ -1,9 +1,10 @@
 'use client'
 
-import { type RefObject, Suspense, useMemo } from 'react'
+import { type RefObject, Suspense, useEffect, useMemo } from 'react'
+import * as THREE from 'three'
 import { Character, type Clock } from './character'
 import type { TableState } from './live'
-import { Cards, Chips } from './pieces'
+import { Cards, Chips, type Hands } from './pieces'
 import { banter, beatsFor, DEALER, dealerBeats, dealerLooks, HERO, looksFor, SEATS } from './stage'
 import { type Mood, Train } from './train'
 
@@ -13,12 +14,20 @@ function Player({
   place,
   state,
   clock,
+  hands,
 }: {
   place: number
   state: TableState
   clock: RefObject<Clock>
+  hands: Hands
 }) {
   const seat = SEATS[place]
+  const hand = useMemo(() => {
+    const at = new THREE.Vector3()
+    hands.set(place, at)
+    return at
+  }, [hands, place])
+  useEffect(() => () => void hands.delete(place), [hands, place])
   const acts = useMemo(() => {
     const all = [...state.past, ...state.hand]
     return [...all, ...banter(all)].sort((a, b) => a.at - b.at)
@@ -34,6 +43,7 @@ function Player({
       clock={clock}
       beats={beats}
       looks={looks}
+      hand={hand}
     />
   )
 }
@@ -66,6 +76,7 @@ export function NightTable({
   occupied?: readonly number[]
   mood?: RefObject<Mood> | undefined
 }) {
+  const hands = useMemo<Hands>(() => new Map(), [])
   return (
     <>
       <Train clock={clock} mood={mood} />
@@ -73,14 +84,14 @@ export function NightTable({
         place < HERO ? (
           // Somebody still being fetched leaves an empty chair, not an empty room.
           <Suspense key={place} fallback={null}>
-            <Player place={place} state={state} clock={clock} />
+            <Player place={place} state={state} clock={clock} hands={hands} />
           </Suspense>
         ) : null,
       )}
       <Suspense fallback={null}>
         <Conductor state={state} clock={clock} />
       </Suspense>
-      <Chips state={state} clock={clock} />
+      <Chips state={state} clock={clock} hands={hands} />
       <Cards state={state} clock={clock} />
     </>
   )
