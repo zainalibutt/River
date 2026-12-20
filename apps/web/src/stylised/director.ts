@@ -1,0 +1,120 @@
+/**
+ * Where the camera is.
+ *
+ * It sits in the viewer's chair and mostly stays there. It leans in for a board card, goes to
+ * a player who has put everything in, stays with the cards at a showdown and finds the winner,
+ * and it never does any of that while the viewer has a decision to make.
+ */
+
+import { type Act, contact, fromSeat, HERO, type Spot } from './stage'
+
+export interface Shot {
+  at: Spot
+  aim: Spot
+  fov: number
+}
+
+export const CHAIR: Shot = { at: [0, 1.47, 1.66], aim: [0, 0.96, -0.24], fov: 60.5 }
+const CARDS: Shot = { at: [0, 1.42, 0.95], aim: [0, 0.78, -0.06], fov: 44 }
+const TABLE_EDGE: Shot = { at: [0.34, 1.34, 1.15], aim: [0.05, 0.84, -0.4], fov: 46 }
+
+const player = (seat: number): Shot => ({
+  at: fromSeat(seat, 0.3, 1.27, 1.28),
+  aim: fromSeat(seat, -0.03, 1.04, 0.1),
+  fov: 40,
+})
+
+export interface Cue {
+  from: number
+  to: number
+  shot: Shot
+  /** How much of the way there it goes. */
+  far: number
+}
+
+const MOVE = 1.1
+
+/** When the viewer is deciding, from the turn reaching them to them acting. */
+export function deciding(hand: readonly Act[]): readonly (readonly [from: number, to: number])[] {
+  const spans: [number, number][] = []
+  hand.forEach((act, i) => {
+    if (act.kind !== 'turn' || act.seat !== HERO) return
+    const done = hand
+      .slice(i + 1)
+      .find((later) => 'seat' in later && later.seat === HERO && later.kind !== 'turn')
+    spans.push([act.at, done?.at ?? Number.POSITIVE_INFINITY])
+  })
+  return spans
+}
+
+export function cuesFor(hand: readonly Act[]): Cue[] {
+  const cues: Cue[] = []
+  const reveals = hand.filter((act) => act.kind === 'reveal')
+  for (const act of hand) {
+    if (act.kind === 'board')
+      cues.push({ from: act.at - 0.3, to: act.at + 2.2, shot: CARDS, far: 0.42 })
+    else if (act.kind === 'allin' && act.seat !== HERO)
+      cues.push({
+        from: contact(act).grip - 0.6,
+        to: contact(act).release + 2,
+        shot: player(act.seat),
+        far: 0.8,
+      })
+    else if (act.kind === 'win' && act.seat !== HERO)
+      cues.push({
+        from: act.at + 0.1,
+        to: act.at + 5.2,
+        shot: player(act.seat),
+        far: act.big ? 0.9 : 0.55,
+      })
+  }
+  const [first, last] = [reveals[0], reveals.at(-1)]
+  if (first !== undefined && last !== undefined) {
+    // One move for the whole showdown, held through the river if it is still to come.
+    const river = hand.find((act) => act.kind === 'board' && act.at > last.at)
+    cues.push({
+      from: first.at - 0.4,
+      to: (river?.at ?? last.at) + 2.1,
+      shot: TABLE_EDGE,
+      far: 0.85,
+    })
+  }
+  const busy = deciding(hand)
+  return cues
+    .filter((cue) => busy.every(([from, to]) => cue.to + MOVE < from || cue.from > to))
+    .sort((a, b) => a.from - b.from)
+}
+
+const ease = (x: number) => {
+  const c = Math.min(1, Math.max(0, x))
+  return c * c * c * (c * (c * 6 - 15) + 10)
+}
+const blend = (a: Spot, b: Spot, k: number): Spot => [
+  a[0] + (b[0] - a[0]) * k,
+  a[1] + (b[1] - a[1]) * k,
+  a[2] + (b[2] - a[2]) * k,
+]
+
+/** The camera at a moment. With `still`, it is the chair and nothing else, whatever happens. */
+export function shotAt(cues: readonly Cue[], t: number, still: boolean): Shot {
+  if (still) return CHAIR
+  let shot = CHAIR
+  for (const cue of cues) {
+    const k = ease((t - cue.from) / MOVE) * (1 - ease((t - cue.to) / MOVE)) * cue.far
+    if (k <= 0) continue
+    shot = {
+      at: blend(shot.at, cue.shot.at, k),
+      aim: blend(shot.aim, cue.shot.aim, k),
+      fov: shot.fov + (cue.shot.fov - shot.fov) * k,
+    }
+  }
+  // The carriage moves under the chair: a few millimetres, and never a shake.
+  return {
+    ...shot,
+    at: [
+      shot.at[0] + Math.sin(t * 0.7) * 0.004,
+      shot.at[1] + Math.sin(t * 1.9) * 0.0015,
+      shot.at[2],
+    ],
+  }
+}

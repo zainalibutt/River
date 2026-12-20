@@ -1,0 +1,157 @@
+import { readFileSync } from 'node:fs'
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { CAST_IDS, STYLISED_CAST } from './cast'
+import { handful, TALLEST } from './chips'
+import { CHAIR, cuesFor, deciding, shotAt } from './director'
+import { addGesture, GESTURES, type GestureName, gestureLength, poseAt, rest } from './motion'
+import { holeAt, pilesAt } from './pieces'
+import { applyPose, createRig, type Rig, tableFloor } from './rig'
+import { beatsFor, contact, DEMO_HAND, DEMO_LENGTH, DEMO_STACKS, HERO, looksFor } from './stage'
+
+const names = Object.keys(GESTURES) as GestureName[]
+const worth = (columns: readonly { value: number; count: number }[]) =>
+  columns.reduce((sum, c) => sum + c.value * c.count, 0)
+
+describe('chips', () => {
+  it('are always worth exactly the amount they stand for', () => {
+    for (let amount = 1; amount < 4000; amount++) expect(worth(handful(amount, 30))).toBe(amount)
+    for (const amount of [9_750, 41_250, 154_999, 1_000_001, 73_456_789])
+      expect(worth(handful(amount, 30))).toBe(amount)
+  })
+
+  it('stand in countable columns, and nothing is nothing', () => {
+    for (const column of handful(987_654, 30)) expect(column.count).toBeLessThanOrEqual(TALLEST)
+    expect(handful(0, 30)).toEqual([])
+  })
+
+  it('are neither made nor lost at any moment of a hand', () => {
+    const start = DEMO_STACKS.reduce((a, b) => a + b, 0)
+    for (let t = 0; t < DEMO_LENGTH; t += 0.05) {
+      const piles = pilesAt(DEMO_HAND, DEMO_STACKS, t)
+      expect(piles.reduce((sum, pile) => sum + pile.amount, 0)).toBe(start)
+      for (const pile of piles) expect(pile.amount).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe('cards', () => {
+  it('have a face only once the table, or the viewer alone, has been given it', () => {
+    for (let seat = 0; seat <= HERO; seat++) {
+      const shown = DEMO_HAND.find((act) => act.kind === 'reveal' && act.seat === seat)
+      const from = shown === undefined ? Number.POSITIVE_INFINITY : contact(shown).grip
+      for (const which of [0, 1])
+        for (let t = 0; t < DEMO_LENGTH; t += 0.05) {
+          const card = holeAt(DEMO_HAND, seat, which, t, 0)
+          if (seat !== HERO && t <= from) expect(card?.shown ?? false).toBe(false)
+        }
+    }
+  })
+
+  it('never jump from one place to another', () => {
+    // Nothing at a card table goes faster than a pitched card, about nine metres a second.
+    const step = 0.002
+    let worst = 0
+    for (let seat = 0; seat <= HERO; seat++)
+      for (const which of [0, 1])
+        for (let t = step; t < DEMO_LENGTH; t += step) {
+          const [a, b] = [
+            holeAt(DEMO_HAND, seat, which, t - step, 0),
+            holeAt(DEMO_HAND, seat, which, t, 0),
+          ]
+          if (a === null || b === null) continue
+          worst = Math.max(
+            worst,
+            Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1], a.at[2] - b.at[2]),
+          )
+        }
+    expect(worst).toBeLessThan(10 * step)
+  })
+})
+
+describe('gestures', () => {
+  it('begin and end at rest', () => {
+    const manner = STYLISED_CAST.sato.manner
+    for (const name of names)
+      for (const t of [0, gestureLength(name), gestureLength(name) + 1]) {
+        const pose = rest()
+        addGesture(pose, name, t, manner)
+        expect(pose).toEqual(rest())
+      }
+  })
+
+  it('are not performed in step by any two players', () => {
+    for (let t = 1; t < 60; t += 1) {
+      const poses = CAST_IDS.map((id) => poseAt(STYLISED_CAST[id].manner, [], [], t))
+      const heads = poses.map((pose) => pose.hr.toFixed(3))
+      expect(new Set(heads).size).toBeGreaterThan(4)
+    }
+  })
+
+  it('come only from what happened at the table', () => {
+    // A seat's whole performance is the same whatever is later found to be in its hand.
+    const unseen = DEMO_HAND.filter((act) => act.kind !== 'reveal' && act.kind !== 'win')
+    for (let seat = 0; seat < HERO; seat++) {
+      const id = CAST_IDS[seat] ?? 'sato'
+      const pose = (hand: typeof DEMO_HAND, t: number) =>
+        poseAt(STYLISED_CAST[id].manner, beatsFor(seat, hand), looksFor(seat, hand), t)
+      for (let t = 0; t < 60; t += 1.7) expect(pose(unseen, t)).toEqual(pose(DEMO_HAND, t))
+    }
+  })
+})
+
+describe('the body', () => {
+  const rigs = new Map<string, Rig>()
+  beforeAll(async () => {
+    for (const id of CAST_IDS) {
+      const file = readFileSync(new URL(`../../public${STYLISED_CAST[id].asset}`, import.meta.url))
+      const buffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)
+      const gltf = await new GLTFLoader().parseAsync(buffer as ArrayBuffer, '')
+      rigs.set(id, createRig(gltf.scene))
+    }
+  })
+
+  it('never puts a wrist through the table, and never breaks', () => {
+    const at = new THREE.Vector3()
+    for (const id of CAST_IDS) {
+      const rig = rigs.get(id) as Rig
+      for (const name of names)
+        for (let t = 0; t <= 6; t += 0.1) {
+          applyPose(rig, poseAt(STYLISED_CAST[id].manner, [{ at: 0, gesture: name }], [], t))
+          rig.root.updateMatrixWorld(true)
+          for (const side of ['l', 'r'] as const) {
+            rig.arms[side].hand.getWorldPosition(at)
+            expect(Number.isFinite(at.x + at.y + at.z)).toBe(true)
+            expect(at.y).toBeGreaterThan(tableFloor(at.z) - 0.012)
+          }
+        }
+    }
+  })
+})
+
+describe('the camera', () => {
+  it('stays in the chair while the viewer is deciding', () => {
+    const cues = cuesFor(DEMO_HAND)
+    const spans = deciding(DEMO_HAND)
+    expect(spans.length).toBeGreaterThan(0)
+    for (const [from, to] of spans)
+      for (let t = from; t <= to; t += 0.1)
+        expect(
+          Math.hypot(...shotAt(cues, t, false).at.map((v, i) => v - (CHAIR.at[i] ?? 0))),
+        ).toBeLessThan(0.006)
+  })
+
+  it('does not move at all for somebody who asked it not to', () => {
+    const cues = cuesFor(DEMO_HAND)
+    for (let t = 0; t < DEMO_LENGTH; t += 0.5) expect(shotAt(cues, t, true)).toBe(CHAIR)
+  })
+
+  it('never cuts', () => {
+    const cues = cuesFor(DEMO_HAND)
+    for (let t = 0.05; t < DEMO_LENGTH; t += 0.05) {
+      const [a, b] = [shotAt(cues, t - 0.05, false), shotAt(cues, t, false)]
+      expect(Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1], a.at[2] - b.at[2])).toBeLessThan(0.2)
+    }
+  })
+})

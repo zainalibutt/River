@@ -1,0 +1,355 @@
+'use client'
+
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import * as THREE from 'three'
+import { CAST_IDS, STYLISED_CAST, type StylisedId } from './cast'
+import { Character, type Clock } from './character'
+import { cuesFor, shotAt } from './director'
+import { GESTURES, type GestureName, gestureLength } from './motion'
+import { Cards, Chips } from './pieces'
+import {
+  beatsFor,
+  DEMO_HAND,
+  DEMO_LENGTH,
+  DEMO_STACKS,
+  fromSeat,
+  HERO_AT,
+  looksFor,
+  SEATS,
+} from './stage'
+import { Train } from './train'
+
+/**
+ * The visual workbench. Everything on it is driven by one clock that can be stopped, slowed
+ * or dragged, and by the address bar, so a frame somebody is arguing about has a link:
+ * ?mode=table|solo&t=12.5&view=seat&who=wren&gesture=bet&paused=1&clean=1
+ */
+
+type Shot = { at: [number, number, number]; aim: [number, number, number]; fov: number }
+const SEAT_SHOTS: Record<string, Shot> = {}
+export const SHOTS: Readonly<Record<string, Shot>> = {
+  wide: { at: [1.5, 1.95, 1.95], aim: [-0.15, 0.95, -0.3], fov: 62 },
+  high: { at: [0, 2.35, 1.5], aim: [0, 0.76, -0.1], fov: 52 },
+  left: { at: [0.5, 1.25, 0.7], aim: [-1.2, 1.0, -0.4], fov: 44 },
+  right: { at: [-0.5, 1.25, 0.7], aim: [1.2, 1.0, -0.4], fov: 44 },
+  far: { at: [0, 1.22, 0.45], aim: [0, 1.06, -1.1], fov: 46 },
+  own: { at: [0, 1.2, 0.95], aim: [0.02, 0.76, 0.5], fov: 34 },
+  felt: { at: [0.1, 1.15, 0.75], aim: [0, 0.76, -0.05], fov: 46 },
+}
+const SOLO: Readonly<Record<string, Shot>> = {
+  front: { at: [0, 1.22, 1.75], aim: [0, 0.98, 0.1], fov: 38 },
+  face: { at: [0.22, 1.25, 0.85], aim: [0, 1.2, 0.02], fov: 30 },
+  side: { at: [1.85, 1.1, 0.35], aim: [0, 0.88, 0.25], fov: 38 },
+  threequarter: { at: [1.1, 1.35, 1.35], aim: [0, 0.95, 0.12], fov: 38 },
+  hands: { at: [0.35, 1.3, 0.95], aim: [-0.03, 0.82, 0.5], fov: 34 },
+  back: { at: [-0.9, 1.4, -1.5], aim: [0, 0.95, 0.1], fov: 38 },
+}
+
+interface Meter {
+  fps: number
+  low: number
+  calls: number
+  triangles: number
+}
+
+function Rail({
+  clock,
+  playing,
+  speed,
+  length,
+}: {
+  clock: { current: Clock }
+  playing: boolean
+  speed: number
+  length: number
+}) {
+  useFrame((_, dt) => {
+    if (playing) clock.current.now = (clock.current.now + Math.min(dt, 0.1) * speed) % length
+  }, -2)
+  return null
+}
+
+/** The camera the player would have: the chair, and the few moments it leaves it. */
+function Live({ clock, still }: { clock: { current: Clock }; still: boolean }) {
+  const cues = useMemo(() => cuesFor(DEMO_HAND), [])
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
+  useFrame(() => {
+    const shot = shotAt(cues, clock.current.now, still)
+    camera.position.set(...shot.at)
+    camera.near = 0.05
+    camera.fov = shot.fov
+    camera.lookAt(...shot.aim)
+    camera.updateProjectionMatrix()
+  }, -1)
+  return null
+}
+
+function Aim({ shot }: { shot: Shot }) {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
+  useEffect(() => {
+    camera.position.set(...shot.at)
+    camera.fov = shot.fov
+    camera.near = 0.05
+    camera.lookAt(...shot.aim)
+    camera.updateProjectionMatrix()
+  }, [camera, shot])
+  return null
+}
+
+function Gauge({ onMeter }: { onMeter: (meter: Meter) => void }) {
+  const times = useRef<number[]>([])
+  const last = useRef(0)
+  const gl = useThree((s) => s.gl)
+  useFrame((_, dt) => {
+    times.current.push(dt)
+    if (times.current.length > 240) times.current.shift()
+    const now = performance.now()
+    if (now - last.current < 500) return
+    last.current = now
+    const sorted = [...times.current].sort((a, b) => b - a)
+    const mean = sorted.reduce((a, b) => a + b, 0) / sorted.length
+    const worst = sorted.slice(0, Math.max(1, Math.ceil(sorted.length / 100)))
+    onMeter({
+      fps: 1 / mean,
+      low: worst.length / worst.reduce((a, b) => a + b, 0),
+      calls: gl.info.render.calls,
+      triangles: gl.info.render.triangles,
+    })
+  })
+  return null
+}
+
+/** A close view of one seat, in that seat's own frame. */
+for (const seat of SEATS) {
+  SEAT_SHOTS[`s${seat.index}`] = {
+    at: [...fromSeat(seat.index, -0.62, 1.32, 1.15)],
+    aim: [...fromSeat(seat.index, -0.02, 0.92, 0.35)],
+    fov: 44,
+  }
+}
+
+const BENCH = { x: 0, z: 0 }
+
+export function StylisedLab() {
+  const [query] = useState(
+    () => new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search),
+  )
+  const [mode, setMode] = useState<'table' | 'solo'>(
+    query.get('mode') === 'solo' ? 'solo' : 'table',
+  )
+  const [view, setView] = useState(query.get('view') ?? (mode === 'solo' ? 'front' : 'live'))
+  const [who, setWho] = useState<StylisedId>((query.get('who') as StylisedId) ?? 'marlowe')
+  const [gesture, setGesture] = useState<GestureName | ''>(
+    (query.get('gesture') as GestureName) ?? '',
+  )
+  const [playing, setPlaying] = useState(query.get('paused') !== '1')
+  const [speed, setSpeed] = useState(1)
+  const [wire, setWire] = useState(false)
+  const [bones, setBones] = useState(false)
+  const [meter, setMeter] = useState<Meter | null>(null)
+  const [shown, setShown] = useState(0)
+  const clock = useRef<Clock>({ now: Number(query.get('t') ?? 0) })
+  const clean = query.get('clean') === '1'
+  const [still, setStill] = useState(
+    () =>
+      query.get('still') === '1' ||
+      (typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches),
+  )
+
+  useEffect(() => {
+    Object.assign(window, {
+      stylisedLab: {
+        seek: (t: number) => {
+          clock.current.now = t
+        },
+        now: () => clock.current.now,
+      },
+    })
+    const timer = window.setInterval(() => setShown(clock.current.now), 100)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const solo = mode === 'solo'
+  const table = useMemo(
+    () =>
+      SEATS.map((seat) => ({
+        seat,
+        beats: beatsFor(seat.index, DEMO_HAND),
+        looks: looksFor(seat.index, DEMO_HAND),
+      })),
+    [],
+  )
+  const facings = useMemo(() => [...SEATS.map((seat) => seat.facing), HERO_AT.facing], [])
+  const soloBeats = useMemo(() => (gesture === '' ? [] : [{ at: 0.4, gesture }]), [gesture])
+  const soloLooks = useMemo(() => [{ at: -1, yaw: 0, pitch: 6 }], [])
+  const length = solo
+    ? gesture === ''
+      ? 30
+      : 1.2 + gestureLength(gesture) / STYLISED_CAST[who].manner.tempo
+    : DEMO_LENGTH
+  const shots = solo ? SOLO : { ...SHOTS, ...SEAT_SHOTS }
+  const shot = shots[view] ?? (Object.values(shots)[0] as Shot)
+  const onMeter = useCallback((m: Meter) => setMeter(m), [])
+
+  const button = (label: string, on: boolean, press: () => void) => (
+    <button
+      key={label}
+      type="button"
+      aria-pressed={on}
+      onClick={press}
+      style={{
+        background: on ? '#e0b25c' : '#1d1a1c',
+        color: on ? '#1d1a1c' : '#eadfcb',
+        border: '1px solid #4a3d33',
+        padding: '5px 9px',
+        font: '600 12px system-ui',
+        cursor: 'pointer',
+      }}
+    >
+      {label}
+    </button>
+  )
+  return (
+    <main style={{ position: 'fixed', inset: 0, background: '#07080b' }}>
+      <Canvas
+        shadows
+        dpr={[1, 1.5]}
+        gl={{
+          antialias: true,
+          powerPreference: 'high-performance',
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 0.94,
+        }}
+        onCreated={(state) => Object.assign(window, { riverScene: state })}
+      >
+        <Rail clock={clock} playing={playing} speed={speed} length={length} />
+        {!solo && view === 'live' ? <Live clock={clock} still={still} /> : <Aim shot={shot} />}
+        <Gauge onMeter={onMeter} />
+        <Suspense fallback={null}>
+          <Train clock={clock} bench={solo} />
+          {solo ? (
+            <Character
+              key={who}
+              id={who}
+              position={[BENCH.x, 0, BENCH.z]}
+              facing={0}
+              clock={clock}
+              beats={soloBeats}
+              looks={soloLooks}
+            />
+          ) : (
+            <>
+              {table.map(({ seat, beats, looks }) => (
+                <Character
+                  key={seat.id}
+                  id={seat.id}
+                  position={[seat.x, 0, seat.z]}
+                  facing={seat.facing}
+                  clock={clock}
+                  beats={beats}
+                  looks={looks}
+                />
+              ))}
+              <Chips hand={DEMO_HAND} stacks={DEMO_STACKS} clock={clock} />
+              <Cards hand={DEMO_HAND} clock={clock} facings={facings} />
+            </>
+          )}
+          <Inspect wire={wire} bones={bones} />
+        </Suspense>
+      </Canvas>
+      {clean ? null : (
+        <div
+          style={{
+            position: 'absolute',
+            left: 12,
+            right: 12,
+            bottom: 12,
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 6,
+            alignItems: 'center',
+            color: '#eadfcb',
+            font: '12px system-ui',
+          }}
+        >
+          {button('Table', !solo, () => {
+            setMode('table')
+            setView('live')
+          })}
+          {button('Solo', solo, () => {
+            setMode('solo')
+            setView('front')
+          })}
+          <span>|</span>
+          {solo ? null : button('live', view === 'live', () => setView('live'))}
+          {solo ? null : button('Still camera', still, () => setStill(!still))}
+          {Object.keys(shots).map((name) => button(name, view === name, () => setView(name)))}
+          <span>|</span>
+          {button(playing ? 'Pause' : 'Play', playing, () => setPlaying(!playing))}
+          {[0.25, 0.5, 1, 2].map((s) => button(`${s}x`, speed === s, () => setSpeed(s)))}
+          {button('Wireframe', wire, () => setWire(!wire))}
+          {button('Skeleton', bones, () => setBones(!bones))}
+          <input
+            aria-label="Scrub"
+            type="range"
+            min={0}
+            max={length}
+            step={0.01}
+            value={shown}
+            onChange={(e) => {
+              setPlaying(false)
+              clock.current.now = Number(e.target.value)
+            }}
+            style={{ flex: '1 1 220px' }}
+          />
+          <span>{`${shown.toFixed(2)}s`}</span>
+          {meter === null ? null : (
+            <span>{`${meter.fps.toFixed(0)} fps, 1% low ${meter.low.toFixed(0)}, ${meter.calls} calls, ${(meter.triangles / 1000).toFixed(0)}k tris`}</span>
+          )}
+          {solo ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, width: '100%' }}>
+              {CAST_IDS.map((id) => button(STYLISED_CAST[id].name, who === id, () => setWho(id)))}
+              <span>|</span>
+              {button('Idle', gesture === '', () => setGesture(''))}
+              {(Object.keys(GESTURES) as GestureName[]).map((name) =>
+                button(name, gesture === name, () => {
+                  clock.current.now = 0
+                  setGesture(name)
+                }),
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
+    </main>
+  )
+}
+
+function Inspect({ wire, bones }: { wire: boolean; bones: boolean }) {
+  const scene = useThree((s) => s.scene)
+  useEffect(() => {
+    scene.traverse((node) => {
+      const mesh = node as THREE.Mesh
+      if (!mesh.isMesh) return
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material])
+        (material as THREE.MeshStandardMaterial).wireframe = wire
+    })
+  }, [scene, wire])
+  useEffect(() => {
+    if (!bones) return
+    const helpers: THREE.SkeletonHelper[] = []
+    scene.traverse((node) => {
+      if (node.name === 'root') helpers.push(new THREE.SkeletonHelper(node))
+    })
+    for (const helper of helpers) {
+      ;(helper.material as THREE.LineBasicMaterial).depthTest = false
+      scene.add(helper)
+    }
+    return () => {
+      for (const helper of helpers) scene.remove(helper)
+    }
+  }, [scene, bones])
+  return null
+}
