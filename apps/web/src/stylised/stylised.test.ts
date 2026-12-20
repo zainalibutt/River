@@ -181,7 +181,18 @@ describe('the camera', () => {
 
   it('does not move at all for somebody who asked it not to', () => {
     const cues = cuesFor(DEMO_HAND)
-    for (let t = 0; t < DEMO_LENGTH; t += 0.5) expect(shotAt(cues, t, true)).toBe(CHAIR)
+    const still = { ...CHAIR, focus: CHAIR.aim, blur: 0, dim: 0 }
+    for (let t = 0; t < DEMO_LENGTH; t += 0.5) expect(shotAt(cues, t, true)).toEqual(still)
+  })
+
+  it('keeps the lens sharp and the lights up while the viewer is deciding', () => {
+    const cues = cuesFor(DEMO_HAND)
+    for (const [from, to] of deciding(DEMO_HAND))
+      for (let t = from; t <= Math.min(to, DEMO_LENGTH); t += 0.1) {
+        const shot = shotAt(cues, t, false)
+        expect(shot.blur).toBeLessThan(0.001)
+        expect(shot.dim).toBeLessThan(0.001)
+      }
   })
 
   it('never cuts', () => {
