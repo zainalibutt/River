@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import bpy
 import numpy as np
+from mathutils import Matrix, Vector
 
 from field import surface
-from person import EYE, EYE_R, Look, person
+from head import EYE, EYE_R, smooth
+from look import Look, lin
+from person import person
 
-FINISH = {"cloth": (0.86, 0), "skin": (0.62, 0), "hair": (0.55, 0), "leather": (0.38, 0), "metal": (0.28, 1),
-          "satin": (0.42, 0), "glass": (0.08, 0), "eye": (0.12, 0)}
+FINISH = {"cloth": (0.86, 0), "skin": (0.62, 0), "hair": (0.74, 0), "leather": (0.38, 0), "metal": (0.28, 1),
+          "satin": (0.42, 0), "glass": (0.08, 0), "eye": (0.38, 0), "glint": (0.05, 0), "lip": (0.34, 0)}
+
+COMMON = {"teeth": "f3ead8", "tongue": "a8444a", "freckles": "a8633f", "peak": "17131a"}
 
 
 def linear(hex_colour: str) -> tuple[float, float, float, float]:
-    c = np.array([int(hex_colour[i : i + 2], 16) / 255 for i in (0, 2, 4)])
-    c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
-    return (*[float(x) for x in c], 1.0)
+    return (*[float(x) for x in lin(hex_colour)], 1.0)
 
 
 def material(name: str, colour: str, finish: str):
@@ -61,12 +64,12 @@ def build_person(look: Look, detail: float = 1.0, faceted: bool = False, at=(0, 
             points, quads = surface(part.field, part.low, part.high, part.step)
         except ValueError as error:
             raise ValueError(f"{look.name}.{part.name}: {error}") from error
-        mat = material(f"{look.name}.{part.colour}.{part.finish}", look.colours.get(part.colour, "888888"), part.finish)
+        mat = material(f"{look.name}.{part.colour}.{part.finish}", look.colours.get(part.colour, COMMON.get(part.colour, "888888")), part.finish)
         ob = mesh_object(f"{look.name}.{part.name}", points, quads, mat)
         flat = faceted or part.finish in faceted_finishes
-        small = part.name in ("lips", "brows", "beard", "square", "tie", "collar")
+        small = part.name in ("lipUpper", "lipLower", "teethUpper", "teethLower", "tongue", "brows", "freckles", "badge", "band", "square", "tie", "collar")
         decimate(ob, int(part.faces * (cloth_detail if flat and cloth_detail and not small else detail)))
-        ob.data.polygons.foreach_set("use_smooth", [not flat or part.name == "brows"] * len(ob.data.polygons))
+        ob.data.polygons.foreach_set("use_smooth", [not flat] * len(ob.data.polygons))
         ob.parent = root
         made.append((part, ob))
     made += [(None, ob) for ob in eyes(look, info, root, faceted)]
@@ -74,56 +77,111 @@ def build_person(look: Look, detail: float = 1.0, faceted: bool = False, at=(0, 
     return root, info, made
 
 
-def ball(name, centre, radius, squash, mat, root):
-    """A sphere about its own origin, so a bone or a rotation can turn it."""
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=18, ring_count=10, radius=radius)
-    ob = bpy.context.object
-    ob.name, ob.location, ob.scale = name, centre, (1, squash, 1)
-    ob.data.materials.append(mat)
-    ob.data.polygons.foreach_set("use_smooth", [True] * len(ob.data.polygons))
-    ob.parent = root
-    return ob
+def ball(radius: float, rings: list[tuple[float, str, float]], segments: int = 26):
+    """An eyeball, its pole at the pupil, with a hard edge wherever two rings share an angle.
+
+    Each ring is (degrees from the pupil, colour, how far proud of the sphere it stands)."""
+    points, colours, faces = [], [], []
+    for degrees, colour, proud in rings:
+        a = np.radians(degrees)
+        for k in range(segments):
+            b = 2 * np.pi * k / segments
+            x, z = np.sin(a) * np.sin(b), np.sin(a) * np.cos(b)
+            points.append(np.array([x, -np.cos(a), z]) * radius * proud)
+            # The lid above throws the top of the eye into shade; light through the cornea pools below the pupil.
+            shade = 1 - 0.50 * smooth((z - 0.10) / 0.45)
+            glow = 1 + (0.75 * smooth((-z + 0.10) / 0.40) if 14 < degrees < 40 else 0)
+            colours.append(lin(colour) * shade * glow)
+    for i in range(len(rings) - 1):
+        for k in range(segments):
+            q, n = i * segments + k, i * segments + (k + 1) % segments
+            faces.append((q, n, n + segments, q + segments))
+    return np.array(points), np.array(faces), np.array(colours)
 
 
 def eyes(look: Look, info, root, faceted):
+    """Ball, highlights, upper lid and lashes: small separate meshes, each with a bone of its own."""
     s, o = info["head_scale"], info["head_origin"]
-    r = EYE_R * (0.6 + 0.4 * look.eye) * s
+    r = EYE_R * look.eye * s
+    iris = look.colours.get("eye", "4a3a2a")
+    dark = "".join(f"{int(int(iris[i : i + 2], 16) * 0.42):02x}" for i in (0, 2, 4))
+    rings = [(0.5, "070608", 1.0), (16, "070608", 1.0), (16, dark, 1.0), (22, iris, 0.994), (33, iris, 0.994), (38, dark, 1.0), (41, "120e10", 1.004),
+             (41.5, "d9cdbd", 1.002), (46, "efe7da", 1.0), (62, "f1e9dc", 1.0), (90, "dcc4b4", 1.0), (130, "c79c8c", 1.0)]
     out = []
+    eye = material("eye", "ffffff", "eye")
     for side, x in (("l", 1), ("r", -1)):
         c = o + s * np.array([EYE[0] * x, EYE[1], EYE[2]])
-        for name, colour, size, squash, push, lift in (
-                ("white", "efe6d8", 1, 1, 0, 0), ("iris", look.colours.get("eye", "4a3a2a"), 0.58, 0.30, 0.86, 0),
-                ("pupil", "0c0a0a", 0.30, 0.30, 0.985, 0), ("glint", "ffffff", 0.11, 0.5, 1.05, 0.26)):
-            at = c + np.array([lift * r * 0.7, -push * r, lift * r])
-            out.append(ball(f"{look.name}.{name}.{side}", at, r * size, squash, material(f"eye.{colour}", colour, "eye"), root))
-        out.append(lid(look, c, r, side, root, look.lid, faceted))
+        points, faces, colours = ball(r, rings)
+        ob = mesh_object(f"{look.name}.white.{side}", points, faces, eye)
+        ob.data["paint"] = colours.ravel().tolist()
+        out.append(ob)
+        # Both catch-lights sit the same way round in both eyes: they belong to the lamp, not the face.
+        for name, size, across, up in (("glint", 0.150, -0.26, 0.30), ("spark", 0.070, 0.22, -0.26)):
+            at = np.array([across, -np.sqrt(1 - across**2 - up**2), up]) * r * 1.008
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=r * size)
+            spot = bpy.context.object
+            spot.name, spot.scale = f"{look.name}.{name}.{side}", (1, 1, 1)
+            spot.data.transform(Matrix.Translation(at.tolist()) @ Vector(at).to_track_quat("Z", "Y").to_matrix().to_4x4() @ Matrix.Diagonal((1, 1, 0.22, 1)))
+            spot.data.materials.append(material("glint", "ffffff", "glint"))
+            out.append(spot)
+        out += lid(look, r, side)
+        for ob in out[-5:]:
+            ob.location, ob.parent = c, root
+            ob.data.polygons.foreach_set("use_smooth", [True] * len(ob.data.polygons))
     return out
 
 
-def lid(look: Look, centre, radius, side, root, shut, faceted):
+def lid(look: Look, radius, side):
     """The upper lid is a slice of sphere hinged through the eye: one rotation is a blink."""
-    reach, rows, cols = radius * 1.07, 7, 14
+    reach, rows, cols = radius * 1.035, 8, 18
     pts, faces = [], []
     for i in range(rows):
-        a = np.radians(100 * i / (rows - 1))            # from the lash line up over the top
+        a = np.radians(104 * i / (rows - 1))            # from the lash line up over the top
         for k in range(cols):
-            b = np.radians(-88 + 176 * k / (cols - 1))
+            b = np.radians(-84 + 168 * k / (cols - 1))
             pts.append((reach * np.sin(b), -reach * np.cos(b) * np.cos(a), reach * np.cos(b) * np.sin(a)))
     for i in range(rows - 1):
         for k in range(cols - 1):
             q = i * cols + k
             faces.append((q, q + 1, q + cols + 1, q + cols))
-    mat = material(f"{look.name}.skin.skin", look.colours["skin"], "skin")
-    ob = mesh_object(f"{look.name}.lid.{side}", np.array(pts), np.array(faces), mat)
-    ob.location = centre
+    skin = lin(look.colours["skin"])
+    shade = lin(look.colours["shade"]) if "shade" in look.colours else skin * np.array([0.50, 0.40, 0.42])
+    deep = float(look.colours.get("shadow", "0.42"))
+    tone = skin + (shade - skin) * min(1, deep * 1.1)
+    flap = mesh_object(f"{look.name}.lid.{side}", np.array(pts), np.array(faces), material(f"{look.name}.lid", "ffffff", "skin"))
+    flap.data["paint"] = np.tile(tone, (len(pts), 1)).ravel().tolist()
+    thick = flap.modifiers.new("thick", "SOLIDIFY")
+    thick.thickness, thick.offset = radius * 0.045, 1
+
+    # The lash line: a dark roll along the lid's edge, thickening outward and carried past the corner.
+    out_side = 1 if side == "l" else -1
+    ring, loop, web = 6, [], []
+    n = 20
+    for k in range(n):
+        t = k / (n - 1)
+        b = np.radians(-74 + (150 + 10 * look.wing) * t) * out_side
+        flick = look.wing * max(0, (t - 0.78) / 0.22) ** 1.5
+        at = np.array([np.sin(b), -np.cos(b), 0]) * reach * (1.02 + 0.05 * t + 0.10 * flick) + np.array([0, 0, radius * 0.30 * flick])
+        thickness = radius * look.lash * (0.030 + 0.075 * np.sin(np.pi * min(1, t * 0.62 + 0.04))) * (1 if t < 0.94 else max(0.15, (1 - t) / 0.06))
+        away = np.array([np.sin(b), -np.cos(b), 0])
+        for q in range(ring):
+            w = 2 * np.pi * q / ring
+            loop.append(at + thickness * (away * np.cos(w) * 1.5 + np.array([0, 0, 1]) * np.sin(w)))
+    for k in range(n - 1):
+        for q in range(ring):
+            a, b = k * ring + q, k * ring + (q + 1) % ring
+            web.append((a, b, b + ring, a + ring) if out_side > 0 else (a, a + ring, b + ring, b))
+    web += [tuple(range(ring))[::-1], tuple((n - 1) * ring + q for q in range(ring))]
+    lash = bpy.data.meshes.new(f"{look.name}.lash.{side}")
+    lash.from_pydata([p.tolist() for p in loop], [], web)
+    lash.materials.append(material("lash", look.colours.get("lash", "120c0e"), "hair"))
+    roll = bpy.data.objects.new(f"{look.name}.lash.{side}", lash)
+    bpy.context.scene.collection.objects.link(roll)
     # Open sits the lash line 42 degrees up the eye, shut brings it 22 below the middle.
-    tilt = np.radians(4 * look.eye_tilt * (1 if side == "l" else -1))
-    ob.rotation_euler = (np.radians(-42 + 64 * shut), -tilt, 0)
-    thick = ob.modifiers.new("thick", "SOLIDIFY")
-    thick.thickness, thick.offset = radius * 0.10, 1
-    ob.data.polygons.foreach_set("use_smooth", [not faceted] * len(ob.data.polygons))
-    ob.parent = root
-    return ob
+    tilt = np.radians(look.eye_tilt * (1 if side == "l" else -1))
+    for ob in (flap, roll):
+        ob.rotation_euler = (np.radians(-42 + 64 * look.lid), -tilt, 0)
+    return [flap, roll]
 
 
 def triangles(objects) -> int:

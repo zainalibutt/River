@@ -12,7 +12,7 @@ import struct
 
 import numpy as np
 
-KIND = {np.dtype("f4"): 5126, np.dtype("u4"): 5125, np.dtype("u2"): 5123, np.dtype("u1"): 5121}
+KIND = {np.dtype("f4"): 5126, np.dtype("u4"): 5125, np.dtype("u2"): 5123, np.dtype("u1"): 5121, np.dtype("i1"): 5120}
 SHAPE = {1: "SCALAR", 2: "VEC2", 3: "VEC3", 4: "VEC4", 16: "MAT4"}
 
 
@@ -26,9 +26,11 @@ class Glb:
     def __init__(self):
         self.blob = bytearray()
         self.json = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [],
-                     "materials": [], "accessors": [], "bufferViews": [], "buffers": [{}]}
+                     "materials": [], "accessors": [], "bufferViews": [], "buffers": [{}],
+                     "extensionsUsed": ["KHR_mesh_quantization"], "extensionsRequired": ["KHR_mesh_quantization"]}
 
-    def add(self, array: np.ndarray, target: int | None = None, bounds=False, normalised=False) -> int:
+    def add(self, array: np.ndarray, target: int | None = None, bounds=False, normalised=False, width: int | None = None) -> int:
+        """`width` is how many of the columns are meant; the rest are there to keep rows on four bytes."""
         array = np.ascontiguousarray(array)
         while len(self.blob) % 4:
             self.blob.append(0)
@@ -37,12 +39,31 @@ class Glb:
             view["target"] = target
         self.blob += array.tobytes()
         self.json["bufferViews"].append(view)
-        width = 1 if array.ndim == 1 else array.shape[1]
+        if width is not None and width != array.shape[1]:
+            view["byteStride"] = array.shape[1] * array.itemsize
+        width = width or (1 if array.ndim == 1 else array.shape[1])
         accessor = {"bufferView": len(self.json["bufferViews"]) - 1, "componentType": KIND[array.dtype], "count": len(array), "type": SHAPE[width]}
         if normalised:
             accessor["normalized"] = True
         if bounds:
             accessor["min"], accessor["max"] = array.min(0).tolist(), array.max(0).tolist()
+        self.json["accessors"].append(accessor)
+        return len(self.json["accessors"]) - 1
+
+    def sparse(self, array: np.ndarray, bounds=False) -> int:
+        """Only the rows that are not nothing: most of a face is still while the rest of it smiles."""
+        at = np.flatnonzero(np.abs(array).max(1) > 2e-5)
+        accessor = {"componentType": KIND[array.dtype], "count": len(array), "type": SHAPE[array.shape[1]]}
+        if len(at):
+            views = []
+            for data in (at.astype("u4"), array[at]):
+                self.add(data)
+                self.json["accessors"].pop()
+                views.append(len(self.json["bufferViews"]) - 1)
+            accessor["sparse"] = {"count": len(at), "indices": {"bufferView": views[0], "componentType": 5125}, "values": {"bufferView": views[1]}}
+        if bounds:
+            low, high = (array[at].min(0), array[at].max(0)) if len(at) else (np.zeros(3), np.zeros(3))
+            accessor["min"], accessor["max"] = np.minimum(low, 0).tolist(), np.maximum(high, 0).tolist()
         self.json["accessors"].append(accessor)
         return len(self.json["accessors"]) - 1
 

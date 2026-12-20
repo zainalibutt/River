@@ -40,6 +40,24 @@ function castMaterial(): THREE.MeshStandardMaterial {
   return material
 }
 
+/** Eyes take no shadow from the lids and brow round them, and give back a little light of their own: a set-in eye is otherwise a dark one. */
+function eyeMaterial(): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.32,
+    metalness: 0,
+  })
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.30;',
+    )
+  }
+  material.customProgramCacheKey = () => 'river-eyes'
+  return material
+}
+
+let eyes: THREE.MeshStandardMaterial | null = null
 let shared: THREE.MeshStandardMaterial | null = null
 const castSurface = () => {
   shared ??= castMaterial()
@@ -74,6 +92,12 @@ export function Character({ id, position, facing, clock, beats, looks, onPose }:
       const mesh = node as THREE.SkinnedMesh
       if (!mesh.isSkinnedMesh) return
       const clear = (mesh.material as THREE.Material).name === 'glass'
+      if (mesh.name.endsWith('_eyes')) {
+        eyes ??= eyeMaterial()
+        mesh.material = eyes
+        mesh.frustumCulled = false
+        return
+      }
       if (!clear && mesh.geometry.getAttribute('finish') === undefined)
         mesh.geometry.setAttribute('finish', mesh.geometry.getAttribute('uv'))
       mesh.material = clear ? glass : castSurface()

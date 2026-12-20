@@ -1,39 +1,54 @@
 """The house cast. Each entry is a person first and a set of numbers second."""
 
-from person import Look
+from look import Look
 
 CAST = {
-    # The composed professional.
-    "marlowe": Look("marlowe", head=1.04, shoulder=1.08, jaw=1.14, chin=1.2, nose=1.2, brow=0.95, brow_tilt=-0.25, lid=0.38,
-                    face_long=1.06, mouth_turn=0.1, hair="slick", outfit="suit", extras=("square", "watch"),
-                    colours=dict(skin="c98f6b", lips="a8614e", hair="2a2422", jacket="1f3a4d", shirt="f1e6d2", tie="a5402d", lapel="16303f",
-                                 accent="e0b25c", trousers="1a2d3b", shoes="3a2219", metal="d9a648", eye="5b7f86")),
-    # The high roller.
-    "ines": Look("ines", head=1.04, shoulder=0.86, girth=0.84, jaw=0.80, chin=0.85, nose=0.8, nose_wide=0.85, cheek=1.15,
-                 brow=0.85, brow_tilt=-0.3, eye=1.14, eye_tilt=1, lid=0.30, lips=1.35, mouth_turn=0.5, neck=0.80, hair="bob", outfit="dress",
-                 extras=("chain",), lean=4,
-                 colours=dict(skin="8a5238", lips="b03a3f", hair="17131a", jacket="b5432f", accent="e0b25c", trousers="8f3022",
-                              shoes="2b1714", metal="e0b25c", eye="6b4423")),
-    # The veteran regular.
-    "okoro": Look("okoro", head=1.04, shoulder=1.16, girth=1.26, belly=0.9, jaw=1.14, chin=0.95, nose=0.9, nose_wide=1.35,
-                  cheek=1.2, brow=1.1, brow_tilt=-0.5, lid=0.34, lips=1.3, mouth=1.15, mouth_turn=0.9, neck=1.22, hair="crop",
-                  beard="full", outfit="waistcoat", extras=("watch",),
-                  colours=dict(skin="5f3826", lips="7d4238", hair="16110f", jacket="6b2436", shirt="e9ddc6", tie="d6a03f",
-                               accent="d6a03f", trousers="33202a", shoes="1d1413", metal="dfae4b", eye="3b2418")),
-    # The ambitious newcomer.
-    "wren": Look("wren", head=1.06, shoulder=0.90, girth=0.86, jaw=0.88, chin=0.9, nose=0.75, nose_drop=-0.4, brow=0.95,
-                 brow_tilt=-0.7, eye=1.18, lid=0.14, mouth_turn=0.3, neck=0.84, hair="curls", glasses="round", outfit="hoodie", lean=7,
-                 colours=dict(skin="e2ab86", lips="c57a67", hair="a3502a", jacket="3f7a6e", shirt="efe4cf", accent="f0c466",
-                              trousers="34425c", shoes="e9dfcb", metal="b9bec4", frames="2a2320", lenses="dfeef0", eye="4d7b4f")),
-    # The quiet strategist.
-    "sato": Look("sato", head=1.04, shoulder=0.95, girth=0.92, jaw=0.95, face_long=1.12, nose=0.95, cheek=1.2, brow=0.8,
-                 brow_tilt=-0.35, eye=0.9, lid=0.5, mouth=0.9, mouth_turn=0.3, neck=0.92, hair="side", outfit="knit", extras=("watch",),
-                 colours=dict(skin="dda97f", lips="b9765f", hair="20202a", jacket="33364f", accent="c9c3b4", trousers="22232f",
-                              shoes="1b1b22", metal="c7ccd2", eye="2f211b")),
-    # The eccentric.
-    "dolores": Look("dolores", head=1.04, shoulder=0.92, girth=1.06, belly=0.35, jaw=0.96, chin=1.1, nose=1.35, nose_drop=0.7,
-                    cheek=1.25, brow=0.85, brow_tilt=-0.2, lid=0.36, lips=1.1, mouth_turn=0.1, neck=0.9, hair="bun", glasses="square",
-                    outfit="rolled", extras=("chain",),
-                    colours=dict(skin="d79c78", lips="a83a3a", hair="cfc7bd", jacket="7a4b8a", shirt="d8a437", accent="d8a437",
-                                 trousers="3d2a3f", shoes="2a1a20", metal="e2b862", frames="7c1f2d", lenses="e7d9c2", eye="54708a")),
+    # The composed professional: a long, square, shaved face that gives nothing away for free.
+    "marlowe": Look("marlowe", head=1.13, shoulder=1.10, neck=1.06, wide=0.97, long=1.12, jaw=1.22, chin=1.25, chin_out=3, cleft=1, cheekbone=1.15,
+                    cheek=0.86, ridge=1.15, nose=1.25, nose_long=2.5, nose_wide=0.92, nose_tip=0.92, eye=0.96, open_up=0.66, open_down=0.46, eye_tilt=3,
+                    lid=0.33, lash=0.7, brow=1.05, brow_arch=0.8, brow_tilt=1.5, mouth=1.02, mouth_turn=0.05, lips=0.72, upper=0.8, folds=0.5,
+                    blush=0.22, stubble=0.26, hair="slick", outfit="suit", extras=("square", "watch"),
+                    colours=dict(skin="cf9873", lips="b0705f", hair="2b2220", jacket="1f3a4d", shirt="f1e6d2", tie="a5402d", lapel="16303f",
+                                 accent="e0b25c", trousers="1a2d3b", shoes="3a2219", metal="d9a648", eye="5f9aa8")),
+    # The high roller: a heart of a face, all cheekbone, lash and mouth.
+    "ines": Look("ines", head=1.13, shoulder=0.86, girth=0.84, wide=0.96, long=0.98, jaw=0.74, chin=0.74, chin_out=1, cheekbone=1.35, cheek=0.98,
+                 ridge=0.62, ear=0.86, nose=0.55, nose_long=-1.5, nose_wide=0.82, nose_tip=0.82, eye=1.12, open_up=0.80, open_down=0.50, eye_tilt=8,
+                 lid=0.26, lash=1.5, wing=1.0, brow=0.80, brow_arch=1.7, brow_tilt=-0.5, brow_high=2, mouth=0.98, mouth_turn=0.35, lips=1.45, upper=1.1,
+                 blush=0.34, neck=0.78, hair="bob", outfit="dress", extras=("chain",), lean=4,
+                 colours=dict(skin="96593c", lips="c2333c", hair="1b141c", jacket="b5432f", accent="e0b25c", trousers="8f3022", shade="4a1f2c",
+                              shadow="0.75", blush="b0402f", shoes="2b1714", metal="e0b25c", eye="b0732c")),
+    # The veteran regular: broad, round and bearded, going grey at the edges and pleased about it.
+    "okoro": Look("okoro", head=1.15, shoulder=1.16, girth=1.26, belly=0.9, neck=1.22, wide=1.12, long=0.98, jaw=1.22, chin=1.05, cheekbone=1.1, cheek=1.22,
+                  ridge=1.25, ear=1.05, nose=0.80, nose_wide=1.55, nose_tip=1.28, eye=0.98, open_up=0.64, open_down=0.46, eye_tilt=-1, lid=0.31, lash=0.9,
+                  brow=1.35, brow_arch=1.1, brow_tilt=-1, mouth=1.16, mouth_turn=0.6, lips=1.25, folds=0.9, blush=0.20, hair="crop", beard="full",
+                  outfit="waistcoat", extras=("watch",),
+                  colours=dict(skin="6b3f2a", lips="8f4c42", hair="1b1412", grey="a39a92", jacket="6b2436", shirt="e9ddc6", tie="d6a03f", blush="8f3526",
+                               accent="d6a03f", trousers="33202a", shoes="1d1413", metal="dfae4b", eye="5a3519")),
+    # The ambitious newcomer: long neck, big ears, enormous eyes and nowhere to hide any of it.
+    "wren": Look("wren", head=1.14, shoulder=0.90, girth=0.86, wide=0.90, long=1.04, jaw=0.80, chin=0.80, cheekbone=0.9, cheek=0.95, ridge=0.70, ear=1.28,
+                 nose=0.70, nose_long=-2.5, nose_wide=0.90, nose_tip=1.02, eye=1.18, open_up=0.88, open_down=0.66, eye_tilt=1, lid=0.17, lash=0.8,
+                 brow=1.15, brow_arch=1.2, brow_tilt=-2.5, brow_high=2, mouth=0.98, mouth_turn=0.3, lips=0.82, blush=0.58, freckles=34, neck=0.82,
+                 hair="curls", glasses="round", outfit="hoodie", lean=7,
+                 colours=dict(skin="ecb994", lips="cc7a68", hair="b4532a", jacket="3f7a6e", shirt="efe4cf", accent="f0c466", blush="d8553f",
+                              trousers="34425c", shoes="e9dfcb", metal="b9bec4", frames="2a2320", lenses="dfeef0", eye="58a05c", lash="3a1d14")),
+    # The quiet strategist: a smooth oval, level brows, and eyes that are always half closed.
+    "sato": Look("sato", head=1.12, shoulder=0.95, girth=0.92, wide=1.00, long=1.08, jaw=0.98, chin=0.92, cheekbone=1.4, cheek=0.92, ridge=0.75, ear=0.95,
+                 nose=0.75, nose_long=1, nose_wide=1.05, nose_tip=0.92, eye=0.95, open_up=0.54, open_down=0.40, eye_tilt=7, lid=0.40, lash=1.0, brow=1.05,
+                 brow_arch=0.35, brow_tilt=0.5, mouth=0.92, mouth_turn=0.2, lips=0.88, blush=0.20, neck=0.92, hair="side", outfit="knit", extras=("watch",),
+                 colours=dict(skin="e0ae86", lips="bb7665", hair="23222e", jacket="33364f", accent="c9c3b4", trousers="22232f", shoes="1b1b22",
+                              metal="c7ccd2", eye="4a2f1f")),
+    # The eccentric: a beak, a pointed chin, and spectacles that arrive before she does.
+    "dolores": Look("dolores", head=1.14, shoulder=0.92, girth=1.06, belly=0.35, wide=0.98, long=1.06, jaw=0.84, chin=0.86, chin_out=4, cheekbone=1.35,
+                    cheek=1.0, ridge=0.8, ear=1.1, nose=1.55, nose_long=5, nose_wide=0.88, nose_tip=0.95, nose_bump=1, eye=1.04, open_up=0.74, open_down=0.54,
+                    eye_tilt=2, lid=0.25, lash=1.1, wing=0.5, brow=0.70, brow_arch=2.0, brow_tilt=-2, brow_high=4, mouth=1.04, mouth_turn=0.15, lips=0.80,
+                    folds=1.1, blush=0.44, neck=0.86, hair="bun", glasses="square", outfit="rolled", extras=("chain",),
+                    colours=dict(skin="e0a884", lips="b8323c", hair="d6cfc6", brows="a79c92", jacket="7a4b8a", shirt="d8a437", accent="d8a437", shade="5c6f8f",
+                                 shadow="0.55", trousers="3d2a3f", shoes="2a1a20", metal="e2b862", frames="7c1f2d", lenses="e7d9c2", eye="5d8fb8")),
+    # The conductor. The cards are his: he deals them, turns them and takes them back.
+    "albin": Look("albin", head=1.12, shoulder=1.02, girth=0.96, tall=1.04, wide=0.92, long=1.14, jaw=0.96, chin=0.95, chin_out=1, cheekbone=1.2, cheek=0.92,
+                  ridge=1.1, ear=1.15, nose=1.35, nose_long=3, nose_wide=1.12, nose_tip=1.15, eye=0.96, open_up=0.66, open_down=0.46, eye_tilt=-2, lid=0.30,
+                  lash=0.6, brow=1.45, brow_arch=1.2, brow_tilt=0, mouth=0.94, mouth_turn=0.2, lips=0.72, folds=0.9, blush=0.46, neck=0.96,
+                  hair="fringe", beard="moustache", hat="kepi", outfit="uniform",
+                  colours=dict(skin="dda27f", lips="b06a5c", hair="cfc9c0", jacket="22304f", lapel="7c1f2d", shirt="f1e6d2", glove="efe9dc", accent="d9a648",
+                               trousers="1a2238", shoes="17131a", metal="e0b25c", peak="17131a", eye="6a8c9c")),
 }

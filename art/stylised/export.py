@@ -17,7 +17,9 @@ from build import FINISH, build_person, linear
 from cast import CAST
 from field import bone_weights
 from glb import Glb, weld, yup
-from person import EYE, hand_chain, hand_frame, v
+from head import EXPRESSIONS, EYE, expression
+from look import v
+from person import hand_chain, hand_frame
 
 # Smooth skin against faceted cloth and hair is the house style: flesh moves, tailoring is cut.
 FACETED = {"cloth", "hair", "satin", "leather"}
@@ -30,7 +32,7 @@ for s in "lr":
     for finger in ("thumb", "index", "middle", "ring", "pinky"):
         PARENT |= {f"{finger}1.{s}": f"hand.{s}", f"{finger}2.{s}": f"{finger}1.{s}", f"{finger}3.{s}": f"{finger}2.{s}"}
 BONES = ["root", *PARENT]
-EXPRESSIONS = ("smileL", "smileR", "frown", "tight", "browUpL", "browUpR", "furrow")
+FACE = ("head", "lipUpper", "lipLower", "teethUpper", "teethLower", "tongue", "brows", "freckles", "beard")
 
 
 def skeleton(look, info) -> dict[str, np.ndarray]:
@@ -43,31 +45,6 @@ def skeleton(look, info) -> dict[str, np.ndarray]:
         x = 1 if s == "l" else -1
         at[f"eye.{s}"] = at[f"lid.{s}"] = info["head_origin"] + info["head_scale"] * v(EYE[0] * x, EYE[1], EYE[2])
     return at
-
-
-def expression(name: str, p: np.ndarray, look) -> np.ndarray:
-    """How far each point of the face moves, in the head's own space at life size."""
-
-    def near(centre, radius):
-        d = p - np.array(centre)
-        return np.exp(-np.einsum("...i,...i->...", d, d) / (radius * radius))[:, None]
-
-    z = -0.0635 * look.face_long
-    out = np.zeros_like(p)
-    for side, x in (("L", 1), ("R", -1)):
-        corner, cheek = (x * 0.0265 * look.mouth, -0.086, z), (x * 0.043, -0.062, -0.022)
-        inner, middle = (x * 0.014, -0.092, 0.029), (x * 0.034, -0.086, 0.034)
-        if name == f"smile{side}":
-            out += near(corner, 0.019) * v(x * 0.0065, 0.0035, 0.0118) + near(cheek, 0.024) * v(x * 0.0022, -0.0028, 0.0055)
-        elif name == "frown":
-            out += near(corner, 0.015) * v(x * -0.0005, 0.0005, -0.0066)
-        elif name == f"browUp{side}":
-            out += near(middle, 0.022) * v(0, 0.001, 0.0085)
-        elif name == "furrow":
-            out += near(inner, 0.015) * v(x * -0.0032, -0.0012, -0.0052)
-    if name == "tight":
-        out[:, 2] = -(p[:, 2] - z) * 0.5 * near((0, -0.088, z), 0.024)[:, 0] * (np.abs(p[:, 2] - z) < 0.012)
-    return out
 
 
 def corners(ob, skin_matrix):
@@ -89,6 +66,16 @@ def corners(ob, skin_matrix):
     return points, of[loops], normals
 
 
+def facing(points, triangles):
+    """Vertex normals from the triangles alone, so a moved face can be lit as it now lies."""
+    a, b, c = (points[triangles[:, i]] for i in range(3))
+    flat = np.cross(b - a, c - a)
+    out = np.zeros_like(points)
+    for i in range(3):
+        np.add.at(out, triangles[:, i], flat)
+    return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
+
+
 def export(name: str, folder: str) -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     look = CAST[name]
@@ -96,13 +83,13 @@ def export(name: str, folder: str) -> None:
     bpy.context.view_layer.update()
     bones = skeleton(look, info)
     graph = bpy.context.evaluated_depsgraph_get()
-    groups: dict[str, list] = {"body": [], "face": [], "glass": []}
+    groups: dict[str, list] = {"body": [], "face": [], "eyes": [], "glass": []}
     for part, ob in made:
         kind, *rest = ob.name.split(".")[1:]
         points, index, normals = corners(ob.evaluated_get(graph), ob.matrix_world)
         weights = np.zeros((len(points), len(BONES)), "f4")
         if part is None:
-            weights[:, BONES.index(f"{'lid' if kind == 'lid' else 'eye'}.{rest[0]}")] = 1
+            weights[:, BONES.index(f"{'lid' if kind in ('lid', 'lash') else 'eye'}.{rest[0]}")] = 1
         else:
             names, share = bone_weights(points, part.solids, part.softness)
             for k, bone in enumerate(names):
@@ -118,12 +105,18 @@ def export(name: str, folder: str) -> None:
         top /= top.sum(1, keepdims=True)
         quant = np.floor(top * 255 + 0.5).astype("i4")
         quant[:, 0] += 255 - quant.sum(1)
-        finish = part.finish if part is not None else ("skin" if kind == "lid" else "eye")
-        colour = np.array(ob.data.materials[0].diffuse_color)[:3]
-        group = "glass" if finish == "glass" else "face" if kind in ("head", "lips", "brows", "beard") else "body"
+        finish = part.finish if part is not None else {"lid": "skin", "lash": "hair", "glint": "glint", "spark": "glint"}.get(kind, "eye")
+        colour = np.tile(np.array(ob.data.materials[0].diffuse_color)[:3], (len(points), 1))
+        if part is not None and part.paint is not None:
+            colour = part.paint((points - info["head_origin"]) / info["head_scale"])
+        elif "paint" in ob.data:
+            # A solidified lid has a second skin in the same order as the first.
+            given = np.array(ob.data["paint"]).reshape(-1, 3)
+            colour = np.resize(given, (len(points), 3))
+        group = "glass" if finish == "glass" else "face" if kind in FACE else "eyes" if kind in ("white", "glint", "spark") else "body"
         n = len(index)
         rough, metal = FINISH[finish]
-        groups[group].append(dict(p=points[index], n=normals, c=np.tile(colour, (n, 1)), f=np.tile((rough, metal), (n, 1)),
+        groups[group].append(dict(p=points[index], n=normals, c=colour[index], f=np.tile((rough, metal), (n, 1)), o=np.full((n, 1), FACE.index(kind) if kind in FACE else 0),
                                   j=order[index], w=quant[index]))
 
     glb = Glb()
@@ -146,19 +139,29 @@ def export(name: str, folder: str) -> None:
         if not pieces:
             continue
         a = {k: np.concatenate([piece[k] for piece in pieces]) for k in pieces[0]}
-        first, index = weld([a["p"], a["n"] * 0.01, a["c"], a["f"], a["j"], a["w"] / 255])
+        first, index = weld([a["p"], a["n"] * 0.01, a["c"], a["f"], a["j"], a["w"] / 255, a["o"]])
         a = {k: x[first] for k, x in a.items()}
         count += len(index) // 3
         primitive = {"attributes": {
-            "POSITION": glb.add(yup(a["p"]).astype("f4"), 34962, True), "NORMAL": glb.add(yup(a["n"]).astype("f4"), 34962),
-            "COLOR_0": glb.add(a["c"].astype("f4"), 34962),
-            "TEXCOORD_0": glb.add(a["f"].astype("f4"), 34962),
+            "POSITION": glb.add(yup(a["p"]).astype("f4"), 34962, True), "NORMAL": glb.add(np.pad(np.round(yup(a["n"]) * 127), ((0, 0), (0, 1))).astype("i1"), 34962, normalised=True, width=3),
+            "COLOR_0": glb.add(np.pad(np.round(np.clip(a["c"], 0, 1) * 65535), ((0, 0), (0, 1)), constant_values=65535).astype("u2"), 34962, normalised=True),
+            "TEXCOORD_0": glb.add(np.pad(np.round(a["f"] * 255), ((0, 0), (0, 2))).astype("u1"), 34962, normalised=True, width=2),
             "JOINTS_0": glb.add(a["j"].astype("u1"), 34962), "WEIGHTS_0": glb.add(a["w"].astype("u1"), 34962, normalised=True)},
             "indices": glb.add(index.astype("u2") if len(first) < 65535 else index, 34963), "material": 1 if group == "glass" else 0}
         mesh = {"name": group, "primitives": [primitive]}
         if group == "face":
             local = (a["p"] - info["head_origin"]) / info["head_scale"]
-            primitive["targets"] = [{"POSITION": glb.add(yup(expression(e, local, look) * info["head_scale"]).astype("f4"), 34962, True)} for e in EXPRESSIONS]
+            kinds, triangles = a["o"][:, 0].astype(int), index.reshape(-1, 3)
+            still = facing(a["p"], triangles)
+            primitive["targets"] = []
+            for e in EXPRESSIONS:
+                move = np.zeros_like(local)
+                for i, kind in enumerate(FACE):
+                    if (kinds == i).any():
+                        move[kinds == i] = expression(e, kind, local[kinds == i], look, info["mouth"])
+                move *= info["head_scale"]
+                turn = facing(a["p"] + move, triangles) - still
+                primitive["targets"].append({"POSITION": glb.sparse(yup(move).astype("f4"), True), "NORMAL": glb.sparse(yup(turn).astype("f4"))})
             mesh["extras"], mesh["weights"] = {"targetNames": list(EXPRESSIONS)}, [0.0] * len(EXPRESSIONS)
         glb.json["meshes"].append(mesh)
         scene.append(glb.node(name=f"{name}_{group}", mesh=len(glb.json["meshes"]) - 1, skin=0))

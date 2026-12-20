@@ -18,7 +18,7 @@ const CHANNELS = [
   // Trunk and head, in degrees. Positive leans in, turns to the sitter's left, looks down.
   'lean', 'twist', 'tilt', 'shrug', 'hy', 'hp', 'hr', 'gy', 'gp',
   // Face: lid 1 is shut, the rest are expression weights.
-  'lid', 'smileL', 'smileR', 'frown', 'tight', 'browUpL', 'browUpR', 'furrow',
+  'lid', 'smileL', 'smileR', 'frown', 'tight', 'browUpL', 'browUpR', 'furrow', 'open', 'part', 'pucker', 'squint',
   // How far the player's own cards are lifted off the felt to be read by them alone.
   'peel',
 ] as const // biome-ignore format: grouped by limb

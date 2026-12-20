@@ -1,7 +1,9 @@
 import type { Manner } from './motion'
 
 export const CAST_IDS = ['okoro', 'marlowe', 'ines', 'wren', 'sato', 'dolores'] as const
-export type StylisedId = (typeof CAST_IDS)[number]
+/** Everybody in the carriage: the six players and the conductor who deals to them. */
+export const EVERYONE = [...CAST_IDS, 'albin'] as const
+export type StylisedId = (typeof EVERYONE)[number]
 
 export interface CastMember {
   name: string
@@ -112,6 +114,21 @@ export const STYLISED_CAST: Readonly<Record<StylisedId, CastMember>> = {
       habitEvery: 7.5,
       blinkEvery: 3.4,
       breath: 4.2,
+    },
+  },
+  albin: {
+    name: 'Albin',
+    role: 'The conductor',
+    asset: asset('albin'),
+    manner: {
+      seed: 7,
+      tempo: 1.05,
+      size: 0.8,
+      posture: { lean: 3, hp: 2, smileL: 0.12, smileR: 0.12, lc: 0.2, rc: 0.15 },
+      habits: ['cuffs', 'nod'],
+      habitEvery: 12,
+      blinkEvery: 4.8,
+      breath: 4.9,
     },
   },
 }

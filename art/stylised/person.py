@@ -8,56 +8,14 @@ small departure rather than an unbending.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass
+from typing import Callable
 
 import numpy as np
 
-from field import (Field, Solid, both, box, capsule, cut, ellipsoid, grow, mirrored, moved,
-                   plane, prism, rotation, union)
-
-
-@dataclass(frozen=True)
-class Look:
-    """Everything that makes one player not another."""
-
-    name: str
-    # proportion
-    head: float = 1.12          # head scale against a realistic one
-    hand: float = 1.02
-    shoulder: float = 1.0
-    girth: float = 1.0
-    belly: float = 0.0
-    neck: float = 1.0
-    tall: float = 1.0
-    lean: float = 0.0           # degrees forward at the hips
-    # face
-    jaw: float = 1.0
-    chin: float = 1.0
-    cheek: float = 1.0
-    nose: float = 1.0
-    nose_drop: float = 0.0
-    nose_wide: float = 1.0
-    brow: float = 1.0
-    brow_tilt: float = 0.0
-    eye: float = 1.0
-    eye_tilt: float = 0.0
-    lid: float = 0.3            # how far the upper lid rests shut
-    mouth: float = 1.0
-    mouth_turn: float = 0.0
-    lips: float = 1.0
-    face_long: float = 1.0
-    # dress
-    hair: str = "side"
-    beard: str = ""
-    outfit: str = "suit"
-    glasses: str = ""
-    hat: str = ""
-    extras: tuple[str, ...] = ()
-    colours: dict[str, str] = field(default_factory=dict)
-
-
-def v(*a) -> np.ndarray:
-    return np.array(a, float)
+import head as face
+from field import Field, Solid, both, box, capsule, cut, ellipsoid, grow, mirrored, moved, plane, prism, rotation, union
+from look import Look, v
 
 
 def joints(look: Look) -> dict[str, np.ndarray]:
@@ -97,186 +55,6 @@ def elbow(a, c, l1, l2, pole):
     out = np.sqrt(max(l1 * l1 - along * along, 1e-6))
     p = pole - u * (pole @ u)
     return a + u * along + p / np.linalg.norm(p) * out
-
-
-# --------------------------------------------------------------------------- head
-# Authored about the centre of the skull at life size, then scaled and placed.
-
-CRANIUM = ((0, 0.016, 0.046), (0.0735, 0.090, 0.080))
-EYE = (0.0312, -0.0715, 0.0035)
-EYE_R = 0.0165
-
-
-def skull(look: Look) -> Field:
-    jw, fl = look.jaw, look.face_long
-    s = union(ellipsoid(*CRANIUM), ellipsoid((0, -0.022, -0.012 * fl), (0.064, 0.064, 0.082 * fl)), k=0.035)
-    s = union(s, mirrored(capsule((0.045 * jw, -0.002, -0.044 * fl), (0.020 * jw, -0.054, -0.092 * fl), 0.022, 0.017)), k=0.040)
-    s = union(s, mirrored(ellipsoid((0.034 * jw, -0.040, -0.050 * fl), (0.026, 0.034, 0.034))), k=0.034)
-    s = union(s, box((0, -0.058, -0.094 * fl), (0.021 * jw, 0.017, 0.015 * look.chin), 0.012), k=0.026)
-    s = union(s, mirrored(ellipsoid((0.044, -0.054, -0.018 * fl), (0.022 * look.cheek, 0.022, 0.017))), k=0.026)
-    # The brow is a shelf: it is what the key light catches and what throws the eyes dark.
-    s = union(s, mirrored(capsule((0.010, -0.0815, 0.024), (0.050, -0.066, 0.027), 0.0105 * look.brow, 0.009)), k=0.020)
-    s = cut(s, mirrored(ellipsoid((0.0315, -0.096, 0.003), (0.021, 0.019, 0.0135))), k=0.014)
-    # Short and slightly lifted: a long nose under a lamp draws a moustache on the lip below it.
-    tip = (0, -0.1015 - 0.006 * look.nose, -0.026 - 0.008 * look.nose_drop)
-    s = union(s, capsule((0, -0.083, 0.014), tip, 0.0074, 0.0108 * look.nose_wide), k=0.013)
-    s = union(s, capsule((0, -0.088, -0.036), (0, -0.086, -0.054 * fl), 0.0085, 0.0075), k=0.012)
-    s = union(s, mirrored(ellipsoid((0.0105 * look.nose_wide, -0.094, -0.034), (0.0085, 0.012, 0.0075))), k=0.009)
-    z = -0.0635 * fl
-    s = cut(s, capsule((-0.020 * look.mouth, -0.096, z), (0.020 * look.mouth, -0.096, z), 0.0045), k=0.010)
-    ear = rotation(-12, 0, -18)
-    s = union(s, mirrored(ellipsoid((0.0775, 0.012, -0.004), (0.0085, 0.020, 0.030), ear)), k=0.008)
-    return cut(s, mirrored(ellipsoid((0.087, 0.006, 0.000), (0.006, 0.010, 0.016), ear)), k=0.005)
-
-
-def lips(look: Look) -> Field:
-    """Thin strips laid on the face's own surface, so they cannot float off it."""
-    w, z, t = 0.0265 * look.mouth, -0.0635 * look.face_long, 0.0055 * look.mouth_turn
-    upper = mirrored(capsule((0.0015, 0, z + 0.0036), (w, 0, z + t), 0.0040 * look.lips, 0.0017, (1, 40, 1)))
-    lower = mirrored(capsule((0.0, 0, z - 0.0044), (w * 0.90, 0, z - 0.0008 + t), 0.0048 * look.lips, 0.0017, (1, 40, 1)))
-    line = mirrored(capsule((0, 0, z), (w, 0, z + t), 0.0008, 0.0005, (1, 40, 1)))
-    base = skull(look)
-    front = plane((0, -0.04, 0), (0, 1, 0))
-    return both(grow(base, 0.0030), lambda p: -(base(p) + 0.003), cut(union(upper, lower), line), front, k=0.0012)
-
-
-def brows(look: Look) -> Field:
-    tilt = look.brow_tilt * 0.006
-    shape = mirrored(union(
-        capsule((0.0125, 0, 0.0285 - tilt), (0.034, 0, 0.0345), 0.0046 * look.brow, 0.0044 * look.brow, (1, 40, 1)),
-        capsule((0.034, 0, 0.0345), (0.053, 0, 0.0285 + tilt), 0.0044 * look.brow, 0.0020, (1, 40, 1)), k=0.004))
-    base = skull(look)
-    return both(grow(base, 0.0042), lambda p: -(base(p) + 0.003), shape, plane((0, -0.03, 0), (0, 1, 0)), k=0.002)
-
-
-def above(z: float, tilt: float = 0.2) -> Field:
-    """Inside is below the line, so cutting with it keeps what is above."""
-    return plane((0, 0, z), (0, tilt, 1))
-
-
-def combed(f: Field, lines: list[float], width: float, depth: float, curve: float = 0.0) -> Field:
-    """Comb tracks running front to back, cut to a fixed depth so they follow the head."""
-
-    def g(p):
-        d = f(p)
-        x = p[..., 0] + curve * np.maximum(p[..., 1], -0.08)
-        near = np.min([np.abs(x - at) for at in lines], axis=0) - width
-        return np.maximum(d, -np.maximum(near, -(d + depth)) * 0.7)
-
-    return g
-
-
-def hair(look: Look) -> Field | None:
-    style = look.hair
-    if style in ("", "bald"):
-        return None
-
-    def cap(t):
-        return grow(ellipsoid(*CRANIUM), t)
-
-    # A hairline is an arch with corners at the temples, not a letterbox.
-    face = union(ellipsoid((0, -0.095, -0.012), (0.063, 0.072, 0.098)), mirrored(ellipsoid((0.040, -0.090, 0.046), (0.027, 0.060, 0.034))),
-                 mirrored(box((0.052, -0.072, -0.040), (0.026, 0.046, 0.060), 0.015)), k=0.012)
-    ears = mirrored(ellipsoid((0.084, 0.004, -0.014), (0.030, 0.027, 0.036)))
-    if style == "crop":
-        return cut(cap(0.0075), face, ears, above(-0.030), k=0.006)
-    if style == "side":     # swept across from a parting, volume on the sitter's right
-        f = union(cap(0.010),
-                  ellipsoid((-0.018, -0.046, 0.104), (0.062, 0.046, 0.030), rotation(18, 14, 0)),
-                  ellipsoid((-0.040, -0.030, 0.092), (0.040, 0.055, 0.034), rotation(12, 24, 0)), k=0.022)
-        f = combed(f, [0.034], 0.0016, 0.007, 0.15)
-        f = combed(f, [-0.045, -0.022, 0.006], 0.0012, 0.0035, 0.5)
-        return cut(f, face, ears, above(-0.040), k=0.007)
-    if style == "slick":
-        f = union(cap(0.008), ellipsoid((0, -0.034, 0.104), (0.056, 0.050, 0.030), rotation(14, 0, 0)), ellipsoid((0, 0.040, 0.076), (0.070, 0.084, 0.064)), k=0.024)
-        f = combed(f, [-0.052, -0.034, -0.016, 0.002, 0.020, 0.038, 0.056], 0.0013, 0.0040)
-        return cut(f, face, ears, above(-0.050), k=0.006)
-    if style == "curls":
-        rng = np.random.default_rng(7)
-        blobs = []
-        for _ in range(70):
-            a, z = rng.uniform(0, 2 * np.pi), rng.uniform(-0.25, 1)
-            r = np.sqrt(max(0, 1 - z * z))
-            blobs.append(ellipsoid((np.cos(a) * r * 0.086, 0.018 + np.sin(a) * r * 0.098, 0.048 + z * 0.098), (0.024,) * 3))
-        f = union(cap(0.012), *blobs, k=0.008)
-        return cut(f, box((0, -0.118, -0.03), (0.058, 0.070, 0.085), 0.02), ears, above(-0.045), k=0.006)
-    if style == "bob":
-        f = union(cap(0.014), mirrored(ellipsoid((0.066, 0.012, -0.020), (0.026, 0.066, 0.085))),
-                  ellipsoid((0, 0.072, -0.010), (0.072, 0.034, 0.090)),
-                  ellipsoid((-0.030, -0.052, 0.100), (0.052, 0.040, 0.026), rotation(20, 20, 0)), k=0.025)
-        f = combed(f, [-0.030, 0.030], 0.0012, 0.0045, 0.35)
-        return cut(f, ellipsoid((0.006, -0.105, -0.026), (0.056, 0.080, 0.100)), box((0, -0.10, -0.09), (0.050, 0.07, 0.05), 0.02), above(-0.082, 0.1), k=0.008)
-    if style == "bun":
-        f = union(cap(0.009), ellipsoid((0, -0.030, 0.098), (0.060, 0.050, 0.032), rotation(14, 0, 0)), ellipsoid((0, 0.094, 0.104), (0.042, 0.040, 0.040)), k=0.014)
-        f = combed(f, [-0.050, -0.030, -0.010, 0.010, 0.030, 0.050], 0.0011, 0.0030)
-        return cut(f, face, ears, above(-0.040), k=0.006)
-    if style == "long":
-        f = union(cap(0.013), mirrored(capsule((0.066, 0.020, 0.030), (0.082, 0.020, -0.165), 0.030, 0.026)),
-                  ellipsoid((0, 0.070, -0.070), (0.080, 0.036, 0.130)),
-                  mirrored(ellipsoid((0.034, -0.050, 0.098), (0.040, 0.042, 0.026), rotation(20, 24, 0))), k=0.026)
-        return cut(f, box((0, -0.118, -0.06), (0.054, 0.080, 0.112), 0.022), k=0.008)
-    if style == "recede":
-        return cut(cap(0.008), ellipsoid((0, -0.060, 0.110), (0.060, 0.085, 0.060)), face, ears, above(-0.045), k=0.010)
-    raise ValueError(f"no such hair: {style}")
-
-
-def beard(look: Look) -> Field | None:
-    if not look.beard:
-        return None
-    fl = look.face_long
-    base = skull(look)
-    if look.beard == "moustache":
-        z = -0.051 * fl
-        shape = mirrored(union(capsule((0.002, 0, z), (0.022, 0, z - 0.005), 0.0062, 0.0048, (1, 40, 1)),
-                               capsule((0.022, 0, z - 0.005), (0.034, 0, z - 0.001), 0.0046, 0.002, (1, 40, 1)), k=0.004))
-        return both(grow(base, 0.006), lambda p: -(base(p) + 0.003), shape, plane((0, -0.03, 0), (0, 1, 0)), k=0.003)
-    mask = cut(box((0, -0.052, -0.092 * fl), (0.071, 0.070, 0.056), 0.020),
-               ellipsoid((0, -0.10, -0.0635 * fl), (0.026 * look.mouth, 0.035, 0.012)),
-               mirrored(ellipsoid((0.038, -0.105, -0.028), (0.026, 0.05, 0.028))),
-               box((0, -0.12, -0.02), (0.03, 0.05, 0.028), 0.01), k=0.008)
-    return both(grow(base, 0.0055 if look.beard == "short" else 0.0085), mask, k=0.006)
-
-
-def disc(centre, radius, half) -> Field:
-    c = np.array(centre)
-
-    def f(p):
-        q = p - c
-        a = np.hypot(q[..., 0], q[..., 2]) - radius
-        b = np.abs(q[..., 1]) - half
-        return np.minimum(np.maximum(a, b), 0) + np.hypot(np.maximum(a, 0), np.maximum(b, 0))
-
-    return f
-
-
-def glasses(look: Look) -> tuple[Field | None, Field | None]:
-    """Frame and lens."""
-    if not look.glasses:
-        return None, None
-    y = -0.1005
-    if look.glasses == "round":
-        ring = lambda r, t: mirrored(disc((0.0315, y, 0.002), r, t))
-        rim, lens = cut(ring(0.0238, 0.0024), ring(0.0200, 0.01), k=0.001), ring(0.0205, 0.0010)
-    else:
-        shape = prism([(0.009, 0.015), (0.056, 0.017), (0.054, -0.012), (0.044, -0.019), (0.020, -0.019), (0.010, -0.008)], 1, mirror=True)
-        slab = lambda t: (lambda p: np.abs(p[..., 1] - y) - t)
-        rim, lens = cut(both(grow(shape, 0.0030), slab(0.0026)), shape, k=0.001), both(grow(shape, 0.0004), slab(0.0010))
-    bridge = capsule((-0.010, y - 0.001, 0.007), (0.010, y - 0.001, 0.007), 0.0021)
-    arms = mirrored(capsule((0.055, y + 0.002, 0.008), (0.081, 0.012, 0.010), 0.0021))
-    return union(rim, bridge, arms), lens
-
-
-def hat(look: Look) -> Field | None:
-    if not look.hat:
-        return None
-    if look.hat == "beanie":
-        f = cut(ellipsoid((0, 0.018, 0.066), (0.085, 0.102, 0.092)), above(0.046, 0.12))
-        roll = both(ellipsoid((0, 0.018, 0.050), (0.091, 0.107, 0.101)), lambda p: np.abs(p[..., 2] + 0.12 * p[..., 1] - 0.050) - 0.013, k=0.006)
-        return union(f, roll, k=0.003)
-    if look.hat == "fedora":
-        crown = cut(capsule((0, 0.018, 0.070), (0, 0.020, 0.138), 0.088, 0.070), capsule((0, -0.05, 0.218), (0, 0.10, 0.222), 0.022), k=0.02)
-        return union(cut(crown, above(0.066, 0.05)), ellipsoid((0, 0.010, 0.067), (0.142, 0.158, 0.0065)), k=0.008)
-    raise ValueError(f"no such hat: {look.hat}")
 
 
 # --------------------------------------------------------------------------- hands
@@ -393,6 +171,8 @@ class Part:
     faces: int
     softness: float = 0.012
     finish: str = "cloth"
+    # Linear colour at points in the head's own space, where one flat colour is not enough.
+    paint: Callable | None = None
 
 
 BARE = (0.050, 0.041, 0.027)
@@ -418,17 +198,34 @@ def person(look: Look) -> tuple[dict, list[Part]]:
     def on(f):
         return moved(f, tuple(ho), hs)
 
-    head = Solid("head", on(skull(look)))
-    parts.append(Part("head", "skin", union(head.field, neck.field, k=0.022), (low[0], low[1], nz - 0.16), high, 0.0034 * hs, [head, neck], 3400, 0.010, "skin"))
-    parts.append(Part("lips", "lips", on(lips(look)), low, high, 0.0015 * hs, [head], 220, finish="skin"))
-    parts.append(Part("brows", "hair", on(brows(look)), low, high, 0.0018 * hs, [head], 170, finish="hair"))
-    frame, lens = glasses(look)
-    for name, f, colour, faces, finish, step in (
-            ("hair", hair(look), "hair", 1500, "hair", 0.0036), ("beard", beard(look), "hair", 650, "hair", 0.003),
-            ("hat", hat(look), "hat", 700, "cloth", 0.0036), ("frames", frame, "frames", 620, "metal", 0.0014),
-            ("lenses", lens, "lenses", 120, "glass", 0.0014)):
+    mouth = face.Mouth(look)
+    head = Solid("head", on(face.skull(look)))
+    skin = face.paint(look, mouth)
+    parts.append(Part("head", "skin", union(on(face.head(look, mouth)), neck.field, k=0.022), (low[0], low[1], nz - 0.16), high, 0.0014 * hs, [head, neck], 7600, 0.010, "skin", skin))
+
+    def small(name, colour, f, faces, finish, step, centre, half, paint=None):
+        at = ho + hs * v(*centre)
+        parts.append(Part(name, colour, on(f), tuple(at - hs * v(*half)), tuple(at + hs * v(*half)), step * hs, [head], faces, finish=finish, paint=paint))
+
+    lip = ((0, mouth.front + 0.018, mouth.z), (0.040, 0.034, 0.022))
+    upper, lower = face.lips(look, mouth)
+    small("lipUpper", "lips", upper, 420, "lip", 0.0009, *lip, face.paint_lips(look, mouth, True))
+    small("lipLower", "lips", lower, 420, "lip", 0.0009, *lip, face.paint_lips(look, mouth, False))
+    small("teethUpper", "teeth", face.teeth(mouth, True), 220, "lip", 0.0010, *lip)
+    small("teethLower", "teeth", face.teeth(mouth, False), 180, "lip", 0.0010, *lip)
+    small("tongue", "tongue", face.tongue(mouth), 120, "lip", 0.0012, *lip)
+    small("brows", "brows" if "brows" in look.colours else "hair", face.brows(look), 320, "hair", 0.0009, (0, -0.070, 0.036), (0.062, 0.045, 0.020))
+    if look.freckles:
+        small("freckles", "freckles", face.freckles(look), 14 * look.freckles, "skin", 0.0007, (0, -0.080, -0.018), (0.056, 0.046, 0.028))
+    frame, lens = face.glasses(look)
+    grey = face.paint_hair(look)
+    for name, f, colour, faces, finish, step, how in (
+            ("hair", face.hair(look), "hair", 3400, "hair", 0.0022, grey), ("beard", face.beard(look, mouth), "hair", 1300, "hair", 0.0018, grey),
+            ("frames", frame, "frames", 620, "metal", 0.0014, None), ("lenses", lens, "lenses", 120, "glass", 0.0014, None)):
         if f is not None:
-            parts.append(Part(name, colour, on(f), low, high, step * hs, [head], faces, finish=finish))
+            parts.append(Part(name, colour, on(f), low, high, step * hs, [head], faces, finish=finish, paint=how))
+    for name, (f, colour, finish) in face.hat(look).items():
+        parts.append(Part(name, colour, on(f), low, high, 0.0020 * hs, [head], {"cap": 420, "band": 300, "peak": 260}.get(name, 420), finish=finish))
 
     # ---- hands, with as much bare arm as the sleeve leaves
     bare = {"rolled": 1, "dress": 2}.get(look.outfit, 0)
@@ -441,7 +238,8 @@ def person(look: Look) -> tuple[dict, list[Part]]:
             f, solids = union(f, *[a.field for a in skin_arm], k=0.020), solids + skin_arm
             ends = np.array([o, j[f"forearm.{side}"], j[f"upperarm.{side}"]])
             lo, hi = np.minimum(lo, ends.min(0) - 0.10), np.maximum(hi, ends.max(0) + 0.10)
-        parts.append(Part(f"hand.{side}", "skin", f, tuple(lo), tuple(hi), 0.0034, solids, 1500 if bare else 1100, 0.004, "skin"))
+        gloved = "glove" in look.colours
+        parts.append(Part(f"hand.{side}", "glove" if gloved else "skin", f, tuple(lo), tuple(hi), 0.0026, solids, 2000 if bare else 1600, 0.004, "cloth" if gloved else "skin"))
 
     # ---- cloth
     torso = blend(body, 0.055)
@@ -534,6 +332,20 @@ def person(look: Look) -> tuple[dict, list[Part]]:
                 points = [(0.066, cz + 0.060), (0.074, cz + 0.078), (0.084, cz + 0.066), (0.094, cz + 0.080), (0.104, cz + 0.060)]
                 add("square", "accent", laid_on(points, 0.014, clad), 0.004, [body[0]], 80)
         add("buttons", "metal", both(grow(clad, 0.0135), lambda p: -(clad(p) + 0.002), union(*buttons), front), 0.0032, [body[0], body[2]], 120, finish="metal")
+    elif o == "uniform":           # double-breasted, a standing collar, brass down both sides
+        coat = sleeves_end(cut(grow(clad, 0.010), hem(0.50), neckhole(0.064), k=0.004), 0.10)
+        stand_up = both(grow(neck.field, 0.0150), lambda p: np.abs(p[..., 2] - (nz + 0.004) - 0.30 * (p[..., 1] - ny)) - 0.022, k=0.003)
+        add("jacket", "jacket", union(coat, cut(stand_up, grow(neck.field, 0.006), k=0.002), k=0.006), 0.006, whole + [neck], 2600)
+        trim = both(grow(neck.field, 0.0168), lambda p: np.abs(p[..., 2] - (nz + 0.024) - 0.30 * (p[..., 1] - ny)) - 0.0030, k=0.002)
+        add("trim", "accent", trim, 0.0028, [neck], 300, finish="metal")
+        cuffs = union(*bracelet(0.13, 0.0425, 0.0445, 0.012))
+        add("cuffs", "lapel", cuffs, 0.004, arms, 300)
+        for s in "lr":                    # a fringe of gold on each shoulder
+            at = j[f"upperarm.{s}"] + v(0, 0.004, 0.050)
+            board = both(ellipsoid(tuple(at), (0.060, 0.045, 0.022)), lambda p, at=at: p[..., 2] - at[2] - 0.006, lambda p, at=at: at[2] - 0.010 - p[..., 2], k=0.003)
+            add(f"epaulette.{s}", "accent", board, 0.004, [Solid(f"clavicle.{s}", board)], 220, finish="metal")
+        buttons = [ellipsoid((x, 0, z), (0.0070, 0.5, 0.0070)) for x in (-0.050, 0.050) for z in (cz - 0.02, cz - 0.08, cz - 0.14, cz - 0.20)]
+        add("buttons", "metal", both(grow(clad, 0.0145), lambda p: -(clad(p) + 0.002), union(*buttons), front), 0.0030, [body[0], body[2]], 260, finish="metal")
     elif o == "rolled":
         shirt(0.62, 0.004, 2300, bracelet(0.69, 0.047, 0.047, 0.016))
     elif o == "hoodie":
@@ -581,4 +393,4 @@ def person(look: Look) -> tuple[dict, list[Part]]:
         arc = [(0.068 * np.sin(a), nz + 0.030 - drop * (np.cos(a) * 0.5 + 0.5) ** 1.3) for a in np.linspace(-2.6, 2.6, 26)]
         line = union(*[capsule((a[0], 0, a[1]), (b[0], 0, b[1]), 0.0030, None, (1, 40, 1)) for a, b in zip(arc, arc[1:])])
         add("chain", "metal", both(grow(base, 0.0052), lambda p: -(base(p) + 0.0015), line, lambda p: p[..., 1] - ny - 0.02), 0.0022, [body[0], neck], 520, finish="metal")
-    return {"joints": j, "head_origin": ho, "head_scale": hs}, parts
+    return {"joints": j, "head_origin": ho, "head_scale": hs, "mouth": mouth}, parts
