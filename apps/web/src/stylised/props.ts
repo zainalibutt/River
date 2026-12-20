@@ -67,8 +67,8 @@ export const HOLD: Readonly<Record<Drink, Hold>> = {
   flute: { grip: 0.05, radius: 0.004, rim: 0.21, lip: 0.026, tip: 1.15 },
   tea: { grip: 0.032, radius: 0.034, rim: 0.062, lip: 0.048, tip: 0.85 },
   mug: { grip: 0.045, radius: 0.044, rim: 0.094, lip: 0.044, tip: 1.05 },
-  cup: { grip: 0.018, radius: 0.029, rim: 0.046, lip: 0.033, tip: 0.95 },
-  espresso: { grip: 0.024, radius: 0.03, rim: 0.056, lip: 0.033, tip: 0.95 },
+  cup: { grip: -0.012, radius: 0.012, rim: 0.046, lip: 0.033, tip: 0.95 },
+  espresso: { grip: -0.006, radius: 0.014, rim: 0.056, lip: 0.033, tip: 0.95 },
 }
 /** What a cup stands on: it stays on the felt when the cup is lifted. */
 export const SAUCER = 'saucer'
