@@ -30,6 +30,8 @@ export interface TableState {
 const PLACES = HERO + 1
 const GATHER = 0.9
 const BIG = 0.3
+/** The share of a stack that is pushed in with the shoulder behind it. */
+const WEIGHTY = 0.25
 
 export const emptyTable = (): TableState => ({
   hand: [],
@@ -117,13 +119,15 @@ export class LiveTable {
           : total,
       0,
     )
-    const paid = Math.min(amount, (this.state.stacks[seat] ?? 0) - put)
+    const behind = (this.state.stacks[seat] ?? 0) - put
+    const paid = Math.min(amount, behind)
     if (paid <= 0) return
     const act = {
       at: Math.max(now, this.clear, this.free.get(seat) ?? 0),
       kind: shove ? ('allin' as const) : ('bet' as const),
       seat,
       amount: paid,
+      ...(!shove && paid >= behind * WEIGHTY ? { big: true } : {}),
     }
     const { release } = contact(act)
     this.free.set(seat, release)

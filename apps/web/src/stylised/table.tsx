@@ -4,7 +4,7 @@ import { type RefObject, Suspense, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { Character, type Clock, type Grip } from './character'
 import type { TableState } from './live'
-import { Cards, Chips, type Hands } from './pieces'
+import { Cards, Chips, type Hands, pushAt } from './pieces'
 import { banter, beatsFor, DEALER, dealerBeats, dealerLooks, HERO, looksFor, SEATS } from './stage'
 import { type Mood, Train } from './train'
 
@@ -35,6 +35,7 @@ function Player({
   }, [state.past, state.hand])
   const beats = useMemo(() => beatsFor(place, acts), [place, acts])
   const looks = useMemo(() => looksFor(place, acts), [place, acts])
+  const push = useMemo(() => (t: number) => pushAt(state.hand, place, t), [state.hand, place])
   if (seat === undefined) return null
   return (
     <Character
@@ -45,6 +46,7 @@ function Player({
       beats={beats}
       looks={looks}
       hand={hand}
+      push={push}
       drinkAt={seat.drink}
     />
   )

@@ -88,10 +88,10 @@ const CUPS: Readonly<Record<number, Partial<Record<StylisedId, number>>>> = {
   2: { marlowe: -0.46 },
   3: { okoro: -0.45, marlowe: -0.48 },
   4: { okoro: -0.45, marlowe: -0.48 },
-  5: { okoro: -0.46, marlowe: -0.38, wren: 0.03 },
-  6: { okoro: -0.46, marlowe: -0.38, wren: 0.03, sato: -0.47 },
-  7: { okoro: -0.46, rafa: -0.36, wren: -0.48, sato: -0.46 },
-  8: { okoro: -0.46, rafa: -0.36, wren: -0.48, sato: -0.46 },
+  5: { okoro: -0.46, marlowe: -0.38 },
+  6: { okoro: -0.46, marlowe: -0.38 },
+  7: { okoro: -0.46, rafa: -0.36, wren: 0.03, sato: -0.46 },
+  8: { okoro: -0.46, rafa: -0.36, wren: 0.03, sato: -0.46 },
 }
 
 /** The place on the crest of the rail this far to a sitter's left, in their own frame. */
@@ -128,6 +128,8 @@ export let SEATS: readonly Seat[] = LAYOUT.seats
 export let DEALER = { x: 0, z: -(TABLE.rz + 0.31), facing: 0 }
 /** Where a card leaves his right hand. */
 export let SHOE: Spot = [-0.05, FELT + 0.045, DEALER.z + 0.66]
+/** Where thrown-in cards end up: between his hands, clear of every bet and of the pot. */
+export let MUCK: Spot = [-0.03, FELT, DEALER.z + 0.56]
 /** The viewer's things lie right of centre: the game's action dial stands in the middle of the near rail. */
 export let HERO_AT = { x: 0.24, z: TABLE.rz + 0.42, facing: Math.PI }
 
@@ -139,6 +141,7 @@ export function arrange(others: number): Layout {
   SEATS = LAYOUT.seats
   DEALER = { x: 0, z: -(TABLE.rz + 0.31), facing: 0 }
   SHOE = [-0.05, FELT + 0.045, DEALER.z + 0.66]
+  MUCK = [-0.03, FELT, DEALER.z + 0.56]
   HERO_AT = { x: 0.24, z: TABLE.rz + 0.42, facing: Math.PI }
   return LAYOUT
 }
@@ -163,13 +166,12 @@ export function fromSeat(seat: number, x: number, y: number, z: number): Spot {
 
 /** Where a seat keeps its things: matched to where the gestures put the hands. */
 export const PLACE = {
-  stack: { x: -0.185, z: 0.625 },
-  bet: { x: -0.11, z: 0.83 },
+  stack: { x: -0.21, z: 0.62 },
+  bet: { x: -0.12, z: 0.785 },
   cards: { x: 0.0, z: 0.625 },
 }
 /** Beyond the board from the chair, so a deep pot never stands in front of a card. */
 export const POT: Spot = [0, FELT, -0.19]
-export const MUCK: Spot = [-0.5, FELT, -0.14]
 export const BOARD_PITCH = 0.118
 export const BOARD = [-2, -1, 0, 1, 2].map((i): Spot => [i * BOARD_PITCH, FELT, 0.02])
 
@@ -178,7 +180,8 @@ export type Act =
   | { at: number; kind: 'board'; from: number; count: number }
   | { at: number; kind: 'turn'; seat: number }
   | { at: number; kind: 'check' | 'fold'; seat: number }
-  | { at: number; kind: 'bet' | 'allin'; seat: number; amount: number }
+  /** `big` when it is a good part of what they had in front of them. */
+  | { at: number; kind: 'bet' | 'allin'; seat: number; amount: number; big?: boolean }
   | { at: number; kind: 'gather' }
   | { at: number; kind: 'reveal'; seat: number }
   /** Without an amount, the whole of the middle. */
@@ -243,7 +246,7 @@ export const DEMO_HAND: readonly Act[] = [
   { at: 55.8, kind: 'allin', seat: 3, amount: 8700 },
   { at: 60.4, kind: 'turn', seat: 2 },
   { at: 61.0, kind: 'mood', seat: 2, gesture: 'think' },
-  { at: 65.8, kind: 'bet', seat: 2, amount: 8700 },
+  { at: 65.8, kind: 'bet', seat: 2, amount: 8700, big: true },
   { at: 68.6, kind: 'gather' },
   { at: 69.8, kind: 'reveal', seat: 3 },
   { at: 71.4, kind: 'reveal', seat: 2 },
@@ -263,6 +266,10 @@ export const DEMO_SHOWN: Readonly<Record<number, readonly [string, string]>> = {
 
 export const tempo = (seat: number) => STYLISED_CAST[SEATS[seat]?.id ?? 'sato'].manner.tempo
 
+/** What a player does to put chips in: a push, or a push that means it. */
+export const pushOf = (act: { kind: 'bet' | 'allin'; big?: boolean }) =>
+  act.kind === 'bet' && act.big === true ? 'betBig' : act.kind
+
 /** When a hand closes on and lets go of what an act moves. */
 export function contact(act: Act): { grip: number; release: number } {
   if (
@@ -272,7 +279,8 @@ export function contact(act: Act): { grip: number; release: number } {
     act.kind === 'reveal' ||
     act.kind === 'win'
   ) {
-    const t = CONTACT[act.kind]
+    const t =
+      CONTACT[act.kind === 'bet' ? pushOf({ kind: 'bet', big: act.big === true }) : act.kind]
     // The big win is a celebration first; the chips come in with the second half of it.
     const wait = act.kind === 'win' && act.big ? 3 : 0
     return {
@@ -344,7 +352,8 @@ export function beatsFor(seat: number, hand: readonly Act[]): Beat[] {
     else if (act.kind === 'win') {
       beats.push({ at: act.at, gesture: act.big ? 'winBig' : 'win' })
       if (act.big) beats.push({ at: act.at + 3, gesture: 'win' })
-    } else if (act.kind !== 'turn') beats.push({ at: act.at, gesture: act.kind })
+    } else if (act.kind === 'bet') beats.push({ at: act.at, gesture: act.big ? 'betBig' : 'bet' })
+    else if (act.kind !== 'turn') beats.push({ at: act.at, gesture: act.kind })
   }
   return beats
 }
@@ -427,6 +436,14 @@ export function banter(acts: readonly Act[]): Act[] {
     if (act.kind === 'fold' && act.seat < PLAYERS && chance(n, 1) < 0.45) {
       const near = (act.seat + (chance(n, 2) < 0.5 ? 1 : PLAYERS - 1)) % PLAYERS
       say(act.at + 2.6, act.seat, near, 'chat', 'listen')
+    } else if (act.kind === 'allin') {
+      // Everything in the middle: whoever sits either side of it leans in to see.
+      for (const [i, step] of [1, PLAYERS - 1].entries()) {
+        const near = act.seat < PLAYERS ? (act.seat + step) % PLAYERS : i * (PLAYERS - 1)
+        const at = act.at + 1.5 + 0.35 * i + 0.4 * chance(n, 7 + i)
+        if (near !== act.seat && free(near, at, gestureLength('watch')))
+          out.push({ at, kind: 'mood', seat: near, gesture: 'watch' })
+      }
     } else if (act.kind === 'win' && act.seat < PLAYERS) {
       // A big pot gets a laugh from one side of the table and a wince from the other.
       const a = (act.seat + 1 + pick(n, 3)) % PLAYERS
@@ -448,5 +465,5 @@ export const actLength = (act: Act): number =>
       ? gestureLength(act.gesture)
       : act.kind === 'win'
         ? 6
-        : gestureLength(act.kind)
+        : gestureLength(act.kind === 'bet' && act.big ? 'betBig' : act.kind)
     : 1

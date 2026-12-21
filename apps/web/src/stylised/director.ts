@@ -43,6 +43,8 @@ export interface Cue {
   from: number
   to: number
   shot: Shot
+  /** What is kept sharp, if not what the shot is aimed at. */
+  sharp?: Spot
   /** How much of the way there it goes. */
   far: number
   blur?: number
@@ -85,6 +87,8 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
         from: contact(act).grip - 0.6,
         to: contact(act).release + 2,
         shot: player(act.seat),
+        // The face comes forward over the table with the chips, and stays sharp.
+        sharp: fromSeat(act.seat, 0, 1.15, 0.3),
         far: 0.8,
         blur: 0.75,
         dim: 0.35,
@@ -168,7 +172,7 @@ export function shotAt(
       at: blend(shot.at, cue.shot.at, g),
       aim: blend(shot.aim, cue.shot.aim, g),
       fov: shot.fov + (cue.shot.fov - shot.fov) * g,
-      focus: blend(shot.focus, cue.shot.aim, k),
+      focus: blend(shot.focus, cue.sharp ?? cue.shot.aim, k),
       blur: shot.blur + ((cue.blur ?? 0) - shot.blur) * k,
       dim: shot.dim + ((cue.dim ?? 0) - shot.dim) * k,
     }

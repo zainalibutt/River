@@ -9,9 +9,9 @@ import { EngineTable } from './engine-table'
 import { TableFeed, type TableNews } from './feed'
 import { LiveTable, placeOf } from './live'
 import { addGesture, dry, GESTURES, type GestureName, gestureLength, poseAt, rest } from './motion'
-import { holeAt, pilesAt } from './pieces'
+import { holeAt, pilesAt, pushAt } from './pieces'
 import { HOLD } from './props'
-import { applyPose, createRig, FELT, RAIL, type Rig, tableFloor } from './rig'
+import { applyPose, brace, createRig, FELT, palmOf, RAIL, type Rig, tableFloor } from './rig'
 import { due, score } from './sound'
 import {
   arrange,
@@ -137,8 +137,8 @@ describe('gestures', () => {
   it('are not performed in step by any two players', () => {
     for (let t = 1; t < 60; t += 1) {
       const poses = CAST_IDS.map((id) => poseAt(STYLISED_CAST[id].manner, [], [], t))
-      const heads = poses.map((pose) => pose.hr.toFixed(3))
-      expect(new Set(heads).size).toBe(CAST_IDS.length)
+      const sat = poses.map(({ hr, hp, twist }) => [hr, hp, twist].map((x) => x.toFixed(2)).join())
+      expect(new Set(sat).size).toBe(CAST_IDS.length)
     }
   })
 
@@ -189,6 +189,8 @@ describe('the body', () => {
         for (let t = 0; t < DEMO_LENGTH; t += 0.4) {
           const pose = poseAt(sits, beats, [], t)
           applyPose(rig, pose)
+          const push = pushAt(acts, seat.index, t)
+          if (push !== null) brace(rig, pose, push, 0)
           rig.root.updateMatrixWorld(true)
           for (const arm of [rig.arms.l, rig.arms.r]) {
             // A hand on its way to its own glass is meant to reach it.
@@ -231,6 +233,37 @@ describe('the body', () => {
     }
     arrange(6)
   }, 60_000)
+
+  it('keeps the palms against the chips they push, whoever is pushing', () => {
+    const palm = new THREE.Vector3()
+    for (const id of CAST_IDS) {
+      const rig = rigs.get(id) as Rig
+      const seat = SEATS.find((chair) => chair.id === id)?.index ?? 0
+      for (const act of [
+        { at: 0, kind: 'bet', seat, amount: 100 },
+        { at: 0, kind: 'bet', seat, amount: 100, big: true },
+        { at: 0, kind: 'allin', seat, amount: 100 },
+      ] as const) {
+        const { grip, release } = contact(act)
+        for (let k = 0.05; k <= 1; k += 0.05) {
+          const t = grip + (release - grip) * k
+          const push = pushAt([act], seat, t)
+          expect(push).not.toBeNull()
+          if (push === null) continue
+          const pose = poseAt(STYLISED_CAST[id].manner, beatsFor(seat, [act]), [], t)
+          applyPose(rig, pose)
+          brace(rig, pose, push, 0)
+          rig.root.updateMatrixWorld(true)
+          for (const side of push.both ? (['l', 'r'] as const) : (['r'] as const)) {
+            palmOf(rig, side, palm)
+            const what = `${id}'s ${side} palm, ${act.kind}, ${k.toFixed(2)} of the way`
+            expect(Math.abs(push.z - palm.z), what).toBeLessThan(0.03)
+            expect(palm.y, what).toBeGreaterThan(FELT + 0.03)
+          }
+        }
+      }
+    }
+  })
 
   it('never puts a wrist through the table, and never breaks', () => {
     const at = new THREE.Vector3()

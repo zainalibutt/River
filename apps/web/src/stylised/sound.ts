@@ -9,56 +9,95 @@
  */
 
 import type { SoundEffect } from '@/lib/table-sound'
-import { type Act, contact, HERO, SEATS } from './stage'
+import { type Act, contact, fromSeat, HERO, SEATS, tempo } from './stage'
+import type { Voice } from './voices'
 
 export interface Hit {
   at: number
-  effect: SoundEffect
+  /** A recording the rest of the game uses too, or a voice made here for as long as it is needed. */
+  effect: SoundEffect | `made:${Voice}`
   volume: number
+  pan: number
+  length: number
 }
 
 /** Every sound a hand makes, in time order. Pure: the same acts give the same score. */
 export function score(hand: readonly Act[]): Hit[] {
   const hits: Hit[] = []
-  const add = (at: number, effect: SoundEffect, volume = 1) => hits.push({ at, effect, volume })
+  let pan = 0
+  const add = (at: number, effect: Hit['effect'], volume = 1, length = 0) =>
+    hits.push({ at, effect, volume, pan, length })
+  /** Chips on their way over the felt: touched, dragged, knocking together, and still. */
+  const drag = (from: number, to: number, weight: number) => {
+    add(from, 'made:click', 0.35 * weight)
+    add(from + 0.02, 'made:slide', 0.3 * weight, to - from)
+    add(from + 0.05, 'made:rattle', 0.26 * weight, (to - from) * 0.85)
+    add(to, 'made:settle', 0.4 * weight)
+  }
   for (const act of hand) {
+    // Each heard from where it happens; the viewer's own things are in front of them.
+    pan = 'seat' in act && act.seat !== HERO ? fromSeat(act.seat, 0, 0, 0.7)[0] * 0.5 : 0
     switch (act.kind) {
       case 'deal': {
         const seats = act.places?.length ?? SEATS.length + 1
         // Two rounds off the top, one card a beat, as the cards are drawn leaving the hand.
-        for (let n = 0; n < seats * 2; n++) add(act.at + n * 0.16 + 0.2, 'card_deal', 0.7)
+        for (let n = 0; n < seats * 2; n++) {
+          add(act.at + n * 0.16 + 0.2, 'card_deal', 0.6)
+          add(act.at + n * 0.16 + 0.44, 'made:land', 0.14)
+        }
         break
       }
       case 'board':
         for (let i = 0; i < act.count; i++) {
           add(act.at + i * 0.14 + 0.45, 'card_slide', 0.6)
           add(act.at + 0.62 + i * 0.11, 'card_flip', 0.8)
+          add(act.at + 1.0 + i * 0.11, 'made:land', 0.3)
         }
         break
-      case 'check':
-        add(act.at + 0.35, 'check_tap', act.seat === HERO ? 0.9 : 0.55)
+      case 'check': {
+        // Two raps, each as the knuckles come down.
+        const quick = act.seat === HERO ? 1 : tempo(act.seat)
+        for (const [rap, loud] of [
+          [0.4, 1],
+          [0.66, 0.8],
+        ] as const)
+          add(act.at + rap / quick, 'made:knock', loud * (act.seat === HERO ? 0.6 : 0.42))
         break
+      }
       case 'fold':
-        add(contact(act).release, 'card_slide', 0.5)
+        add(contact(act).release - 0.05, 'made:whisk', 0.3, 0.16)
+        add(contact(act).release, 'card_slide', 0.4)
+        add(contact(act).release + 0.42, 'made:land', 0.22)
         break
       case 'bet':
-        add(contact(act).release, 'chip_bet', 0.75)
+        drag(contact(act).grip, contact(act).release, act.big ? 1 : 0.75)
+        add(contact(act).release, 'chip_bet', act.big ? 0.6 : 0.45)
         break
       case 'allin':
-        add(contact(act).release, 'chip_push', 1)
-        add(contact(act).release + 0.12, 'chip_stack', 0.7)
+        drag(contact(act).grip, contact(act).release, 1.35)
+        add(contact(act).grip + 0.05, 'chip_push', 0.6)
+        add(contact(act).release + 0.06, 'chip_stack', 0.7)
         break
       case 'reveal':
+        add(contact(act).grip, 'made:whisk', 0.28, 0.2)
         add(contact(act).release - 0.2, 'card_flip', 0.9)
+        add(contact(act).release + 0.08, 'made:land', 0.35)
         break
       case 'gather':
-        add(act.at + 0.5, 'chip_push', 0.6)
+        drag(act.at + 0.05, act.at + 0.88, 0.8)
+        add(act.at + 0.5, 'chip_push', 0.35)
         break
       case 'win':
         if (act.big) add(act.at + 0.1, 'showdown_hush', 0.8)
-        add(contact(act).grip, 'pot_push', act.big ? 1 : 0.8)
+        drag(contact(act).grip, contact(act).release, act.big ? 1.3 : 1)
+        add(contact(act).grip, 'pot_push', act.big ? 0.8 : 0.6)
         add(contact(act).release, 'chip_stack', 0.8)
         if (act.seat === HERO) add(contact(act).release + 0.1, 'win_chime', 0.9)
+        break
+      case 'mood':
+        // Only the sound of paper being lifted: everybody at the table sees it done.
+        if (act.gesture === 'peek' && act.seat !== HERO)
+          add(act.at + 0.6 / tempo(act.seat), 'made:whisk', 0.09, 0.18)
         break
       default:
         break

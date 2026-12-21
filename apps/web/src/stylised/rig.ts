@@ -48,6 +48,8 @@ export interface Rig {
   arms: { l: Arm; r: Arm }
   face: { weights: number[]; names: Record<string, number> } | null
   restLid: number
+  /** Where the hips rest, across the seat and along it. */
+  seat: { x: number; z: number }
 }
 
 function must(bones: Map<string, THREE.Object3D>, name: string): THREE.Object3D {
@@ -122,7 +124,14 @@ export function createRig(scene: THREE.Object3D): Rig {
       inLine: new THREE.Quaternion().setFromUnitVectors(outAxis, b),
     }
   }
-  return { root, bones, arms: { l: arm('l'), r: arm('r') }, face, restLid: extras.lidShut ?? 0.3 }
+  return {
+    root,
+    bones,
+    arms: { l: arm('l'), r: arm('r') },
+    face,
+    restLid: extras.lidShut ?? 0.3,
+    seat: { x: must(bones, 'pelvis').position.x, z: must(bones, 'pelvis').position.z },
+  }
 }
 
 /** The lowest a wrist may go at a given reach, so no pose can push a palm into the table. */
@@ -227,6 +236,11 @@ function solveArm(rig: Rig, arm: Arm, pose: Pose) {
       curl * 72 + grip * 26 * share,
       curl * 42 + grip * 8,
     ]
+    // Each finger lifts from the knuckle and falls in its turn, the little finger first.
+    if (r && pose.drum > 0) {
+      const lift = Math.max(0, Math.sin(pose.roll + f * 0.95)) ** 2 * pose.drum
+      bend[0] = (bend[0] ?? 0) - 20 * lift
+    }
     joints.forEach((joint, i) => {
       joint.quaternion.setFromAxisAngle(arm.curlAxis, (bend[i] ?? 0) * RAD)
     })
@@ -247,6 +261,9 @@ const turn = (bone: THREE.Object3D, pitch: number, yaw: number, roll: number) =>
 export function applyPose(rig: Rig, pose: Pose): void {
   const bone = (name: string) => must(rig.bones, name)
   turn(bone('pelvis'), pose.lean * 0.3, 0, 0)
+  bone('pelvis').position.x = rig.seat.x + pose.shift
+  // Somebody reaching a long way comes forward on the seat as well as over the table.
+  bone('pelvis').position.z = rig.seat.z + Math.max(0, pose.lean - 3) * 0.0032
   // The hips tip on the seat; the legs stay where they are.
   for (const side of ['l', 'r']) turn(bone(`thigh_${side}`), -pose.lean * 0.3, 0, 0)
   turn(bone('spine'), pose.lean * 0.4, pose.twist * 0.45, pose.tilt * 0.5)
@@ -280,4 +297,71 @@ export function applyPose(rig: Rig, pose: Pose): void {
   if (rig.face !== null)
     for (const [name, index] of Object.entries(rig.face.names))
       rig.face.weights[index] = THREE.MathUtils.clamp(pose[name as keyof Pose] ?? 0, 0, 1.2)
+}
+
+/** Where palms have to be to stand behind chips they are pushing, in the sitter's own frame. */
+export interface Push {
+  x: number
+  z: number
+  /** How far the hands have come to it: 0 not at all, 1 against the chips. */
+  w: number
+  /** Both hands, side by side. */
+  both: boolean
+}
+
+/** How high the middle of an upright palm stands with its heel on the felt. */
+const HEEL = 0.052
+/** The furthest anybody leans over the table, and how far they lean for each metre they are short, in degrees. */
+const FURTHEST = 30
+const BACK = 90
+/** Half the distance between two palms pushing together. */
+const SPREAD = 0.056
+
+const middle = new THREE.Vector3()
+const inHand = new THREE.Quaternion()
+const inSeat = new THREE.Matrix4()
+const palmAt = new THREE.Vector3()
+
+/** The middle of a palm, in the room, as the bones stand now. */
+export function palmOf(rig: Rig, side: Side, into: THREE.Vector3): THREE.Vector3 {
+  const arm = rig.arms[side]
+  arm.hand.getWorldPosition(into)
+  arm.hand.getWorldQuaternion(inHand)
+  return into.addScaledVector(middle.copy(arm.outAxis).applyQuaternion(inHand), 0.045)
+}
+
+/**
+ * Sets palms behind the chips they are pushing.
+ *
+ * The chips keep to their own line on the felt and the arms are brought to them, measured on this
+ * very pose, so the palm is against the chips whoever's palm it is. `under` is how far the hands
+ * have to stay up for what is left of the stack.
+ */
+export function brace(rig: Rig, pose: Pose, push: Push, under: number): void {
+  for (let pass = 0; pass < 5; pass++) {
+    let short = 0
+    rig.root.updateWorldMatrix(true, true)
+    if (rig.root.parent === null) inSeat.identity()
+    else inSeat.copy(rig.root.parent.matrixWorld).invert()
+    for (const side of push.both ? (['r', 'l'] as const) : (['r'] as const)) {
+      palmOf(rig, side, palmAt).applyMatrix4(inSeat)
+      const aside = push.both ? (side === 'r' ? -SPREAD : SPREAD) : 0
+      const dx = (push.x + aside - palmAt.x) * push.w
+      const dy = (FELT + HEEL + under - palmAt.y) * push.w
+      const dz = (push.z - palmAt.z) * push.w
+      short = Math.max(short, dz)
+      if (side === 'r') {
+        pose.rx += dx
+        pose.ry += dy
+        pose.rz += dz
+      } else {
+        pose.lx += dx
+        pose.ly += dy
+        pose.lz += dz
+      }
+    }
+    // What the arm has not got, the back gives.
+    if (pass > 0) pose.lean = Math.max(pose.lean, Math.min(FURTHEST, pose.lean + short * BACK))
+    applyPose(rig, pose)
+  }
 }

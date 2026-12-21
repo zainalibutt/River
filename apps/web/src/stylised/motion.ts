@@ -25,6 +25,10 @@ const CHANNELS = [
   'hold', 'tip',
   // How far the hand is out for its drink, wherever at the table that player's drink stands.
   'reach',
+  // The weight on one side of the seat or the other, in metres to the sitter's left.
+  'shift',
+  // How far the right fingers are drumming, and where in the roll of them they are.
+  'drum', 'roll',
 ] as const // biome-ignore format: grouped by limb
 
 export type Channel = (typeof CHANNELS)[number]
@@ -34,13 +38,14 @@ export type Keys = readonly (readonly [time: number, values: Partial<Pose>])[]
 export type GestureName =
   | 'peek' | 'check' | 'bet' | 'fold' | 'allin' | 'win' | 'winBig' | 'lose' | 'bust'
   | 'think' | 'riffle' | 'nod' | 'reveal' | 'greet' | 'cuffs' | 'glasses' | 'stretch'
-  | 'laugh' | 'chat' | 'listen' | 'scoff' | 'sip' | 'wince'
+  | 'laugh' | 'chat' | 'listen' | 'scoff' | 'sip' | 'wince' | 'betBig' | 'drum' | 'watch'
   | 'deal' | 'burn' | 'sweep' | 'pushL' | 'pushR' | 'shuffle' // biome-ignore format: list
 
 /** When a hand is on an object, so props and fingers move as one thing. Seconds. */
 export const CONTACT = {
-  bet: { grip: 0.62, release: 1.32 },
-  allin: { grip: 0.72, release: 1.5 },
+  bet: { grip: 0.4, release: 0.84 },
+  betBig: { grip: 0.7, release: 1.36 },
+  allin: { grip: 0.92, release: 1.74 },
   fold: { grip: 0.42, release: 0.78 },
   reveal: { grip: 0.45, release: 1.0 },
   win: { grip: 0.95, release: 1.85 },
@@ -87,16 +92,28 @@ export const GESTURES: Record<GestureName, Keys> = {
     [0.86, { ry: 0.012, rz: 0.05, rc: 0.5, hp: 1 }],
     [1.25, {}],
   ],
-  // Reach, close on the stack, carry it low across the line, let go, come home.
+  // An open palm set behind the chips, and one push: the eyes drop first, the back follows the hand,
+  // and the head is the last thing home.
   bet: [
     [0, {}],
-    [0.42, { rx: 0.0, ry: 0.035, rz: 0.05, rp: 8, rg: 0.1, hp: 9, gp: 10, gy: -6, lean: 2 }],
-    [0.62, { rx: 0.0, ry: 0.012, rz: 0.045, rp: 12, rg: 0.85, rc: 0.15, hp: 10, gp: 12, gy: -6, lean: 3 }],
-    [0.8, { rx: 0.015, ry: 0.034, rz: 0.08, rp: 10, rg: 0.9, rc: 0.15, hp: 8, gp: 8, lean: 6 }],
-    [1.22, { rx: 0.07, ry: 0.016, rz: 0.235, rp: 10, rg: 0.9, rc: 0.15, hp: 5, gp: 7, lean: 11 }],
-    [1.36, { rx: 0.07, ry: 0.03, rz: 0.235, rp: 2, rg: 0.1, lean: 10, hp: 2 }],
-    [1.62, { rx: 0.05, ry: 0.055, rz: 0.17, rp: -6, rg: 0, lean: 6 }],
-    [2.15, {}],
+    [0.2, { rx: 0.01, ry: 0.06, rz: 0.0, rp: -24, rc: 0.12, hp: 5, gp: 10, gy: -6, lean: 1, shift: -0.006 }],
+    [0.4, { rx: 0.01, ry: 0.04, rz: 0.02, rp: -56, rw: 4, rc: 0.1, hp: 8, gp: 10, gy: -6, lean: 2, shift: -0.01 }],
+    [0.84, { rx: 0.07, ry: 0.03, rz: 0.2, rp: -60, rw: 6, rc: 0.05, hp: 4, gp: 4, lean: 10, twist: 5, shift: 0.006 }],
+    [1.0, { rx: 0.07, ry: 0.06, rz: 0.17, rp: -34, rw: 4, rc: 0.2, hp: 1, lean: 8, twist: 4 }],
+    [1.3, { rx: 0.02, ry: 0.035, rz: 0.04, rp: -8, rc: 0.24, lean: 0.5 }],
+    [1.5, { rc: 0.12, lean: -1.4, hp: -1 }],
+    [1.95, {}],
+  ],
+  // The same with something riding on it: the chips are weighed up, squared, and driven in with the shoulder.
+  betBig: [
+    [0, {}],
+    [0.3, { rx: 0.01, ry: 0.05, rz: 0.01, rp: -12, rc: 0.2, hp: 9, gp: 12, gy: -7, lean: -1.5, shift: -0.018, tight: 0.35 }],
+    [0.7, { rx: 0.01, ry: 0.04, rz: 0.02, rp: -58, rw: 4, rc: 0.08, hp: 9, gp: 11, gy: -6, lean: 3, shift: -0.02, shrug: 2, tight: 0.5, furrow: 0.25 }],
+    [1.36, { rx: 0.07, ry: 0.03, rz: 0.2, rp: -62, rw: 8, rc: 0.04, hp: -2, gp: -2, lean: 14.5, twist: 8, shift: 0.014, shrug: 1, tight: 0.5, furrow: 0.2 }],
+    [1.56, { rx: 0.07, ry: 0.035, rz: 0.19, rp: -52, rw: 8, rc: 0.08, hp: -3, gp: -2, lean: 14, twist: 7, shift: 0.014, tight: 0.4 }],
+    [1.8, { rx: 0.05, ry: 0.07, rz: 0.12, rp: -22, rc: 0.24, hp: -3, lean: 6, twist: 3, shift: 0.006 }],
+    [2.15, { rx: 0.01, ry: 0.03, rz: 0.02, rc: 0.2, lean: -2.5, hp: -3, shrug: -2, browUpR: 0.25 }],
+    [2.9, {}],
   ],
   // The cards are flicked in, then the player sits back out of the hand.
   fold: [
@@ -109,15 +126,17 @@ export const GESTURES: Record<GestureName, Keys> = {
     [2.8, { lean: -4, hy: 4, tight: 0.3 }],
     [3.6, {}],
   ],
+  // Everything: a breath held at the far side of the chair, both palms down, and the whole back behind them.
   allin: [
     [0, {}],
-    [0.35, { lean: -4, hp: -3, furrow: 0.5, lid: 0.12, shrug: 3, tight: 0.6, squint: 0.3 }],
-    [0.72, { ...both({ rx: 0.0, ry: 0.016, rz: 0.04, rp: 8, rw: -12, rc: 0.1 }), lean: 4, hp: 8, gp: 8, furrow: 0.7 }],
-    [1.5, { ...both({ rx: 0.045, ry: 0.016, rz: 0.25, rp: 4, rw: -14, rc: 0.08 }), lean: 15, hp: -2, gp: 4, furrow: 0.8, shrug: 4 }],
-    [1.75, { ...both({ rx: 0.0, ry: 0.06, rz: 0.2, rp: -14, rw: -22, rc: 0 }), lean: 10, hp: -6, furrow: 0.6, browUpL: 0.3 }],
-    [2.6, { ...both({ rx: 0.0, ry: 0.0, rz: -0.02 }), lean: -5, hp: -6, browUpL: 0.7, tight: 0.6 }],
-    [3.8, { lean: -4, hp: -4, browUpL: 0.3, tight: 0.4 }],
-    [4.8, {}],
+    [0.42, { lean: -5, hp: -3, furrow: 0.5, lid: 0.12, shrug: 5, tight: 0.6, squint: 0.3 }],
+    [0.92, { ...both({ rx: 0.0, ry: 0.04, rz: 0.03, rp: -56, rw: -14, rc: 0.08 }), lean: 5, hp: 8, gp: 9, furrow: 0.7, shrug: 4, tight: 0.5 }],
+    [1.74, { ...both({ rx: 0.05, ry: 0.03, rz: 0.21, rp: -62, rw: -16, rc: 0.03 }), lean: 18, hp: -3, gp: 2, furrow: 0.8, shrug: 3, tight: 0.6 }],
+    [1.96, { ...both({ rx: 0.05, ry: 0.035, rz: 0.2, rp: -54, rw: -16, rc: 0.06 }), lean: 17.5, hp: -5, furrow: 0.6, browUpL: 0.3 }],
+    [2.3, { ...both({ rx: 0.0, ry: 0.07, rz: 0.12, rp: -20, rw: -12, rc: 0.22 }), lean: 8, hp: -6, browUpL: 0.5 }],
+    [2.9, { ...both({ rx: 0.0, ry: 0.0, rz: -0.02, rc: 0.15 }), lean: -6, hp: -6, browUpL: 0.7, tight: 0.6, shrug: -2 }],
+    [3.9, { lean: -5, hp: -4, browUpL: 0.3, tight: 0.4 }],
+    [4.9, {}],
   ],
   win: [
     [0, {}],
@@ -275,6 +294,24 @@ export const GESTURES: Record<GestureName, Keys> = {
     [2.94, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, lean: 2, twist: -4, reach: 1, hold: 1 }],
     [3.12, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, lean: 2, twist: -4, reach: 1 }],
     [3.7, {}],
+  ],
+  // Fingers rolled on the felt, little finger first, by somebody waiting.
+  drum: [
+    [0, {}],
+    [0.3, { ry: 0.006, rc: 0.16, drum: 0.4 }],
+    [0.6, { ry: 0.008, rc: 0.18, drum: 1, hy: -4, tight: 0.15 }],
+    [2.0, { ry: 0.008, rc: 0.18, drum: 1, hy: 3, tight: 0.15 }],
+    [2.4, { ry: 0.004, rc: 0.1, drum: 0 }],
+    [2.7, {}],
+  ],
+  // Something is happening down the table: in for a better look, and out again.
+  watch: [
+    [0, {}],
+    [0.25, { ...brows(0.55), lid: -0.08, hp: -3, lean: -1.5 }],
+    [0.9, { ...brows(0.35), lean: 5, hr: 4, hp: 1, part: 0.2, shift: 0.012 }],
+    [2.2, { ...brows(0.2), lean: 5.5, hr: 5, squint: 0.25, shift: 0.012 }],
+    [2.9, { lean: -2, hr: -1, tight: 0.3 }],
+    [3.8, {}],
   ],
   // Somebody else's bad beat, felt from across the table.
   // The dealer's are built below.
@@ -565,12 +602,30 @@ export interface Look {
 
 const HANDS = /^(r|l)(x|y|z|p|w|r|c|g)$/
 /** Channels that say where a thing is, not how big a gesture is: never scaled. */
-const PROPS = new Set<Channel>(['peel', 'hold', 'tip', 'reach'])
+const PROPS = new Set<Channel>(['peel', 'hold', 'tip', 'reach', 'drum', 'roll'])
 
-export function addGesture(pose: Pose, name: GestureName, t: number, manner: Manner): void {
+/** How far behind the hands the rest of a body runs, in seconds: a back, then a neck. Nobody moves all at once. */
+const TRAIL: Partial<Record<Channel, number>> = {
+  twist: 0.05,
+  tilt: 0.06,
+  shrug: 0.04,
+  shift: 0.03,
+  hp: 0.08,
+  hy: 0.09,
+  hr: 0.12,
+}
+const TRAILS = 0.12
+
+export function addGesture(
+  pose: Pose,
+  name: GestureName,
+  t: number,
+  manner: Manner,
+  trail = 0,
+): void {
   const keys = GESTURES[name]
   for (const channel of CHANNELS) {
-    const value = channelAt(keys, channel, t)
+    const value = channelAt(keys, channel, t - (TRAIL[channel] ?? 0) * trail)
     if (value !== 0)
       pose[channel] += HANDS.test(channel) || PROPS.has(channel) ? value : value * manner.size
   }
@@ -596,6 +651,23 @@ function blink(t: number, manner: Manner): number {
 const ease = (x: number) => {
   const c = Math.min(1, Math.max(0, x))
   return c * c * (3 - 2 * c)
+}
+
+/**
+ * How somebody sits between one shift in the chair and the next, from -1 to 1: still for a while,
+ * then over to somewhere else in about a second. People settle; they do not sway.
+ */
+function settled(seed: number, t: number, every: number): number {
+  const n = Math.floor(t / every)
+  const place = (i: number) => chance(seed, i) * 2 - 1
+  const start = (n + 0.5 * chance(seed + 1, n)) * every
+  return place(n - 1) + (place(n) - place(n - 1)) * ease((t - start) / 1.5)
+}
+
+/** In over two fifths of a breath, out over the rest: -1 empty, 1 full. */
+function breathing(turns: number): number {
+  const x = turns - Math.floor(turns)
+  return (x < 0.4 ? ease(x / 0.4) : 1 - ease((x - 0.4) / 0.6)) * 2 - 1
 }
 
 /** How long somebody takes to leave off what they were idly doing, in seconds. */
@@ -650,9 +722,10 @@ export function poseAt(
   let busy = 0
   for (const beat of beats) {
     const since = (t - beat.at) * manner.tempo
-    if (since > 0 && since < gestureLength(beat.gesture)) {
-      addGesture(pose, beat.gesture, since, manner)
-      busy = 1
+    const length = gestureLength(beat.gesture)
+    if (since > 0 && since < length + TRAILS) {
+      addGesture(pose, beat.gesture, since, manner, 1)
+      busy = Math.max(busy, ease(since / 0.4) * ease((length - since) / 0.4))
     }
   }
 
@@ -680,14 +753,18 @@ export function poseAt(
 
   // Breath, and the slow drift of somebody who is not a statue. The rates share no factor.
   const p = manner.seed * 1.7
-  const breath = Math.sin((t * 2 * Math.PI) / manner.breath + p)
   const still = 1 - 0.5 * busy
-  pose.shrug += breath * 1.1
-  pose.lean += breath * 0.5 + Math.sin(t * 0.31 + p) * 0.9 * still
-  pose.twist += Math.sin(t * 0.23 + p * 2) * 1.6 * still
-  pose.tilt += Math.sin(t * 0.19 + p * 3) * 1.1 * still
-  pose.hr += Math.sin(t * 0.41 + p) * 1.3 * still
-  pose.hp += Math.sin(t * 0.53 + p * 2) * 0.9 - breath * 0.4
+  const breath = breathing(t / manner.breath + p) * still
+  const seat = settled(manner.seed + 21, t, 11)
+  pose.shrug += breath * 1.3
+  pose.lean +=
+    breath * 0.6 + (settled(manner.seed + 23, t, 13) * 2.2 + Math.sin(t * 0.31 + p) * 0.3) * still
+  pose.twist += (settled(manner.seed + 25, t, 9) * 3 + Math.sin(t * 0.23 + p * 2) * 0.5) * still
+  pose.tilt += (seat * 2 + Math.sin(t * 0.19 + p * 3) * 0.3) * still
+  pose.shift += seat * 0.014 * still
+  pose.hr += (settled(manner.seed + 27, t, 7) * 2.4 + Math.sin(t * 0.41 + p) * 0.5) * still
+  pose.hp += Math.sin(t * 0.53 + p * 2) * 0.5 - breath * 0.4
+  pose.roll = t * 11
   pose.rc += Math.max(0, Math.sin(t * 0.9 + p)) * 0.06
   pose.lc += Math.max(0, Math.sin(t * 0.7 + p * 2)) * 0.06
 

@@ -55,7 +55,8 @@ const SOLO: Readonly<Record<string, Shot>> = {
   front: { at: [0, 1.22, 1.75], aim: [0, 0.98, 0.1], fov: 38 },
   face: { at: [0.22, 1.25, 0.85], aim: [0, 1.2, 0.02], fov: 30 },
   eyes: { at: [0.06, 1.27, 0.55], aim: [0, 1.235, 0.0], fov: 20 },
-  profile: { at: [0.75, 1.24, 0.05], aim: [0, 1.22, 0.0], fov: 24 },
+  profile: { at: [0.95, 1.24, 0.09], aim: [0, 1.23, 0.07], fov: 24 },
+  quarter: { at: [0.68, 1.25, 0.72], aim: [0, 1.22, 0.05], fov: 24 },
   side: { at: [1.85, 1.1, 0.35], aim: [0, 0.88, 0.25], fov: 38 },
   threequarter: { at: [1.1, 1.35, 1.35], aim: [0, 0.95, 0.12], fov: 38 },
   hands: { at: [0.35, 1.3, 0.95], aim: [-0.03, 0.82, 0.5], fov: 34 },
@@ -133,6 +134,12 @@ for (const seat of SEATS) {
     at: [...fromSeat(seat.index, -0.62, 1.32, 1.15)],
     aim: [...fromSeat(seat.index, -0.02, 0.92, 0.35)],
     fov: 44,
+  }
+  // Low over the felt, where a hand meets its chips.
+  SEAT_SHOTS[`h${seat.index}`] = {
+    at: [...fromSeat(seat.index, 0.34, 1.0, 1.12)],
+    aim: [...fromSeat(seat.index, -0.1, 0.84, 0.66)],
+    fov: 40,
   }
 }
 

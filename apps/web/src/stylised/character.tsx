@@ -8,7 +8,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { STYLISED_CAST, type StylisedId } from './cast'
 import { type Beat, dry, type Look, type Pose, poseAt, SIP_AT } from './motion'
 import { HOLD, makeDrink, makeHolder, SAUCER, SHARED, settle, TIP } from './props'
-import { applyPose, createRig, FELT, RAIL } from './rig'
+import { applyPose, brace, createRig, FELT, type Push, palmOf, RAIL } from './rig'
 
 export interface Clock {
   /** Seconds into the performance. */
@@ -86,6 +86,8 @@ export interface CharacterProps {
   drinkAt?: { x: number; z: number } | null
   /** Where the right hand holds things, filled each frame for the chips to follow. */
   hand?: Grip | undefined
+  /** The chips the hands are pushing at a moment, if any. */
+  push?: ((t: number) => Push | null) | undefined
 }
 
 /**
@@ -108,6 +110,7 @@ export function Character({
   looks,
   onPose,
   hand,
+  push,
   drinkAt: place = BY_HAND,
 }: CharacterProps) {
   const member = STYLISED_CAST[id]
@@ -219,14 +222,10 @@ export function Character({
     return thumb === undefined || first === undefined ? null : ([thumb, first] as const)
   }, [body])
 
-  /** The middle of the right palm, where a held pile's top sits. */
+  /** The middle of a palm, against which chips are pushed. */
   const palm = (into: THREE.Vector3) => {
     body.updateMatrixWorld(true)
-    const arm = rig.arms.r
-    arm.hand.getWorldPosition(into)
-    arm.hand.getWorldQuaternion(held.turn)
-    held.along.copy(arm.outAxis).applyQuaternion(held.turn)
-    into.addScaledVector(held.along, 0.045)
+    palmOf(rig, 'r', into)
   }
 
   useFrame(() => {
@@ -298,13 +297,18 @@ export function Character({
     }
     if (hand !== undefined) {
       palm(hand.at)
-      // Chips taken off a stack hang under the fingers: the palm rises over all of them, a column
-      // as tall as the table allows included, instead of closing round the top few.
-      const short = FELT + hand.under + PALM - hand.at.y
-      if (hand.under > 0 && short > 0) {
-        pose.ry += Math.min(LIFT, short)
-        applyPose(rig, pose)
+      const pushed = push?.(clock.current.now) ?? null
+      if (pushed !== null && pushed.w > 0) {
+        brace(rig, pose, pushed, hand.under)
         palm(hand.at)
+      } else if (hand.under > 0) {
+        // On the way there and back the hand goes over what is still standing, not through it.
+        const short = FELT + hand.under + PALM - hand.at.y
+        if (short > 0) {
+          pose.ry += Math.min(LIFT, short)
+          applyPose(rig, pose)
+          palm(hand.at)
+        }
       }
       if (fingers !== null) {
         fingers[0].getWorldPosition(hand.pinch)
@@ -350,9 +354,9 @@ export function Character({
 }
 
 const UP = THREE.Object3D.DEFAULT_UP
-/** From the middle of the palm down to the top of what it holds: the fingers' thickness. */
-export const PALM = 0.014
-/** The most the arm will rise for a pile: past this the chips are pushed, not carried high. */
+/** From the middle of the palm down to the top of what it passes over. */
+const PALM = 0.014
+/** The most the arm will rise for a pile. */
 const LIFT = 0.16
 /** Where a drink stands for somebody sitting alone: on the rail, by the right hand. */
 const BY_HAND = { x: -0.34, z: 0.4 }

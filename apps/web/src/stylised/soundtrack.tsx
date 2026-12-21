@@ -4,8 +4,11 @@ import { useFrame } from '@react-three/fiber'
 import { type RefObject, useEffect, useMemo, useRef } from 'react'
 import { tableSound } from '@/lib/table-sound'
 import type { Clock } from './character'
-import { due, score, startTrain } from './sound'
+import { due, type Hit, score, startTrain } from './sound'
 import type { Act } from './stage'
+import { sound, type Voice } from './voices'
+
+const made = (effect: Hit['effect']): effect is `made:${Voice}` => effect.startsWith('made:')
 
 /** Plays the hand's sounds as the clock passes them, and keeps the train running underneath. */
 export function Soundtrack({ hand, clock }: { hand: readonly Act[]; clock: RefObject<Clock> }) {
@@ -41,7 +44,18 @@ export function Soundtrack({ hand, clock }: { hand: readonly Act[]; clock: RefOb
     }
     const from = last.current ?? now
     last.current = now
-    for (const hit of due(hits, from, now)) tableSound.play(hit.effect, hit.volume)
+    const out = tableSound.output()
+    const heard = out !== null && out.context.state === 'running' && !tableSound.isMuted()
+    for (const hit of due(hits, from, now)) {
+      if (!made(hit.effect)) tableSound.play(hit.effect, hit.volume)
+      else if (heard)
+        sound(out.context, out.master, hit.effect.slice(5) as Voice, out.context.currentTime, {
+          volume: hit.volume,
+          pan: hit.pan,
+          length: hit.length,
+          seed: hit.at,
+        })
+    }
   })
   return null
 }
