@@ -87,6 +87,9 @@ def export(name: str, folder: str) -> None:
     for part, ob in made:
         kind, *rest = ob.name.split(".")[1:]
         points, index, normals = corners(ob.evaluated_get(graph), ob.matrix_world)
+        if part is None and kind == "white":    # a wet ball is round all over, whatever its painted rings do
+            normals = points[index] - np.array(ob.matrix_world.translation)
+            normals /= np.linalg.norm(normals, axis=1, keepdims=True)
         weights = np.zeros((len(points), len(BONES)), "f4")
         if part is None:
             weights[:, BONES.index(f"{'lid' if kind in ('lid', 'lash') else 'eye'}.{rest[0]}")] = 1

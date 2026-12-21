@@ -189,7 +189,7 @@ def person(look: Look) -> tuple[dict, list[Part]]:
     def front(p):                       # inside is the front half
         return p[..., 1] - j["chest"][1]
 
-    neck = Solid("neck", capsule(tuple(j["neck"] + v(0, 0.022, -0.07)), tuple(j["head"] + v(0, 0.012, 0.02)), 0.056 * look.neck, 0.050 * look.neck))
+    neck = Solid("neck", capsule(tuple(j["neck"] + v(0, 0.018, -0.07)), tuple(j["head"] + v(0, 0.004, 0.02)), 0.057 * look.neck, 0.052 * look.neck))
 
     # ---- head: authored in its own small space and dropped onto the neck
     hs, ho = look.head, j["head"] + v(0, -0.018, 0.108 * look.head)
@@ -370,7 +370,7 @@ def person(look: Look) -> tuple[dict, list[Part]]:
         # Bare from the shoulder to the fingertips, so it is one surface with no seam to hide.
         limbs = [s for side in "lr" for s in arm(look, j, side, BARE)]
         fingers = [s for side in "lr" for s in hand_solids(side, j, look)]
-        f = union(cut(torso, hem(cz - 0.02)), neck.field, *[s.field for s in limbs], k=0.03)
+        f = union(cut(torso, hem(cz - 0.02)), grow(neck.field, -0.0040), *[s.field for s in limbs], k=0.03)
         hands = union(blend([s for s in fingers if s.bone.endswith("l")], 0.007), blend([s for s in fingers if s.bone.endswith("r")], 0.007))
         add("arms", "skin", union(f, hands, k=0.012), 0.0036, body + [neck] + limbs + fingers, 4200, 0.006, "skin")
     else:

@@ -11,11 +11,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from field import Field, both, box, capsule, cut, ellipsoid, grow, mirrored, plane, prism, rotation, union
+from field import Field, both, box, capsule, cut, ellipsoid, grow, mirrored, plane, prism, rotation, smax, union
 from look import Look, lin, v
 
 CRANIUM = ((0, 0.016, 0.046), (0.0735, 0.090, 0.080))
-EYE = (0.0325, -0.0625, 0.002)
+EYE = (0.0325, -0.0600, 0.002)
 EYE_R = 0.0205
 
 
@@ -31,45 +31,141 @@ def smooth(x):
 # --------------------------------------------------------------------------- skull
 
 def nose_tip(look: Look) -> np.ndarray:
-    return v(0, -0.1025 - 0.0080 * look.nose, -0.0270 - look.nose_long / 1000)
+    return v(0, -0.1015 - 0.0072 * look.nose, -0.0275 - look.nose_long / 1000)
+
+
+def drawn(points) -> tuple[np.ndarray, np.ndarray]:
+    """A line through (height, value) points with its corners rubbed off."""
+    z, y = np.array(sorted(points)).T
+    at = np.linspace(-0.150, 0.150, 601)
+    line = np.interp(at, z, y)
+    soft = np.exp(-(np.linspace(-0.012, 0.012, 49) / 0.0042) ** 2)
+    padded = np.pad(line, 24, mode="edge")
+    return at, np.convolve(padded, soft / soft.sum(), mode="valid")
+
+
+def profile(look: Look):
+    """The line of the face seen from the side, without the nose: how far forward it stands at each height."""
+    fl, out, ridge = look.long, look.chin_out / 1000, look.ridge - 1
+    return drawn([(0.102, -0.0420), (0.092, -0.0560), (0.081, -0.0680), (0.066, -0.0795), (0.050, -0.0855),
+                  (0.028, -0.0888 - 0.0040 * ridge), (0.010, -0.0838), (-0.012, -0.0850), (-0.034 * fl, -0.0885),
+                  (-0.046 * fl, -0.0905), (-0.0605 * fl, -0.0900), (-0.071 * fl, -0.0880), (-0.081 * fl, -0.0835 - 0.4 * out),
+                  (-0.095 * fl, -0.0870 - out), (-0.106 * fl, -0.0840 - out), (-0.120 * fl, -0.0700 - out)])
+
+
+def breadth(look: Look):
+    """Half the width of the face at each height."""
+    w, fl, jaw, chin = look.wide, look.long, 0.45 + 0.55 * look.jaw, 0.45 + 0.55 * look.chin
+    return drawn([(0.102, 0.0360), (0.092, 0.0470), (0.081, 0.0560), (0.066, 0.0640 * w), (0.045, 0.0670 * w), (0.015, 0.0680 * w),
+                  (-0.012, 0.0690 * w), (-0.032 * fl, 0.0665 * w), (-0.052 * fl, 0.0605 * w * (0.4 + 0.6 * jaw)),
+                  (-0.072 * fl, 0.0530 * w * jaw), (-0.088 * fl, 0.0460 * w * (jaw + chin) / 2), (-0.104 * fl, 0.0385 * chin), (-0.120 * fl, 0.0320 * chin)])
+
+
+def loft(line, wide) -> Field:
+    """Ovals stacked up the face: each as wide and as far forward as the two lines say at that height."""
+
+    def f(p):
+        z = p[..., 2]
+        front, half = -np.interp(z, *line), np.interp(z, *wide)
+        x, y = p[..., 0], p[..., 1]
+        deep = np.where(y < 0, front, 0.050)
+        k0 = np.hypot(x / half, y / deep)
+        k1 = np.hypot(x / half**2, y / deep**2)
+        flat = np.where(k1 < 1e-9, -half, k0 * (k0 - 1) / np.maximum(k1, 1e-9))
+        return np.maximum(flat * 0.92, np.abs(z + 0.014) - 0.114)
+
+    return f
+
+
+def swell(base: Field, *lumps) -> Field:
+    """Raise or sink the surface softly, both sides alike: (centre, reach, height in millimetres)."""
+
+    def f(p):
+        d = base(p)
+        q = np.stack([np.abs(p[..., 0]), p[..., 1], p[..., 2]], -1)
+        for centre, reach, height in lumps:
+            if height:
+                e = (q - np.array(centre)) / np.array(reach)
+                d = d - height / 1000 * np.exp(-np.einsum("...i,...i->...", e, e))
+        return d
+
+    return f
+
+
+def nose(look: Look, line) -> Field:
+    """A wedge that grows out of the brow, a tip, two wings and the strip between them."""
+    tip = nose_tip(look)
+    foot = tip[2] - 0.0095
+    root = 0.013
+    skin = float(np.interp(foot, *line))
+
+    def wedge(p):
+        z = p[..., 2]
+        t = np.clip((root - z) / (root - tip[2]), 0, 1.25)
+        base = np.interp(z, *line) + 0.004
+        # Straight down the bone, a touch of a dip above the tip, and whatever bump the family passed on.
+        front = np.interp(0.010, *line) + 0.0005 + (tip[1] + 0.0030 - np.interp(0.010, *line)) * t**1.04
+        front = front - 0.0026 * look.nose_bump * np.exp(-(((t - 0.42) / 0.20) ** 2))
+        out = np.maximum(base - front, 0.0015)
+        half = 0.0070 + 0.0042 * smooth(t) * look.nose_wide
+        x, y = p[..., 0], p[..., 1] - base
+        k0 = np.hypot(x / half, y / out)
+        k1 = np.hypot(x / half**2, y / out**2)
+        d = k0 * (k0 - 1) / np.maximum(k1, 1e-6)
+        # The underside runs up from the lip to the tip.
+        under = foot + 0.0015 + 0.34 * (skin - p[..., 1]) - z
+        return smax(np.maximum(d * 0.85, z - root - 0.004), under * 0.9, 0.006)
+
+    n = look.nose_tip
+    s = union(wedge, ellipsoid((0, tip[1] + 0.0085 * n, tip[2]), (0.0102 * n, 0.0098 * n, 0.0090 * n)), k=0.007)
+    s = union(s, capsule((0, tip[1] + 0.0085, tip[2] - 0.0040), (0, skin + 0.002, foot + 0.0015), 0.0042, 0.0046), k=0.006)
+    wing = 0.0112 * look.nose_wide
+    s = union(s, mirrored(ellipsoid((wing, skin - 0.0035, tip[2] - 0.0025), (0.0052 + 0.0012 * look.nose_wide, 0.0092, 0.0068))), k=0.005)
+    return cut(s, mirrored(ellipsoid((0.0058 * look.nose_wide, (tip[1] + skin) / 2 + 0.0010, foot + 0.0022), (0.0030, 0.0050, 0.0036))), k=0.0022)
+
+
+def bare(look: Look) -> Field:
+    """The egg of the head: cranium and face, with nothing on it yet. Hair grows from this."""
+    face = loft(profile(look), breadth(look))
+    # The underside of the jaw, rising from the chin to below the ear.
+    chin = v(0, -0.074 - look.chin_out / 1000, -0.1110 * look.long)
+    face = both(face, lambda p: ((chin[2] + 0.40 * (p[..., 1] - chin[1])) - p[..., 2]) * 0.93, k=0.020)
+    return union(ellipsoid(*CRANIUM), face, k=0.018)
 
 
 def skull(look: Look) -> Field:
-    """The head with its mouth shut and its eyes covered: what everything else is laid on."""
-    w, fl, jw, out = look.wide, look.long, look.jaw, look.chin_out / 1000
-    r = eye_r(look)
-    s = union(ellipsoid(*CRANIUM), ellipsoid((0, -0.020, -0.008 * fl), (0.0620 * w, 0.062, 0.080 * fl)), k=0.035)
-    s = union(s, mirrored(capsule((0.049 * jw, 0.002, -0.046 * fl), (0.015 * jw, -0.060 - out, -0.094 * fl), 0.0200, 0.0160)), k=0.034)
-    s = union(s, mirrored(ellipsoid((0.0385 * w, -0.052, -0.033 * fl), (0.0235 * look.cheek, 0.0240, 0.0225 * look.cheek))), k=0.026)
-    s = union(s, mirrored(ellipsoid((0.0530 * w, -0.040, -0.0120), (0.0180 * look.cheekbone, 0.0220, 0.0115))), k=0.020)
-    s = union(s, ellipsoid((0, -0.071, -0.057 * fl), (0.0330, 0.0185, 0.0240)), k=0.024)
-    s = union(s, ellipsoid((0, -0.069 - out, -0.0955 * fl), (0.0205 * look.chin, 0.0170, 0.0145 * look.chin)), k=0.018)
-    if look.cleft:
-        s = cut(s, capsule((0, -0.093 - out, -0.104 * fl), (0, -0.092 - out, -0.089 * fl), 0.0022 * look.cleft), k=0.008)
-    s = cut(s, mirrored(ellipsoid((EYE[0], -0.0990, EYE[2] + 0.001), (0.0245, 0.0215, 0.0190))), k=0.016)
-    s = union(s, mirrored(capsule((0.0120, -0.0810, 0.0270), (0.0500, -0.0640, 0.0300), 0.0100 * look.ridge, 0.0085)), k=0.018)
-    # The ball of the eye under the skin.
-    s = union(s, mirrored(ellipsoid(EYE, (r * 1.20, r * 1.17, r * 1.21))), k=0.008)
+    """The head with its mouth shut and its eyes covered: what everything else is laid on.
 
-    tip = nose_tip(look)
-    s = union(s, capsule((0, -0.0810, 0.0190), tuple(tip + v(0, 0.004, 0.002)), 0.0070, 0.0095), k=0.013)
-    if look.nose_bump:
-        s = union(s, ellipsoid((0, -0.0935, -0.004), (0.0062, 0.0062 + 0.004 * look.nose_bump, 0.0120)), k=0.008)
-    s = union(s, ellipsoid(tuple(tip), (0.0118 * look.nose_tip, 0.0105 * look.nose_tip, 0.0100 * look.nose_tip)), k=0.007)
-    s = union(s, mirrored(ellipsoid((0.0122 * look.nose_wide, tip[1] + 0.0130, tip[2] - 0.0010),
-                                    (0.0078 * (0.5 + 0.5 * look.nose_wide), 0.0105, 0.0075))), k=0.006)
-    s = cut(s, mirrored(ellipsoid((0.0066 * look.nose_wide, tip[1] + 0.0085, tip[2] - 0.0098), (0.0034, 0.0050, 0.0032))), k=0.0025)
-    # The gutter between nose and lip, and the line a lifetime of smiling leaves.
-    s = cut(s, capsule((0, -0.0990, -0.0430 * fl), (0, -0.0985, -0.0500 * fl), 0.0030), k=0.006)
+    Two lines are drawn, the face from the side and the face from the front, and the rest is
+    low relief laid over the ovals between them. Nothing here is a ball stuck on a ball.
+    """
+    fl, r, line = look.long, eye_r(look), profile(look)
+    s = bare(look)
+    bone, apple = look.cheekbone - 1, look.cheek - 1
+    s = swell(s,
+              ((EYE[0] - 0.006, -0.0800, EYE[2] + 0.001), (0.0160, 0.026, 0.0140), -3.2),         # the socket
+              ((0.0145, -0.0850, 0.0050), (0.0070, 0.020, 0.0110), -2.4),                           # and its inner corner
+              ((0.0300, -0.0800, 0.0275), (0.0240, 0.030, 0.0080), 1.4 + 2.6 * (look.ridge - 0.6)),  # the brow
+              ((0.0515, -0.0560, -0.0110), (0.0170, 0.030, 0.0190), 2.8),                           # full beside the eye
+              ((0.0520, -0.0420, -0.0120), (0.0180, 0.026, 0.0120), 0.6 + 3.0 * bone),              # the cheekbone
+              ((0.0360, -0.0720, -0.0270), (0.0200, 0.028, 0.0175), 2.0 + 7.0 * apple),             # the apple of the cheek
+              ((0.0480, -0.0480, -0.0500 * fl), (0.0170, 0.030, 0.0180), -0.6 + 5.0 * min(apple, 0.1)),
+              ((0.0, -0.0905, -0.0480 * fl), (0.0036, 0.020, 0.0060), -1.1),                        # the gutter above the lip
+              ((0.0, -0.0850, -0.0800 * fl), (0.0160, 0.020, 0.0060), -0.8),                        # and the fold below it
+              ((0.0, -0.0900, -0.0960 * fl), (0.0024, 0.020, 0.0070), -1.3 * look.cleft))
+    # The ball of the eye under the skin.
+    s = union(s, mirrored(ellipsoid(EYE, (r * 1.18, r * 1.15, r * 1.18))), k=0.020)
+    s = union(s, nose(look, line), k=0.007)
     if look.folds:
-        s = cut(s, mirrored(capsule((0.0175 * look.nose_wide, -0.0945, tip[2] - 0.002), (0.0345 * look.mouth, -0.0850, -0.0570 * fl),
-                                    0.0022 * look.folds, 0.0010)), k=0.007)
+        tip = nose_tip(look)
+        s = cut(s, mirrored(capsule((0.0185 * look.nose_wide, -0.0925, tip[2] - 0.004), (0.0345 * look.mouth, -0.0835, -0.0560 * fl),
+                                    0.0014 * look.folds, 0.0006)), k=0.009)
 
     e, lean = look.ear, rotation(-10, 0, -24)
-    at = v(0.0745 * (0.55 + 0.45 * w), 0.012, -0.004)
-    ear = cut(ellipsoid(tuple(at), (0.0078, 0.0195 * e, 0.0290 * e), lean),
-              ellipsoid(tuple(at + v(0.0070, -0.0030, 0.0020)), (0.0062, 0.0115 * e, 0.0180 * e), lean), k=0.004)
-    return union(s, mirrored(ear), k=0.007)
+    at = v(0.0735 * (0.45 + 0.55 * look.wide), 0.014, -0.004)
+    ear = cut(ellipsoid(tuple(at), (0.0072, 0.0180 * e, 0.0280 * e), lean),
+              ellipsoid(tuple(at + v(0.0066, -0.0030, 0.0020)), (0.0056, 0.0105 * e, 0.0175 * e), lean), k=0.004)
+    return union(s, mirrored(ear), k=0.008)
 
 
 def front_of(f: Field, x: float, z: float) -> float:
@@ -146,7 +242,9 @@ def head(look: Look, mouth: Mouth) -> Field:
         return np.maximum(d, p[..., 1] - c[1] + 0.2 * r)
 
     def slot(p):
-        return np.max([np.abs(p[..., 2] - mouth.line(p[..., 0])) - 0.0017, np.abs(p[..., 0]) - mouth.half * 0.93,
+        # Narrowing to nothing at the corners, or a smile pulls them into notches.
+        thin = 0.0003 + 0.0014 * np.clip(1 - (np.abs(p[..., 0]) / (mouth.half * 0.90)) ** 3, 0, 1)
+        return np.max([np.abs(p[..., 2] - mouth.line(p[..., 0])) - thin, np.abs(p[..., 0]) - mouth.half * 0.88,
                        p[..., 1] - mouth.front - 0.018], axis=0)
 
     s = cut(skull(look), mirrored(ellipsoid(EYE, (r * 1.085,) * 3)), k=0.0006)
@@ -192,9 +290,9 @@ def brows(look: Look) -> Field:
 
 # --------------------------------------------------------------------------- hair
 
-def on_head(x: float, angle: float, lift: float) -> np.ndarray:
+def over_cranium(x: float, angle: float) -> np.ndarray:
     """A point over the cranium: x across, angle from the forehead (0) over the top (90) to the nape (180)."""
-    c, r = v(*CRANIUM[0]), v(*CRANIUM[1]) + lift
+    c, r = v(*CRANIUM[0]), v(*CRANIUM[1])
     across = np.clip(x / r[0], -0.995, 0.995)
     ring, a = np.sqrt(1 - across**2), np.radians(angle)
     return c + v(x, -np.cos(a) * r[1] * ring, np.sin(a) * r[2] * ring)
@@ -239,13 +337,26 @@ def hair(look: Look) -> Field | None:
     style = look.hair
     if style in ("", "bald"):
         return None
-    w = look.wide
+    w, scalp = look.wide, bare(look)
 
     def cap(t):
-        return grow(ellipsoid(*CRANIUM), t)
+        return grow(scalp, t)
+
+    def settle(p, lift):
+        """The nearest place on this head to a point near it, and a lift off that."""
+        c, r = v(*CRANIUM[0]), v(*CRANIUM[1])
+        out = (p - c) / r**2
+        out /= np.linalg.norm(out)
+        for _ in range(8):
+            p = p - out * float(scalp(p[None])[0]) * 0.9
+        return p + out * lift
+
+    def on_head(x, angle, lift):
+        return settle(over_cranium(x, angle), lift)
 
     face = union(ellipsoid((0, -0.098, -0.010), (0.063 * w, 0.072, 0.092)), mirrored(ellipsoid((0.040 * w, -0.090, 0.042), (0.026, 0.058, 0.032))),
-                 mirrored(box((0.054, -0.074, -0.040), (0.026, 0.046, 0.060), 0.015)), k=0.012)
+                 mirrored(box((0.054, -0.074, -0.040), (0.026, 0.046, 0.060), 0.015)),
+                 mirrored(box((0.062, -0.040, -0.072), (0.034, 0.066, 0.060), 0.012)), k=0.012)
     ears = mirrored(ellipsoid((0.084, 0.006, -0.014), (0.032, 0.027 * look.ear, 0.036 * look.ear)))
     if style == "crop":
         return cut(cap(0.0070), face, ears, above(-0.030), k=0.005)
@@ -278,7 +389,7 @@ def hair(look: Look) -> Field | None:
             ring, big = np.sqrt(max(0, 1 - z * z)), rng.uniform(0.019, 0.029)
             at = v(np.cos(a) * ring * 0.090, 0.020 + np.sin(a) * ring * 0.098, 0.052 + z * 0.108)
             blobs.append(ellipsoid(tuple(at), (big, big * rng.uniform(0.8, 1.1), big * rng.uniform(0.7, 1.0)), rotation(*rng.uniform(0, 180, 3))))
-        mop = cut(union(cap(0.012), *blobs, k=0.006), box((0, -0.122, -0.034), (0.056, 0.066, 0.078), 0.02), ears, above(-0.040), k=0.006)
+        mop = cut(union(cap(0.012), *blobs, k=0.006), mirrored(box((0.060, -0.066, -0.050), (0.032, 0.062, 0.062), 0.016)), box((0, -0.122, -0.034), (0.056, 0.066, 0.078), 0.02), ears, above(-0.040), k=0.006)
         loose = [strand(curve(on_head(x, 42, 0.022), on_head(x * 1.3, 18, 0.034), on_head(x * 1.15 + d, 6, 0.014)), 0.0105, 0.0040)
                  for x, d in ((-0.034, 0.012), (0.008, -0.014), (0.040, 0.004))]
         return union(mop, *loose, k=0.004)
@@ -306,7 +417,7 @@ def hair(look: Look) -> Field | None:
             low, high = np.radians(24 if np.sin(a) < 0.2 else 4), np.radians(62)
             root = c + v(np.cos(a) * np.cos(low) * r[0], np.sin(a) * np.cos(low) * r[1], np.sin(low) * r[2])
             mid = c + v(np.cos(a) * np.cos(high) * (r[0] + 0.022), np.sin(a) * np.cos(high) * (r[1] + 0.022), np.sin(high) * (r[2] + 0.014))
-            locks.append(strand(curve(root, mid, knot + v(np.cos(a) * 0.016, np.sin(a) * 0.016, -0.026)), 0.0135, 0.0080))
+            locks.append(strand(curve(settle(root, 0.006), mid, knot + v(np.cos(a) * 0.016, np.sin(a) * 0.016, -0.026)), 0.0135, 0.0080))
         coil = [knot + v(np.cos(t) * (0.026 - 0.0011 * i), np.sin(t) * (0.026 - 0.0011 * i), -0.012 + 0.0018 * i)
                 for i, t in enumerate(np.linspace(0, 2 * np.pi * 1.9, 22))]
         wisps = [strand(curve(on_head(x, 34, 0.008), on_head(x * 1.3, 18, 0.016), on_head(x * 1.4, -6, 0.004)), 0.0050, 0.0016) for x in (-0.050, 0.048)]
@@ -361,7 +472,7 @@ def glasses(look: Look) -> tuple[Field | None, Field | None]:
     """Frame and lens."""
     if not look.glasses:
         return None, None
-    y = -0.1000
+    y = -0.0975
 
     def slab(t):
         return lambda p: np.abs(p[..., 1] - y) - t
@@ -417,7 +528,7 @@ def paint(look: Look, mouth: Mouth):
     shade = lin(look.colours["shade"]) if "shade" in look.colours else skin * v(0.50, 0.40, 0.42)
     deep = float(look.colours.get("shadow", "0.42"))
     r, inside, fl = eye_r(look), cavity(mouth), look.long
-    tip = nose_tip(look)
+    tip, solid = nose_tip(look), skull(look)
 
     def f(p):
         mirrored_p = np.stack([np.abs(p[..., 0]), p[..., 1], p[..., 2]], -1)
@@ -427,15 +538,16 @@ def paint(look: Look, mouth: Mouth):
             return np.exp(-np.einsum("...i,...i->...", d, d) / (radius * radius))
 
         out = np.tile(skin, (len(p), 1))
-        blood = look.blush * (near((0.043 * look.wide, -0.070, -0.026), 0.020) + 0.75 * near(tip, 0.013)
+        blood = look.blush * (near((0.042 * look.wide, -0.070, -0.032), 0.021) + 0.75 * near(tip, 0.013)
                               + 0.8 * near((0.080, 0.012, -0.004), 0.022) + 0.35 * near((0, -0.088, -0.096 * fl), 0.014))
         out += (warm - out) * np.clip(blood, 0, 0.8)[:, None]
         # Round the rim of the eye, deepest under the brow's side of it.
         d = mirrored_p - np.array(EYE)
         away = np.sqrt(np.einsum("...i,...i->...", d, d))
-        socket = np.exp(-((np.maximum(away - r, 0) / (r * 0.42)) ** 2)) * smooth((-0.052 - p[..., 1]) / 0.012)
+        ahead = smooth((-d[..., 1] / np.maximum(away, 1e-6) - 0.42) / 0.34)
+        socket = ahead * np.exp(-((np.maximum(away - r, 0) / (r * 0.42)) ** 2)) * smooth((-0.052 - p[..., 1]) / 0.012)
         out += (shade - out) * (socket * deep * (0.12 + 0.88 * smooth(0.35 + d[..., 2] / (1.1 * r))))[:, None]
-        rim = smooth(1 - (away - r * 1.085) / (r * 0.10)) * (away < r * 1.22)
+        rim = smooth(1 - (away - r * 1.085) / (r * 0.10)) * (away < r * 1.22) * ahead
         out += (shade * 0.55 - out) * (rim * 0.75)[:, None]
         if look.stubble:
             jaw = smooth((-0.030 - p[..., 2]) / 0.022) * smooth((0.020 - p[..., 1]) / 0.030) * smooth((p[..., 2] + 0.150) / 0.03)
@@ -443,8 +555,8 @@ def paint(look: Look, mouth: Mouth):
         # Under the jaw is out of the light in any room.
         under = smooth((-0.098 * fl - p[..., 2]) / 0.018) * smooth((0.03 - p[..., 1]) / 0.03)
         out *= (1 - 0.22 * under)[:, None]
-        slot = ((np.abs(p[..., 2] - mouth.line(p[..., 0])) < 0.0022) & (np.abs(p[..., 0]) < mouth.half * 0.95)
-                & (p[..., 1] > mouth.front + 0.0015) & (p[..., 1] < mouth.front + 0.03))
+        slot = ((np.abs(p[..., 2] - mouth.line(p[..., 0])) < 0.0022) & (np.abs(p[..., 0]) < mouth.half * 0.90)
+                & (solid(p) < -0.0022) & (p[..., 1] < mouth.front + 0.03))
         out[(inside(p) < 0.0008) | slot] = lin("3a0d10")
         return out
 

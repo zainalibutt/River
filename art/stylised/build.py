@@ -12,7 +12,7 @@ from look import Look, lin
 from person import person
 
 FINISH = {"cloth": (0.86, 0), "skin": (0.62, 0), "hair": (0.92, 0), "leather": (0.38, 0), "metal": (0.28, 1),
-          "satin": (0.42, 0), "glass": (0.08, 0), "eye": (0.38, 0), "glint": (0.05, 0), "lip": (0.34, 0)}
+          "satin": (0.42, 0), "glass": (0.08, 0), "eye": (0.66, 0), "glint": (0.05, 0), "lip": (0.34, 0)}
 
 COMMON = {"teeth": "f3ead8", "tongue": "a8444a", "freckles": "a8633f", "peak": "17131a"}
 
@@ -159,9 +159,9 @@ def lid(look: Look, radius, side):
     n = 20
     for k in range(n):
         t = k / (n - 1)
-        b = np.radians(-74 + (150 + 10 * look.wing) * t) * out_side
+        b = np.radians(-74 + (146 + 2 * look.wing) * t) * out_side
         flick = look.wing * max(0, (t - 0.78) / 0.22) ** 1.5
-        at = np.array([np.sin(b), -np.cos(b), 0]) * reach * (1.02 + 0.05 * t + 0.10 * flick) + np.array([0, 0, radius * 0.30 * flick])
+        at = np.array([np.sin(b), -np.cos(b), 0]) * reach * (1.050 + 0.02 * t + 0.03 * flick) + np.array([0, 0, radius * 0.10 * flick])
         thickness = radius * look.lash * (0.030 + 0.075 * np.sin(np.pi * min(1, t * 0.62 + 0.04))) * (1 if t < 0.94 else max(0.15, (1 - t) / 0.06))
         away = np.array([np.sin(b), -np.cos(b), 0])
         for q in range(ring):
@@ -170,8 +170,9 @@ def lid(look: Look, radius, side):
     for k in range(n - 1):
         for q in range(ring):
             a, b = k * ring + q, k * ring + (q + 1) % ring
-            web.append((a, b, b + ring, a + ring) if out_side > 0 else (a, a + ring, b + ring, b))
-    web += [tuple(range(ring))[::-1], tuple((n - 1) * ring + q for q in range(ring))]
+            web.append((a, a + ring, b + ring, b) if out_side > 0 else (a, b, b + ring, a + ring))
+    ends = [tuple(range(ring)), tuple((n - 1) * ring + q for q in range(ring))[::-1]]
+    web += ends if out_side > 0 else [end[::-1] for end in ends]
     lash = bpy.data.meshes.new(f"{look.name}.lash.{side}")
     lash.from_pydata([p.tolist() for p in loop], [], web)
     lash.materials.append(material("lash", look.colours.get("lash", "120c0e"), "hair"))
