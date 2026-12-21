@@ -392,8 +392,19 @@ export function looksFor(seat: number, hand: readonly Act[]): Look[] {
       else if (act.to === seat) add(act.at + late * 0.5, faceOf(act.seat))
       else if (act.gesture === 'laugh' || act.gesture === 'chat')
         add(act.at + late + 0.2, faceOf(act.seat))
-    } else if (act.seat !== seat) add(act.at + late, faceOf(act.seat))
-    else if (act.kind === 'turn') add(act.at, (seat + Math.floor(act.at)) % 2 ? POT : [0, FELT, 0])
+    } else if (act.seat !== seat) {
+      // Nobody at a table all looks at the same thing: some watch the chips, some the player, and
+      // now and then somebody looks down at what they are holding instead.
+      const mind = chance(seat * 3.7 + 1, Math.round(act.at * 10))
+      if (act.kind === 'bet' || act.kind === 'allin') {
+        if (mind < 0.6 || act.kind === 'allin')
+          add(act.at + late + 0.25, fromSeat(act.seat, PLACE.bet.x, FELT, PLACE.bet.z))
+        if (mind > 0.25) add(contact(act).release + 0.35 + late, faceOf(act.seat))
+      } else if (act.kind === 'turn' && mind > 0.82)
+        add(act.at + late, fromSeat(seat, PLACE.cards.x, FELT, PLACE.cards.z))
+      else if (act.kind !== 'turn' || mind > 0.12) add(act.at + late, faceOf(act.seat))
+    } else if (act.kind === 'turn')
+      add(act.at, (seat + Math.floor(act.at)) % 2 ? POT : [0, FELT, 0])
     else if (act.kind === 'bet' || act.kind === 'allin')
       // Then to whoever acts next: the chair on the left, and from the last chair, the viewer.
       add(contact(act).release + 0.3, faceOf(seat + 1 < SEATS.length ? seat + 1 : HERO))

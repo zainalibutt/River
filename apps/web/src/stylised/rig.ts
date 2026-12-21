@@ -226,11 +226,13 @@ function solveArm(rig: Rig, arm: Arm, pose: Pose) {
   arm.hand.quaternion.copy(qStep).invert().multiply(qHand)
   arm.fore.quaternion.copy(qUpper).invert().multiply(qFore)
 
-  const curl = r ? pose.rc : pose.lc
+  const held = r ? pose.rc : pose.lc
   const grip = r ? pose.rg : pose.lg
   arm.fingers.forEach((joints, f) => {
     // A pinch is made by the first two fingers; the others only follow.
     const share = f < 2 ? 1 : 0.55
+    // Nobody's fingers lie level: each rests a little more closed than the one before it.
+    const curl = held + (f - 1) * 0.035
     const bend = [
       curl * 62 + grip * 34 * share,
       curl * 72 + grip * 26 * share,
@@ -247,10 +249,10 @@ function solveArm(rig: Rig, arm: Arm, pose: Pose) {
   })
   arm.thumb.forEach((joint, i) => {
     // A pinch opens the thumb round to meet the fingers; a fist folds it across them.
-    const inward = (grip * ([20, 16, 18][i] ?? 0) - curl * ([34, 30, 34][i] ?? 0)) * RAD
+    const inward = (grip * ([20, 16, 18][i] ?? 0) - held * ([34, 30, 34][i] ?? 0)) * RAD
     joint.quaternion.setFromAxisAngle(arm.backAxis, inward * (r ? 1 : -1))
     joint.quaternion.multiply(
-      qStep.setFromAxisAngle(arm.curlAxis, (grip * 14 + curl * 16) * RAD * (i === 0 ? 1 : 0.4)),
+      qStep.setFromAxisAngle(arm.curlAxis, (grip * 14 + held * 16) * RAD * (i === 0 ? 1 : 0.4)),
     )
   })
 }

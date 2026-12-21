@@ -9,7 +9,7 @@
  */
 
 import type { SoundEffect } from '@/lib/table-sound'
-import { type Act, contact, fromSeat, HERO, SEATS, tempo } from './stage'
+import { type Act, contact, dealOrder, fromSeat, HERO, SEATS, tempo } from './stage'
 import type { Voice } from './voices'
 
 export interface Hit {
@@ -39,12 +39,14 @@ export function score(hand: readonly Act[]): Hit[] {
     pan = 'seat' in act && act.seat !== HERO ? fromSeat(act.seat, 0, 0, 0.7)[0] * 0.5 : 0
     switch (act.kind) {
       case 'deal': {
-        const seats = act.places?.length ?? SEATS.length + 1
-        // Two rounds off the top, one card a beat, as the cards are drawn leaving the hand.
-        for (let n = 0; n < seats * 2; n++) {
-          add(act.at + n * 0.16 + 0.2, 'card_deal', 0.6)
-          add(act.at + n * 0.16 + 0.44, 'made:land', 0.14)
-        }
+        // Two rounds off the top, one card a beat, and a beat's rest for an empty chair, as they are drawn.
+        for (const place of act.places ?? [...SEATS.map((seat) => seat.index), HERO])
+          for (const round of [0, 1]) {
+            const leaves = act.at + (dealOrder(place) + round * (SEATS.length + 1)) * 0.16
+            pan = place === HERO ? 0 : fromSeat(place, 0, 0, 0.7)[0] * 0.5
+            add(leaves + 0.04, 'card_deal', 0.6)
+            add(leaves + 0.42, 'made:land', 0.14)
+          }
         break
       }
       case 'board':

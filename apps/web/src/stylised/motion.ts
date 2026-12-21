@@ -644,9 +644,26 @@ const moment = (seed: number, n: number, every: number) =>
 function blink(t: number, manner: Manner): number {
   const n = Math.floor(t / manner.blinkEvery)
   const since = t - moment(manner.seed + 9, n, manner.blinkEvery)
-  if (since < 0 || since > 0.26) return 0
-  return since < 0.08 ? since / 0.08 : since < 0.12 ? 1 : (0.26 - since) / 0.14
+  return shutFor(since)
 }
+
+/** People blink as they finish something: the eyes let go with the hands. */
+const DONE: Partial<Record<GestureName, number>> = {
+  peek: 2.1,
+  bet: 1.02,
+  betBig: 1.7,
+  allin: 2.25,
+  fold: 0.95,
+  check: 0.9,
+}
+const shutFor = (since: number) =>
+  since < 0 || since > 0.26
+    ? 0
+    : since < 0.08
+      ? since / 0.08
+      : since < 0.12
+        ? 1
+        : (0.26 - since) / 0.14
 
 const ease = (x: number) => {
   const c = Math.min(1, Math.max(0, x))
@@ -720,11 +737,13 @@ export function poseAt(
   for (const [channel, value] of Object.entries(manner.posture)) pose[channel as Channel] += value
 
   let busy = 0
+  let shut = blink(t, manner)
   for (const beat of beats) {
     const since = (t - beat.at) * manner.tempo
     const length = gestureLength(beat.gesture)
     if (since > 0 && since < length + TRAILS) {
       addGesture(pose, beat.gesture, since, manner, 1)
+      shut = Math.max(shut, shutFor(since - (DONE[beat.gesture] ?? Number.POSITIVE_INFINITY)))
       busy = Math.max(busy, ease(since / 0.4) * ease((length - since) / 0.4))
     }
   }
@@ -783,6 +802,6 @@ export function poseAt(
   pose.gp += (chance(manner.seed + 6, dart) - 0.5) * 2
   // The lid follows the eye down, and a blink closes whatever is left.
   pose.lid += Math.max(-0.12, pose.gp * 0.011)
-  pose.lid += (1 - pose.lid) * blink(t, manner)
+  pose.lid += (1 - pose.lid) * shut
   return pose
 }
