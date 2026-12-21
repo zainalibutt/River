@@ -9,7 +9,9 @@
  */
 
 import type { SoundEffect } from '@/lib/table-sound'
-import { type Act, contact, dealOrder, fromSeat, HERO, SEATS, standsFor, tempo } from './stage'
+import { FLIGHT, pitchedAt, STREET, streetOf } from './dealing'
+import { LIFTED } from './motion'
+import { type Act, contact, fromSeat, HERO, SEATS, standsFor, tempo } from './stage'
 import type { Voice } from './voices'
 
 export interface Hit {
@@ -42,18 +44,23 @@ export function score(hand: readonly Act[]): Hit[] {
         // Two rounds off the top, one card a beat, and a beat's rest for an empty chair, as they are drawn.
         for (const place of act.places ?? [...SEATS.map((seat) => seat.index), HERO])
           for (const round of [0, 1]) {
-            const leaves = act.at + (dealOrder(place) + round * (SEATS.length + 1)) * 0.16
+            const leaves = act.at + pitchedAt(place, round)
             pan = place === HERO ? 0 : fromSeat(place, 0, 0, 0.7)[0] * 0.5
             add(leaves + 0.04, 'card_deal', 0.6)
-            add(leaves + 0.42, 'made:land', 0.14)
+            add(leaves + FLIGHT * 0.8, 'made:land', 0.14)
           }
         break
       }
       case 'board':
-        for (let i = 0; i < act.count; i++) {
-          add(act.at + i * 0.14 + 0.45, 'card_slide', 0.6)
-          add(act.at + 0.62 + i * 0.11, 'card_flip', 0.8)
-          add(act.at + 1.0 + i * 0.11, 'made:land', 0.3)
+        {
+          const s = STREET[streetOf(act.from)]
+          add(act.at + 0.04, 'card_slide', 0.35)
+          for (let i = 0; i < act.count; i++) add(act.at + s.lay + i * s.each, 'card_deal', 0.55)
+          add(act.at + (s.turn + s.turned) / 2, 'card_flip', 0.9)
+          add(act.at + s.turned, 'made:land', 0.35)
+          add(act.at + s.out, 'card_slide', 0.6)
+          for (let i = 0; i < act.count; i++)
+            add(act.at + s.out + i * s.fan + s.glide * 0.8, 'made:land', 0.3)
         }
         break
       case 'check': {
@@ -95,6 +102,9 @@ export function score(hand: readonly Act[]): Hit[] {
         add(contact(act).grip, 'pot_push', act.big ? 0.8 : 0.6)
         add(contact(act).release, 'chip_stack', 0.8)
         if (act.seat === HERO) add(contact(act).release + 0.1, 'win_chime', 0.9)
+        break
+      case 'look':
+        add(act.at + LIFTED.from, 'made:whisk', 0.12, 0.18)
         break
       case 'mood':
         // Only the sound of paper being lifted: everybody at the table sees it done.

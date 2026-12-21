@@ -7,7 +7,9 @@
  * two things on the felt contradicting each other, and a new deal clears whatever was left.
  */
 
-import { type Act, contact, HERO } from './stage'
+import { STREET, servedAt, streetOf } from './dealing'
+import { chance, LIFTED } from './motion'
+import { type Act, contact, HERO, tempo } from './stage'
 
 export interface Faces {
   board: readonly string[]
@@ -28,6 +30,8 @@ export interface TableState {
 }
 
 const PLACES = HERO + 1
+/** How far into a look somebody has put their cards down again, before their own quickness. */
+const LOOKED = 2.1
 const GATHER = 0.9
 const BIG = 0.3
 /** The share of a stack that is pushed in with the shoulder behind it. */
@@ -94,6 +98,97 @@ export class LiveTable {
     this.turned = now
     this.free.clear()
     this.version++
+    this.firstLook(places)
+  }
+
+  /**
+   * Everybody reads their cards before they do anything with them: as soon as they have both, in
+   * their own time. When somebody looks is chance, and says nothing about what they see.
+   */
+  private firstLook(places: readonly number[]): void {
+    const deal = this.state.hand.find((act) => act.kind === 'deal')
+    if (deal === undefined) return
+    for (const place of places) {
+      const served = servedAt(deal.at, place)
+      if (place !== HERO)
+        this.glance(served + 0.08 + chance(place * 3.3 + 1, Math.round(deal.at * 10)) * 0.8, place)
+      else if (this.state.faces.own !== null)
+        this.put({ at: served + 0.05, kind: 'look', seat: HERO, until: served + 2.3 })
+    }
+  }
+
+  private glance(at: number, seat: number): void {
+    this.put({ at, kind: 'mood', seat, gesture: 'peek' })
+    this.free.set(seat, at + LOOKED / tempo(seat))
+  }
+
+  /** At a moment that matters some of those still in look again, and which of them is chance too. */
+  private lookAgain(at: number, share: number, but = HERO): void {
+    const { hand } = this.state
+    if (hand.some((act) => act.kind === 'reveal' || act.kind === 'win')) return
+    const deal = hand.find((act) => act.kind === 'deal')
+    const out = new Set(
+      hand.flatMap((act) => (act.kind === 'fold' || act.kind === 'allin' ? [act.seat] : [])),
+    )
+    for (const place of deal?.kind === 'deal' ? (deal.places ?? []) : []) {
+      if (place === HERO || place === but || out.has(place)) continue
+      if (chance(place * 5.7 + 3, Math.round(at * 10)) >= share) continue
+      const when = at + 0.25 + chance(place * 2.9 + 8, Math.round(at * 10)) * 1.1
+      if ((this.free.get(place) ?? 0) <= when) this.glance(when, place)
+    }
+  }
+
+  /** The viewer picks up the corners of their own cards, or puts them down. */
+  look(now: number, holding: boolean): void {
+    const last = this.state.hand.findLast((act) => act.kind === 'look')
+    const open = last?.kind === 'look' && last.until > now ? last : null
+    if (!holding) {
+      if (open?.until === Number.POSITIVE_INFINITY) this.lower(open, Math.max(now, open.at))
+    } else if (open === null) {
+      const at = Math.max(
+        now,
+        last?.kind === 'look' ? last.until + 0.3 : 0,
+        this.free.get(HERO) ?? 0,
+      )
+      this.put({ at, kind: 'look', seat: HERO, until: Number.POSITIVE_INFINITY })
+    } else if (open.until !== Number.POSITIVE_INFINITY) this.lower(open, Number.POSITIVE_INFINITY)
+  }
+  private lower(look: Act, until: number): void {
+    const hand = this.state.hand.map((act) =>
+      act === look && act.kind === 'look' ? { ...act, until } : act,
+    )
+    this.state = { ...this.state, hand }
+    this.version++
+  }
+
+  /** When a seat can next do something with its hands. The viewer's cards go down before anything else is picked up. */
+  private ready(now: number, seat: number): number {
+    if (seat === HERO) {
+      const look = this.state.hand.findLast((act) => act.kind === 'look')
+      if (look?.kind === 'look' && look.until + LIFTED.down > now) {
+        if (look.at > now) {
+          // They have made up their mind without looking.
+          this.state = { ...this.state, hand: this.state.hand.filter((act) => act !== look) }
+          this.version++
+        } else {
+          const until = Math.min(look.until, Math.max(now, look.at + LIFTED.up))
+          if (until < look.until) this.lower(look, until)
+          this.free.set(HERO, Math.max(this.free.get(HERO) ?? 0, until + LIFTED.down + 0.05))
+        }
+      }
+    }
+    return Math.max(now, this.clear, this.free.get(seat) ?? 0)
+  }
+
+  /** The viewer's own two, once the viewer has been sent them. They go nowhere but this screen. */
+  own(cards: Faces['own']): void {
+    const { own } = this.state.faces
+    if (own?.[0] === cards?.[0] && own?.[1] === cards?.[1]) return
+    this.state = { ...this.state, faces: { ...this.state.faces, own: cards } }
+    this.version++
+    const deal = this.state.hand.find((act) => act.kind === 'deal')
+    if (own === null && deal?.kind === 'deal' && deal.places?.includes(HERO))
+      if (!this.state.hand.some((act) => act.kind === 'look')) this.firstLook([HERO])
   }
 
   /** Who turned out to be in the hand: the table can announce a hand before it says. */
@@ -110,6 +205,7 @@ export class LiveTable {
     )
     this.state = { ...this.state, hand: hand.sort((a, b) => a.at - b.at) }
     this.version++
+    this.firstLook(late)
   }
 
   turn(now: number, seat: number): void {
@@ -130,7 +226,7 @@ export class LiveTable {
     // The game calls it all in only when somebody raises. A call for the last chip is one as well.
     const last = shove || paid === behind
     const act = {
-      at: Math.max(now, this.clear, this.free.get(seat) ?? 0),
+      at: this.ready(now, seat),
       kind: last ? ('allin' as const) : ('bet' as const),
       seat,
       amount: paid,
@@ -140,18 +236,25 @@ export class LiveTable {
     this.free.set(seat, release)
     this.landed = Math.max(this.landed, release)
     this.put(act)
+    if (act.kind === 'allin') this.lookAgain(release, 0.7, seat)
+    else if ('big' in act) this.lookAgain(release, 0.3, seat)
   }
 
   check(now: number, seat: number): void {
-    this.put({ at: Math.max(now, this.clear), kind: 'check', seat })
+    this.put({ at: this.ready(now, seat), kind: 'check', seat })
   }
 
   fold(now: number, seat: number): void {
     if (this.state.hand.some((act) => act.kind === 'fold' && act.seat === seat)) return
-    this.put({ at: Math.max(now, this.clear), kind: 'fold', seat })
+    this.put({ at: this.ready(now, seat), kind: 'fold', seat })
   }
 
   mood(now: number, seat: number, gesture: Extract<Act, { kind: 'mood' }>['gesture']): void {
+    // The game says when somebody looks as well. Once at a time is enough.
+    if (gesture === 'peek') {
+      if (seat !== HERO && (this.free.get(seat) ?? 0) <= now) this.glance(now, seat)
+      return
+    }
     this.put({ at: now, kind: 'mood', seat, gesture })
   }
 
@@ -167,11 +270,19 @@ export class LiveTable {
   board(now: number, cards: readonly string[], last = false): void {
     const from = this.state.faces.board.length
     if (cards.length <= from) return
-    const at = Math.max(now, last ? this.landed - GATHER : this.landed)
     this.state = { ...this.state, faces: { ...this.state.faces, board: [...cards] } }
-    this.landed = Math.max(this.landed, at + (last ? 1.8 : 1.1))
-    this.clear = Math.max(this.clear, at + 0.6)
-    this.put({ at, kind: 'board', from, count: cards.length - from })
+    // However many come at once, a street is dealt as a street: three, then one, then one.
+    let at = Math.max(now, last ? this.landed - GATHER : this.landed)
+    for (let i = from; i < cards.length; ) {
+      const count = Math.min(i < 3 ? 3 - i : 1, cards.length - i)
+      const { done } = STREET[streetOf(i)]
+      this.put({ at, kind: 'board', from: i, count })
+      this.landed = Math.max(this.landed, at + done)
+      this.clear = Math.max(this.clear, at + done - 0.35)
+      i += count
+      at += done + 0.35
+    }
+    if (!last) this.lookAgain(this.landed, from === 0 ? 0.35 : cards.length === 5 ? 0.4 : 0.15)
   }
 
   reveal(now: number, seat: number, cards: readonly [string, string]): void {

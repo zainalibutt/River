@@ -5,10 +5,23 @@ import { useFrame } from '@react-three/fiber'
 import { type RefObject, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { STYLISED_CAST, type StylisedId } from './cast'
-import { type Beat, dry, type Look, type Pose, poseAt, SIP_AT, type Stand } from './motion'
-import { HOLD, makeDrink, makeHolder, SAUCER, SHARED, settle, TIP } from './props'
+import { type Drink, STYLISED_CAST, type StylisedId } from './cast'
+import {
+  type Beat,
+  dry,
+  type Look,
+  type Manner,
+  type Pose,
+  poseAt,
+  SIP_AT,
+  type Stand,
+} from './motion'
+import { CIGAR, HOLD, makeCigar, makeDrink, makeHolder, SAUCER, SHARED, settle, TIP } from './props'
 import { applyPose, brace, createRig, FELT, type Push, palmOf, RAIL } from './rig'
+import { dress, type Wardrobe } from './wardrobe'
+
+/** The numbers on a body that can be dressed. */
+const DRESSED = 'uv1'
 
 export interface Clock {
   /** Seconds into the performance. */
@@ -84,10 +97,17 @@ export interface CharacterProps {
   /** When they are on their feet. */
   stands?: readonly Stand[]
   onPose?: (pose: Pose) => void
+  /** How they move, if not as the person they are drawn as. */
+  manner?: Manner | undefined
+  /** What never leaves their right hand, for somebody with no table to put it on. */
+  carries?: Drink | 'cigar' | undefined
+  lit?: Lit | undefined
   /** Where their drink stands, in their own frame; null for nothing to drink. */
   drinkAt?: { x: number; z: number } | null
   /** Where the right hand holds things, filled each frame for the chips to follow. */
   hand?: Grip | undefined
+  /** What the viewer has dressed them in, for a body that can be. */
+  worn?: Wardrobe | undefined
   /** The chips the hands are pushing at a moment, if any. */
   push?: ((t: number) => Push | null) | undefined
 }
@@ -96,11 +116,21 @@ export interface CharacterProps {
  * A player's right hand as the chips see it: where the palm is, and how tall a pile it has to
  * keep clear beneath it. The chips write the height; the arm lifts to clear it.
  */
+/** A cigar in somebody's hand, for the smoke to come off. */
+export interface Lit {
+  /** Its burning end, and the lips. */
+  at: THREE.Vector3
+  mouth: THREE.Vector3
+}
+
 export interface Grip {
   at: THREE.Vector3
   under: number
   /** Between the thumb and the first finger, where a card is held. */
   pinch: THREE.Vector3
+  /** For whoever deals: the left palm, and how far a deck is in it. */
+  left?: THREE.Vector3
+  holds?: number
 }
 
 const SEATED: readonly Stand[] = []
@@ -116,14 +146,20 @@ export function Character({
   onPose,
   hand,
   push,
+  worn,
+  manner: own,
+  carries,
+  lit,
   drinkAt: place = BY_HAND,
 }: CharacterProps) {
   const member = STYLISED_CAST[id]
   const drinkAt = place ?? BY_HAND
-  const drinks = place === null ? undefined : member.drink
+  const poured = carries === 'cigar' ? undefined : carries
+  const drinks = poured ?? (place === null ? undefined : member.drink)
+  const away = own !== undefined
   const manner = useMemo(
-    () => (drinks === undefined ? dry(member.manner) : member.manner),
-    [drinks, member.manner],
+    () => own ?? (drinks === undefined ? dry(member.manner) : member.manner),
+    [own, drinks, member.manner],
   )
   const { scene } = useGLTF(member.asset)
   const { body, rig, drink, saucer, holder, head, mouth } = useMemo(() => {
@@ -132,6 +168,8 @@ export function Character({
       const mesh = node as THREE.SkinnedMesh
       if (!mesh.isSkinnedMesh) return
       const clear = (mesh.material as THREE.Material).name === 'glass'
+      // One that is dressed here has its colours to itself.
+      if (DRESSED in mesh.geometry.attributes) mesh.geometry = mesh.geometry.clone()
       if (mesh.name.endsWith('_eyes')) {
         eyes ??= eyeMaterial()
         mesh.material = eyes
@@ -141,7 +179,8 @@ export function Character({
       if (!clear && mesh.geometry.getAttribute('finish') === undefined)
         mesh.geometry.setAttribute('finish', mesh.geometry.getAttribute('uv'))
       mesh.material = clear ? glass : castSurface()
-      mesh.castShadow = !clear
+      // Nobody at the bar is under the lamp, which is the only light here that throws a shadow.
+      mesh.castShadow = !clear && !away
       mesh.receiveShadow = !clear
       // Skinned bounds are those of the rest pose; a seated player never leaves the frame alone.
       mesh.frustumCulled = false
@@ -153,15 +192,17 @@ export function Character({
     // A saucer stays where it stands; only the cup goes to the mouth.
     const saucer = drink?.getObjectByName(SAUCER) ?? null
     if (saucer !== null) drink?.remove(saucer)
-    const holder = drinks === undefined ? null : makeHolder(drinks)
+    const holder = drinks === undefined || poured !== undefined ? null : makeHolder(drinks)
     return { body, rig, drink, saucer, holder, head, mouth }
-  }, [scene, drinks])
+  }, [scene, drinks, poured, away])
   useEffect(
     () => () => {
       // The geometry is the cache's; the skeleton, and the texture its bones are sent in, are ours.
       body.traverse((node) => {
-        if ((node as THREE.SkinnedMesh).isSkinnedMesh)
-          (node as THREE.SkinnedMesh).skeleton.dispose()
+        const mesh = node as THREE.SkinnedMesh
+        if (!mesh.isSkinnedMesh) return
+        mesh.skeleton.dispose()
+        if (DRESSED in mesh.geometry.attributes) mesh.geometry.dispose()
       })
       // So is the drink, made here: its geometry, and its materials but the shared glass.
       for (const made of [drink, saucer, holder])
@@ -175,6 +216,10 @@ export function Character({
     },
     [body, drink, saucer, holder],
   )
+
+  useEffect(() => {
+    if (worn !== undefined) dress(body, worn)
+  }, [body, worn])
 
   const held = useMemo(
     () => ({
@@ -221,6 +266,41 @@ export function Character({
     held.hand.add(held.foot)
   }
 
+  const cigar = useMemo(() => {
+    if (carries !== 'cigar') return null
+    const [first, middle] = [body.getObjectByName('index2_r'), body.getObjectByName('middle2_r')]
+    if (first === undefined || middle === undefined) return null
+    const made = makeCigar()
+    return { made, first, middle, glow: made.getObjectByName(CIGAR.glow) as THREE.Mesh }
+  }, [body, carries])
+  useEffect(
+    () => () =>
+      cigar?.made.traverse((node) => {
+        const mesh = node as THREE.Mesh
+        if (!mesh.isMesh) return
+        mesh.geometry.dispose()
+        if (!SHARED.has(mesh.material as THREE.Material))
+          (mesh.material as THREE.Material).dispose()
+      }),
+    [cigar],
+  )
+  /** Between the first two fingers, across them, the mouth's end on the palm's side. */
+  const smoke = () => {
+    if (cigar === null) return
+    body.updateMatrixWorld(true)
+    const { made } = cigar
+    const arm = rig.arms.r
+    cigar.first.getWorldPosition(made.position)
+    cigar.middle.getWorldPosition(held.rim)
+    made.position.lerp(held.rim, 0.5)
+    arm.hand.getWorldQuaternion(held.turn)
+    held.back.copy(arm.backAxis).applyQuaternion(held.turn)
+    held.along.copy(arm.outAxis).applyQuaternion(held.turn)
+    held.back.addScaledVector(held.along, 0.35).normalize()
+    made.quaternion.setFromUnitVectors(FORWARD, held.back)
+    made.position.addScaledVector(held.back, 0.012)
+  }
+
   const fingers = useMemo(() => {
     const thumb = body.getObjectByName('thumb3_r')
     const first = body.getObjectByName('index3_r')
@@ -235,13 +315,17 @@ export function Character({
 
   useFrame(() => {
     const pose = poseAt(manner, beats, looks, clock.current.now, stands)
+    if (carries !== undefined) {
+      pose.drum = 0
+      if (poured !== undefined) pose.hold = 1
+    }
     if (pose.reach > 0) {
       pose.rx += (drinkAt.x - SIP_AT.x) * pose.reach
       pose.rz += (drinkAt.z - SIP_AT.z) * pose.reach
     }
     applyPose(rig, pose)
     const out = Math.max(pose.hold, THREE.MathUtils.smoothstep(pose.reach, 0, 1))
-    if (drink !== null && out > 0 && pose.tip < 0.3) {
+    if (drink !== null && poured === undefined && out > 0 && pose.tip < 0.3) {
       // While it is on the felt the hand goes to the glass where it stands, wherever the chair has
       // put it, and is there before the fingers close: the gesture's own reach only brings the arm near.
       const c = Math.cos(facing)
@@ -300,6 +384,33 @@ export function Character({
         applyPose(rig, pose)
       }
     }
+    if (cigar !== null) {
+      smoke()
+      held.lips.copy(MOUTH)
+      head?.localToWorld(held.lips)
+      lit?.mouth.copy(held.lips)
+      if (pose.tip > 0) {
+        // Brought to the lips by its end, wherever the fingers have it.
+        held.rim.set(0, 0, -CIGAR.mouth).applyQuaternion(cigar.made.quaternion)
+        held.lips
+          .sub(held.rim.add(cigar.made.position))
+          .multiplyScalar(THREE.MathUtils.smoothstep(pose.tip, 0.4, 1))
+        held.lips.applyQuaternion(body.getWorldQuaternion(held.turn).invert())
+        pose.rx += held.lips.x
+        pose.ry += held.lips.y
+        pose.rz += held.lips.z
+        applyPose(rig, pose)
+        smoke()
+      }
+      const drawn = THREE.MathUtils.smoothstep(pose.tip, 0.9, 1)
+      const flicker = 1.1 + 0.35 * Math.sin(clock.current.now * 1.3)
+      ;(cigar.glow.material as THREE.MeshBasicMaterial).color.setRGB(
+        flicker + 0.9 * drawn,
+        0.16 + 0.22 * drawn,
+        0.02 + 0.03 * drawn,
+      )
+      lit?.at.set(0, 0, CIGAR.lit).applyQuaternion(cigar.made.quaternion).add(cigar.made.position)
+    }
     if (hand !== undefined) {
       palm(hand.at)
       const pushed = push?.(clock.current.now) ?? null
@@ -319,6 +430,10 @@ export function Character({
         fingers[0].getWorldPosition(hand.pinch)
         fingers[1].getWorldPosition(held.rim)
         hand.pinch.lerp(held.rim, 0.5)
+      }
+      if (hand.left !== undefined) {
+        palmOf(rig, 'l', hand.left)
+        hand.holds = THREE.MathUtils.clamp(-pose.lr / 55, 0, 1)
       }
     }
     onPose?.(pose)
@@ -354,11 +469,13 @@ export function Character({
       {drink === null ? null : <primitive object={drink} />}
       {saucer === null ? null : <primitive object={saucer} />}
       {holder === null ? null : <primitive object={holder} />}
+      {cigar === null ? null : <primitive object={cigar.made} />}
     </>
   )
 }
 
 const UP = THREE.Object3D.DEFAULT_UP
+const FORWARD = new THREE.Vector3(0, 0, 1)
 /** From the middle of the palm down to the top of what it passes over. */
 const PALM = 0.014
 /** The most the arm will rise for a pile. */

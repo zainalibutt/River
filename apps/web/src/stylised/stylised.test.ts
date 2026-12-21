@@ -2,9 +2,12 @@ import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { drag, facingTable, follow, letGo, nearer, ROOM, turned } from './around'
+import { PATRONS, talkAt } from './bar'
 import { CAST_IDS, STYLISED_CAST, type StylisedId } from './cast'
 import { handful, TALLEST } from './chips'
-import { chair, cuesFor, deciding, shotAt } from './director'
+import { dealerBeats, STREET, servedAt } from './dealing'
+import { BERTH, chair, cuesFor, deciding, shotAt } from './director'
 import { EngineTable } from './engine-table'
 import { TableFeed, type TableNews } from './feed'
 import { LiveTable, placeOf } from './live'
@@ -32,14 +35,15 @@ import {
   DEMO_HAND,
   DEMO_LENGTH,
   DEMO_STACKS,
-  dealerBeats,
   dealerLooks,
   dealOrder,
   fromSeat,
   HERO,
+  HERO_AT,
   layoutFor,
   looksFor,
   SEATS,
+  type Spot,
   standsFor,
 } from './stage'
 
@@ -546,6 +550,84 @@ describe('the camera', () => {
   })
 })
 
+describe('looking round', () => {
+  it('stays inside the carriage wherever it is dragged', () => {
+    for (const others of [6, 8]) {
+      arrange(others)
+      for (let yaw = -7; yaw <= 7; yaw += 0.25)
+        for (let pitch = -0.75; pitch <= 0.95; pitch += 0.17)
+          for (const zoom of [0.38, 1, 1.25]) {
+            const [x, y, z] = turned(chair(), { yaw, pitch, zoom }).at
+            expect(x).toBeGreaterThanOrEqual(-ROOM.left - 1e-6)
+            expect(x).toBeLessThanOrEqual(ROOM.right + 1e-6)
+            for (const { at } of PATRONS)
+              expect(Math.hypot(x - at[0], z - at[2]), 'clear of the bar').toBeGreaterThan(0.3)
+            expect(z).toBeLessThanOrEqual(ROOM.front + 1e-6)
+            expect(z).toBeGreaterThanOrEqual(ROOM.back - 1e-6)
+            expect(y).toBeGreaterThanOrEqual(ROOM.low)
+            expect(y).toBeLessThanOrEqual(ROOM.high)
+          }
+    }
+    arrange(6)
+  })
+
+  it('goes over heads and not through them, whoever is moving the camera', () => {
+    const near = ([x, y, z]: Spot) =>
+      Math.min(
+        ...[...SEATS, HERO_AT, DEALER].map((head) => Math.hypot(x - head.x, y - 1.24, z - head.z)),
+      )
+    for (const others of [6, 8]) {
+      arrange(others)
+      for (let yaw = -3.2; yaw <= 3.2; yaw += 0.05)
+        for (const pitch of [-0.75, -0.3, 0, 0.5])
+          for (const zoom of [0.38, 0.6, 0.8, 1])
+            expect(near(turned(chair(), { yaw, pitch, zoom }).at)).toBeGreaterThan(BERTH - 1e-6)
+    }
+    arrange(6)
+    // Filmed, except where the viewer leans in to their own cards.
+    const cues = cuesFor(DEMO_HAND)
+    const leaning = cues.filter((cue) => cue.asked)
+    for (let t = 0; t < DEMO_LENGTH; t += 0.05) {
+      if (leaning.some(({ from, to }) => t > from && t < to + 2)) continue
+      expect(near(shotAt(cues, t, false).at), `at ${t.toFixed(2)}`).toBeGreaterThan(BERTH - 0.01)
+    }
+  })
+
+  it('begins from the chair and comes back to it', () => {
+    const at = turned(chair(), { yaw: 0, pitch: 0, zoom: 1 })
+    expect(Math.hypot(...at.at.map((v, i) => v - (chair().at[i] ?? 0)))).toBeLessThan(1e-6)
+    const around = facingTable()
+    drag(around, 2000, 40)
+    nearer(around, -300)
+    for (let i = 0; i < 120; i++) follow(around, 1 / 60)
+    expect(around.now.w).toBeGreaterThan(0.99)
+    letGo(around)
+    for (let i = 0; i < 300; i++) follow(around, 1 / 60)
+    expect(around.now.w).toBe(0)
+  })
+})
+
+describe('the bar', () => {
+  it('talks on through the night without losing its place', () => {
+    // The stretch after picks up what the one before was in the middle of.
+    const seam = 8 * 4.6
+    for (const who of [0, 1]) {
+      const [before, after] = [talkAt(0)[who], talkAt(1)[who]]
+      if (before === undefined || after === undefined) throw new Error('nobody there')
+      const { manner } = PATRONS[who] as (typeof PATRONS)[number]
+      const stands = [{ up: -1e6, down: Number.POSITIVE_INFINITY }]
+      const [was, is] = [before, after].map(({ beats, looks }) =>
+        poseAt(manner, beats, looks, seam, stands),
+      )
+      for (const [channel, value] of Object.entries(was ?? {}))
+        expect(is?.[channel as keyof Pose], channel).toBeCloseTo(value, 6)
+      // Both hands are always somewhere sane: no gesture throws an arm across the room.
+      for (let t = 0; t < seam; t += 0.1)
+        expect(Math.abs(poseAt(manner, before.beats, before.looks, t, stands).ry)).toBeLessThan(1)
+    }
+  })
+})
+
 describe('a live table', () => {
   it('ends every hand with exactly what the engine says each place has', () => {
     let shared = 0
@@ -585,7 +667,7 @@ describe('a live table', () => {
     live.sweep(0.1)
     live.board(0.1, ['Ah', 'Kd', '2c'])
     live.commit(0.1, 0, 50)
-    const kinds = live.state.hand.map((act) => act.kind)
+    const kinds = live.state.hand.map((act) => act.kind).filter((kind) => kind !== 'mood')
     expect(kinds).toEqual(['deal', 'bet', 'bet', 'gather', 'board', 'bet'])
     const bets = live.state.hand.filter((act) => act.kind === 'bet')
     const gather = live.state.hand.find((act) => act.kind === 'gather')
@@ -593,6 +675,90 @@ describe('a live table', () => {
       Math.max(...bets.slice(0, 2).map((act) => contact(act).release)),
     )
     expect(bets[2]?.at).toBeGreaterThan((gather?.at ?? 0) + 0.8)
+  })
+
+  it('lets nobody act on cards they have not looked at, however fast the news comes', () => {
+    for (const others of [1, 3, 6, 8]) {
+      arrange(others)
+      const live = new LiveTable()
+      const places = SEATS.map((seat) => seat.index)
+      live.begin(0, places, new Array(9).fill(500))
+      for (const place of places) {
+        if (place % 3 === 0) live.fold(0.1, place)
+        else if (place % 3 === 1) live.commit(0.1, place, 100)
+        else live.check(0.1, place)
+      }
+      for (const place of places) {
+        const own = live.state.hand.filter((act) => 'seat' in act && act.seat === place)
+        const [look, act] = own
+        expect(look?.kind === 'mood' && look.gesture === 'peek', `${place} looks first`).toBe(true)
+        expect(look?.at ?? 0).toBeGreaterThanOrEqual(servedAt(0, place))
+        expect(act?.at ?? 0).toBeGreaterThan((look?.at ?? 0) + 1.5)
+      }
+    }
+    arrange(6)
+  })
+
+  it('looks when chance says and not when the cards do', () => {
+    // The same hand with other cards in it: every body at the table does the same.
+    const play = (own: readonly [string, string], board: readonly string[]) => {
+      const live = new LiveTable()
+      live.begin(0, [0, 1, 2, HERO], new Array(9).fill(500), own)
+      live.commit(6, 0, 200)
+      live.sweep(9)
+      live.board(9, board)
+      return live.state.hand
+    }
+    expect(play(['Ah', 'Ad'], ['As', 'Ac', '2h'])).toEqual(play(['7h', '2d'], ['9s', '4c', 'Jh']))
+  })
+
+  it("holds the viewer's cards up for exactly as long as they are held", () => {
+    const live = new LiveTable()
+    live.begin(0, [0, HERO], new Array(9).fill(500), ['Ah', 'Kd'])
+    const up = (t: number) => holeAt(live.state.hand, HERO, 0, t, Math.PI)?.raised ?? 0
+    expect(up(20)).toBe(0)
+    live.look(20, true)
+    expect(up(22)).toBe(1)
+    expect(up(300)).toBe(1)
+    live.look(23, false)
+    expect(up(22.9)).toBe(1)
+    expect(up(24)).toBe(0)
+    // Without the cards themselves there is nothing to show, whoever is asking.
+    live.look(30, true)
+    expect(holeAt(live.state.hand, HERO, 0, 32, Math.PI, false)?.shown).toBe(false)
+    expect(holeAt(live.state.hand, 0, 0, 32, 0)?.shown).toBe(false)
+  })
+
+  it("puts the viewer's cards down before their hands do anything else", () => {
+    for (const holding of [false, true])
+      for (let wait = 0; wait < 8; wait += 0.23)
+        for (const act of ['shove', 'fold', 'check'] as const) {
+          const live = new LiveTable()
+          live.begin(0, [0, 1, HERO], new Array(9).fill(500), ['Ah', 'Kd'])
+          if (holding) live.look(Math.max(0, wait - 0.2), true)
+          if (act === 'shove') live.commit(wait, HERO, 500, true)
+          else live[act](wait, HERO)
+          const { hand } = live.state
+          const done = hand.find((a) => 'seat' in a && a.seat === HERO && a.kind !== 'look')
+          expect(done).toBeDefined()
+          expect(holeAt(hand, HERO, 0, (done?.at ?? 0) + 0.05, Math.PI)?.raised ?? 0).toBe(0)
+          // And nobody is kept waiting for it.
+          expect((done?.at ?? 0) - wait).toBeLessThan(5)
+        }
+  })
+
+  it('deals a street at a time, however many cards come at once', () => {
+    const live = new LiveTable()
+    live.begin(0, [0, 1], new Array(9).fill(500))
+    live.board(8, ['Ah', 'Kd', '2c', '9s', '4h'])
+    const streets = live.state.hand.flatMap((act) => (act.kind === 'board' ? [act] : []))
+    expect(streets.map((act) => [act.from, act.count])).toEqual([
+      [0, 3],
+      [3, 1],
+      [4, 1],
+    ])
+    expect(streets[1]?.at ?? 0).toBeGreaterThan((streets[0]?.at ?? 0) + STREET.flop.done)
+    expect(streets[2]?.at ?? 0).toBeGreaterThan((streets[1]?.at ?? 0) + STREET.turn.done)
   })
 
   it('puts the cards down before it pays, however fast the news comes', () => {
@@ -854,7 +1020,9 @@ describe('the sound', () => {
     const hits = score(DEMO_HAND).filter((hit) => hit.effect === 'card_flip')
     const turned = DEMO_HAND.filter((act) => act.kind === 'board' || act.kind === 'reveal')
     for (const hit of hits)
-      expect(turned.some((act) => hit.at >= act.at && hit.at < act.at + 2)).toBe(true)
+      expect(turned.some((act) => hit.at >= act.at && hit.at < act.at + STREET.river.done)).toBe(
+        true,
+      )
   })
 
   it('plays nothing for a jump in time, so a seek is not a burst', () => {

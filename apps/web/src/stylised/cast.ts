@@ -10,8 +10,8 @@ export const CAST_IDS = [
   'rafa',
   'noor',
 ] as const
-/** Everybody in the carriage: the players and the conductor who deals to them. */
-export const EVERYONE = [...CAST_IDS, 'albin'] as const
+/** Everybody in the carriage: the players, the conductor, and the viewer's own two builds. */
+export const EVERYONE = [...CAST_IDS, 'albin', 'avery', 'quinn'] as const
 export type StylisedId = (typeof EVERYONE)[number]
 
 export type Drink = 'tumbler' | 'martini' | 'tea' | 'mug' | 'cup' | 'espresso' | 'flute'
@@ -26,6 +26,18 @@ export interface CastMember {
 }
 
 const asset = (id: StylisedId) => `/assets/stylised/${id}.glb`
+
+/** The viewer's own player does what the viewer does, when they do it, and otherwise sits quietly. */
+const OWN: Manner = {
+  seed: 10,
+  tempo: 1,
+  size: 0.6,
+  posture: { lean: 1, tight: 0.1 },
+  habits: ['drum', 'cuffs', 'riffle'],
+  habitEvery: 16.7,
+  blinkEvery: 4.1,
+  breath: 4.7,
+}
 
 /** Who these people are, in the only terms the table can show: how they sit and how they move. */
 export const STYLISED_CAST: Readonly<Record<StylisedId, CastMember>> = {
@@ -204,4 +216,6 @@ export const STYLISED_CAST: Readonly<Record<StylisedId, CastMember>> = {
       breath: 4.9,
     },
   },
+  avery: { name: 'Avery', role: 'The viewer', asset: asset('avery'), manner: OWN },
+  quinn: { name: 'Quinn', role: 'The viewer', asset: asset('quinn'), manner: OWN },
 }

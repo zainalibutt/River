@@ -297,7 +297,8 @@ def person(look: Look) -> tuple[dict, list[Part]]:
         f = sleeves_end(cut(grow(clad, lift), neckhole(0.058), hem(0.50), k=0.004), sleeve)
         if "open" in look.extras:       # silk, open to the breastbone, with the skin under it
             f = cut(f, vee(0.060, cz - 0.010), neckhole(0.074), k=0.004)
-            bare_chest = union(cut(grow(torso, -0.0075), hem(cz - 0.05), lambda p: -front(p) - 0.03), grow(neck.field, -0.0040), k=0.030)
+            # No wider than the shirt is open: under the arms it would come through the jacket.
+            bare_chest = union(cut(grow(torso, -0.0075), hem(cz - 0.05), lambda p: -front(p) - 0.03, lambda p: 0.078 - np.abs(p[..., 0])), grow(neck.field, -0.0040), k=0.030)
             add("throat", "skin", bare_chest, 0.0036, body + [neck], 1100, finish="skin")
         add("shirt", "shirt", union(f, *extra), 0.006, whole + [neck], faces)
         if "open" not in look.extras:

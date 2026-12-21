@@ -6,10 +6,10 @@
  */
 
 import { useFrame } from '@react-three/fiber'
-import { type RefObject, useEffect, useMemo } from 'react'
+import { type RefObject, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { Clock } from './character'
+import type { Clock, Lit } from './character'
 import { ashAt } from './stage'
 import { smokeTexture } from './surfaces'
 
@@ -58,7 +58,7 @@ const HAZE_FRAGMENT = /* glsl */ `
     edge *= smoothstep(0.80, 1.02, p.y);
     float k = (beam * (0.34 + drift * 0.9) + room * drift) * edge;
     vec3 warm = mix(vec3(0.30, 0.36, 0.50), vec3(1.0, 0.74, 0.47), clamp(beam * 2.2, 0.0, 1.0));
-    gl_FragColor = vec4(warm * 0.62, clamp(k * 0.16 * veil, 0.0, 0.5));
+    gl_FragColor = vec4(warm * 0.62, clamp(k * 0.13 * veil, 0.0, 0.5));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -198,6 +198,119 @@ function Cigar({
         renderOrder={3}
       />
     </group>
+  )
+}
+
+/** Seconds a breath of smoke takes to go to nothing. */
+const HANGS = 4.2
+const BREATH_VERTEX = /* glsl */ `
+  uniform float age;
+  uniform vec3 to;
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    float gone = 1.0 - exp(-age * 1.1);
+    vec4 at = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+    at.xyz += to * (0.05 + 0.42 * gone) + vec3(0.0, 0.05 * age * age * 0.35, 0.0);
+    vec4 eye = viewMatrix * at;
+    eye.xy += position.xy * (0.045 + 0.34 * gone);
+    gl_Position = projectionMatrix * eye;
+  }
+`
+const BREATH_FRAGMENT = /* glsl */ `
+  uniform float age;
+  uniform float time;
+  uniform sampler2D noise;
+  varying vec2 vUv;
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0;
+    float torn = texture2D(noise, vUv * 0.32 + vec2(time * 0.012, age * 0.05)).r;
+    float fine = texture2D(noise, vUv * 0.9 - vec2(age * 0.07, 0.0)).r;
+    float edge = length(p) + (torn - 0.5) * 1.5 + (fine - 0.5) * 0.5;
+    float k = smoothstep(0.85, 0.05, edge) * smoothstep(1.0, 0.72, length(p));
+    float life = smoothstep(0.0, 0.5, age) * pow(max(0.0, 1.0 - age / ${HANGS.toFixed(1)}), 1.6);
+    gl_FragColor = vec4(vec3(0.62, 0.58, 0.55), min(0.85, k * life * 1.25));
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`
+
+/** What comes off a cigar in somebody's hand, and what they breathe out after drawing on it. */
+export function HeldSmoke({
+  lit,
+  clock,
+  facing,
+  since,
+}: {
+  lit: Lit
+  clock: RefObject<Clock>
+  facing: number
+  /** Seconds since they last began to breathe out, or less than nothing. */
+  since: (t: number) => number
+}) {
+  const plume = useRef<THREE.Mesh>(null)
+  const breath = useRef<THREE.Mesh>(null)
+  const made = useMemo(() => {
+    const noise = smokeTexture()
+    const flat = { transparent: true, depthWrite: false }
+    return {
+      noise,
+      rising: new THREE.PlaneGeometry(SPREADS * 0.7, RISES * 0.75).translate(0, RISES * 0.375, 0),
+      sheet: new THREE.PlaneGeometry(1, 1),
+      thread: new THREE.ShaderMaterial({
+        uniforms: { time: { value: 0 }, seed: { value: 0.62 }, noise: { value: noise } },
+        vertexShader: PLUME_VERTEX,
+        fragmentShader: PLUME_FRAGMENT,
+        ...flat,
+      }),
+      cloud: new THREE.ShaderMaterial({
+        uniforms: {
+          time: { value: 0 },
+          age: { value: 0 },
+          to: { value: new THREE.Vector3(Math.sin(facing) * 0.8, 0.5, Math.cos(facing) * 0.8) },
+          noise: { value: noise },
+        },
+        vertexShader: BREATH_VERTEX,
+        fragmentShader: BREATH_FRAGMENT,
+        ...flat,
+      }),
+    }
+  }, [facing])
+  useEffect(
+    () => () => {
+      for (const thing of Object.values(made)) thing.dispose()
+    },
+    [made],
+  )
+  useFrame(() => {
+    const t = clock.current.now
+    plume.current?.position.copy(lit.at)
+    breath.current?.position.copy(lit.mouth)
+    if (made.thread.uniforms.time) made.thread.uniforms.time.value = t
+    const age = since(t)
+    if (breath.current !== null) breath.current.visible = age > 0 && age < HANGS
+    if (made.cloud.uniforms.time) made.cloud.uniforms.time.value = t
+    if (made.cloud.uniforms.age) made.cloud.uniforms.age.value = age
+  })
+  return (
+    <>
+      <mesh
+        name={AIR}
+        ref={plume}
+        geometry={made.rising}
+        material={made.thread}
+        frustumCulled={false}
+        renderOrder={3}
+      />
+      <mesh
+        name={AIR}
+        ref={breath}
+        geometry={made.sheet}
+        material={made.cloud}
+        frustumCulled={false}
+        renderOrder={4}
+      />
+    </>
   )
 }
 

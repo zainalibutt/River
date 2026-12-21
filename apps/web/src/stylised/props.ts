@@ -173,6 +173,27 @@ export function makeHolder(kind: Drink): THREE.Mesh {
   return holder
 }
 
+/** A cigar along +Z, its lit end forward and the end for the mouth this far behind its middle. */
+export const CIGAR = { mouth: 0.04, lit: 0.052, glow: 'glow' }
+export function makeCigar(): THREE.Group {
+  const group = new THREE.Group()
+  const add = (from: number, to: number, thick: number, material: THREE.Material) => {
+    const geometry = new THREE.CylinderGeometry(thick, thick, to - from, 10)
+    const mesh = new THREE.Mesh(
+      geometry.rotateX(Math.PI / 2).translate(0, 0, (from + to) / 2),
+      material,
+    )
+    group.add(mesh)
+    return mesh
+  }
+  add(-CIGAR.mouth, 0.038, 0.0078, pour('#3b2013', 1))
+  add(-0.012, -0.002, 0.0081, gilt)
+  add(0.038, 0.049, 0.0074, pour('#8f8a84', 1))
+  const glow = add(0.047, CIGAR.lit, 0.0076, new THREE.MeshBasicMaterial({ color: '#ff5a1e' }))
+  glow.name = CIGAR.glow
+  return group
+}
+
 export function makeDrink(kind: Drink): THREE.Group {
   const group = new THREE.Group()
   group.name = `drink:${kind}`

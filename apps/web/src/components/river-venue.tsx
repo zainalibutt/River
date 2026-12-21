@@ -56,6 +56,10 @@ type RiverVenueProps = {
   /** Empty seats the local player may take; hovering one lights its chair. */
   sittableSeats?: readonly number[] | undefined
   onSit?: ((seat: number) => void) | undefined
+  /** The viewer's own two cards. Only the stylised room draws them, and only to the viewer. */
+  own?: readonly Card[] | undefined
+  /** How far the felt has got, so the HUD tells nobody the ending first. The stylised room only. */
+  onFelt?: ((felt: { board: number; paysInMs: number | null }) => void) | undefined
 }
 
 export function RiverVenue({
@@ -76,6 +80,8 @@ export function RiverVenue({
   room,
   sittableSeats,
   onSit,
+  own,
+  onFelt,
 }: RiverVenueProps) {
   if (NightTrain !== null)
     return (
@@ -86,6 +92,9 @@ export function RiverVenue({
         occupiedSeats={occupiedSeats}
         holeSeats={holeSeats}
         handNumber={handNumber}
+        heldPeeks={heldPeeks}
+        own={own}
+        onFelt={onFelt}
         chipMoments={chipMoments}
         board={board}
         seatChips={seatChips}

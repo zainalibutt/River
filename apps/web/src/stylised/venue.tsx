@@ -8,14 +8,23 @@ import type { HoleSeat, SeatChips } from '@/components/river-venue-scene'
 import type { AnimationCue } from '@/lib/animation'
 import type { ChipMoment } from '@/lib/chip-flow'
 import { type Clock, fetchCast } from './character'
+import { boardUp } from './dealing'
+import { Dressing } from './dressing'
 import { TableFeed } from './feed'
-import { Filming } from './lens'
+import { Filming, type View } from './lens'
 import { placeOf } from './live'
 import { RISE } from './motion'
+import { FELT } from './rig'
 import { Soundtrack } from './soundtrack'
 import { arrange, HERO, HERO_AT, risenAt, SEATS } from './stage'
 import { NightTable } from './table'
 import type { Mood } from './train'
+
+/** How far the dealing has got: the cards face up, and how long until the pot is paid. */
+export interface FeltNews {
+  board: number
+  paysInMs: number | null
+}
 
 interface Props {
   seatIds: string[]
@@ -24,13 +33,21 @@ interface Props {
   occupiedSeats?: readonly number[] | undefined
   holeSeats?: readonly HoleSeat[] | undefined
   handNumber?: number | undefined
+  /** Seats holding their cards up to look at them, the viewer's own among them. */
+  heldPeeks?: readonly number[] | undefined
+  /** The viewer's own two, which only the viewer's client is ever sent. */
+  own?: readonly Card[] | undefined
   chipMoments?: readonly ChipMoment[] | undefined
   board?: readonly Card[] | undefined
   seatChips?: readonly SeatChips[] | undefined
   heroSeat?: number | null | undefined
   sittableSeats?: readonly number[] | undefined
   onSit?: ((seat: number) => void) | undefined
+  onFelt?: ((felt: FeltNews) => void) | undefined
 }
+
+const NONE: readonly number[] = []
+const code = (card: Card | undefined) => (card === undefined ? null : `${card.rank}${card.suit}`)
 
 /** How far from the middle of the picture a name plate may stand, the edge being 1. */
 const EDGE = 0.92
@@ -69,13 +86,13 @@ function Plates({
         element.style.visibility = 'hidden'
         return
       }
-      // The viewer has no body here; their plate sits on the rail in front of them.
+      // The viewer's own plate lies on the felt, by their cards and clear of their sleeve.
       point
         .set(
-          place === HERO ? 0 : at.x,
+          place === HERO ? at.x - 0.29 : at.x,
           // It goes up with somebody who stands.
-          place === HERO ? 0.8 : 1.46 + up(place, clock.current.now) * RISE,
-          place === HERO ? 0.8 : at.z,
+          place === HERO ? FELT : 1.46 + up(place, clock.current.now) * RISE,
+          place === HERO ? at.z - 0.52 : at.z,
         )
         .project(camera)
       // The end players sit half out of the picture, so their plates wait just inside its edge.
@@ -100,19 +117,26 @@ function Room({
   occupiedSeats = [],
   holeSeats = [],
   handNumber = 0,
+  heldPeeks = NONE,
+  own,
   chipMoments = [],
   board = [],
   seatChips = [],
   heroSeat = null,
   sittableSeats = [],
   onSit,
+  onFelt,
   still,
-}: Props & { still: boolean }) {
+  view,
+}: Props & { still: boolean; view: RefObject<View> }) {
   const clock = useRef<Clock>({ now: 0 })
   const [feed] = useState(() => new TableFeed())
   const [state, setState] = useState(feed.live.state)
   const seats = seatIds.length
 
+  const looking = heroSeat !== null && heldPeeks.includes(heroSeat)
+  const [first, second] = own ?? []
+  const [left, right] = [code(first), code(second)]
   useEffect(() => {
     const changed = feed.tell(clock.current.now, {
       seats,
@@ -123,9 +147,37 @@ function Room({
       moments: chipMoments,
       cues,
       board,
+      own: left === null || right === null ? null : [left, right],
+      looking,
     })
     if (changed) setState(feed.live.state)
-  }, [feed, seats, heroSeat, handNumber, seatChips, holeSeats, chipMoments, cues, board])
+  }, [
+    feed,
+    seats,
+    heroSeat,
+    handNumber,
+    seatChips,
+    holeSeats,
+    chipMoments,
+    cues,
+    board,
+    left,
+    right,
+    looking,
+  ])
+
+  // What the felt has got to, for whatever is drawn over it: it must not give away an ending the
+  // dealer has still to turn over.
+  const said = useRef('')
+  useFrame(() => {
+    const { now } = clock.current
+    const up = boardUp(state.hand, now)
+    const pays = state.hand.find((act) => act.kind === 'win')?.at ?? null
+    const saying = `${up} ${pays}`
+    if (said.current === saying) return
+    said.current = saying
+    onFelt?.({ board: up, paysInMs: pays === null ? null : Math.max(0, pays - now) * 1000 })
+  })
 
   const mood = useRef<Mood>({ dim: 0 })
   useFrame((_, dt) => {
@@ -141,7 +193,7 @@ function Room({
   return (
     <>
       <NightTable state={state} clock={clock} occupied={places} mood={mood} />
-      <Filming hand={state.hand} clock={clock} still={still} mood={mood} />
+      <Filming hand={state.hand} clock={clock} still={still} mood={mood} view={view} />
       <Soundtrack hand={state.hand} clock={clock} />
       <Plates seatIds={seatIds} seatRefs={seatRefs} heroSeat={heroSeat} clock={clock} up={up} />
       {sittableSeats.map((seat) => {
@@ -162,6 +214,8 @@ function Room({
 /** The Night Train, given exactly what the game gives its other rooms. */
 export function NightTrainVenue(props: Props) {
   const [still, setStill] = useState(false)
+  const [turned, setTurned] = useState(false)
+  const view = useRef<View>({ turned: false, home: () => {}, changed: setTurned })
   // The carriage is set for this many at the table, and built again if that changes.
   const others = Math.max(1, props.seatIds.length - 1)
   arrange(others)
@@ -174,25 +228,28 @@ export function NightTrainVenue(props: Props) {
     return () => query.removeEventListener('change', read)
   }, [])
   return (
-    <Canvas
-      className="river-venue"
-      // The stage around it is scaled to the window; its own layout size is the one to fill.
-      resize={{ offsetSize: true }}
-      shadows
-      dpr={[1, 1.5]}
-      gl={{
-        antialias: true,
-        powerPreference: 'high-performance',
-        toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: 0.94,
-      }}
-      onCreated={(state) => {
-        if (process.env.NODE_ENV !== 'production') Object.assign(window, { riverScene: state })
-      }}
-    >
-      <Suspense fallback={null}>
-        <Room key={others} {...props} still={still} />
-      </Suspense>
-    </Canvas>
+    <>
+      <Canvas
+        className="river-venue"
+        // The stage around it is scaled to the window; its own layout size is the one to fill.
+        resize={{ offsetSize: true }}
+        shadows
+        dpr={[1, 1.5]}
+        gl={{
+          antialias: true,
+          powerPreference: 'high-performance',
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 0.94,
+        }}
+        onCreated={(state) => {
+          if (process.env.NODE_ENV !== 'production') Object.assign(window, { riverScene: state })
+        }}
+      >
+        <Suspense fallback={null}>
+          <Room key={others} {...props} still={still} view={view} />
+        </Suspense>
+      </Canvas>
+      <Dressing turned={turned} onHome={() => view.current.home()} />
+    </>
   )
 }

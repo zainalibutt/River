@@ -2,11 +2,15 @@ import type { Card } from '@river/engine'
 import type { HoleSeat } from '@/components/river-venue-scene'
 import type { AnimationCue } from '@/lib/animation'
 import type { ChipMoment } from '@/lib/chip-flow'
-import { LiveTable, placeOf } from './live'
+import { type Faces, LiveTable, placeOf } from './live'
 import { HERO } from './stage'
 
 /** What the game's own table tells a 3D room. All of it is public, or the viewer's. */
 export interface TableNews {
+  /** The viewer's own cards, as only the viewer's client has them. */
+  own?: Faces['own'] | undefined
+  /** The viewer is holding their cards up to look at them. */
+  looking?: boolean | undefined
   seats: number
   heroSeat: number | null
   handNumber: number
@@ -64,6 +68,7 @@ export class TableFeed {
       this.moment = 0
     }
 
+    live.own(news.own ?? null)
     live.dealt(
       now,
       news.holeSeats.flatMap((hole) => place(hole.seat) ?? []),
@@ -116,6 +121,7 @@ export class TableFeed {
       else if (cue.clip === 'CHECK_tap') live.check(now + cue.delaySeconds, at)
     }
 
+    live.look(now, news.looking === true)
     this.holdTheCamera(now)
     const last = mine.at(-1)?.truth
     const middle =
@@ -134,7 +140,7 @@ export class TableFeed {
     const own = hand.filter((act) => 'seat' in act && act.seat === HERO)
     // Nor for somebody who has folded, or has everything in already.
     if (own.some((act) => act.kind === 'fold' || act.kind === 'allin')) return
-    if (own.at(-1)?.kind === 'turn') return
+    if (own.findLast((act) => act.kind !== 'look')?.kind === 'turn') return
     this.live.turn(now, HERO)
   }
 }

@@ -14,6 +14,15 @@ export const FAR = -1.95
 export const NEAR = 2.35
 export const SILL = 0.98
 export const HEAD = 1.98
+/** The bar along the right-hand end: how far along the wall, its top, its shelves and its cornice. */
+export const BAR = {
+  from: -1.86,
+  to: 0.52,
+  top: 1.07,
+  shelves: [1.36, 1.63, 1.9],
+  head: 2.12,
+  out: 0.6,
+}
 const WINDOWS = [-2.05, 0, 2.05]
 const WINDOW_HALF = 0.82
 
@@ -179,11 +188,15 @@ function bulkhead(parts: Parts, side: 1 | -1) {
   put('trim', depth, 0.12, mid, 0.06, 0.02, 0.05)
   put('trim', depth, 0.05, mid, SILL, 0.02, 0.05)
   put('brass', depth, 0.012, mid, SILL - 0.05, 0.01, 0.014, 0.004)
-  for (const z of [-1.42, -0.95, 0.75, 1.25, 1.75]) {
+  for (const z of side === 1 ? [0.75, 1.25, 1.75] : [-1.42, -0.95, 0.75, 1.25, 1.75]) {
     put('trim', 0.4, 0.62, z, 0.5, 0.005, 0.02)
     put('wood', 0.31, 0.53, z, 0.5, 0.01)
     put('trim', 0.4, 0.98, z, 1.56, 0.005, 0.02)
     put('wood', 0.31, 0.89, z, 1.56, 0.01)
+  }
+  if (side === 1) {
+    bar(parts)
+    return
   }
   // The door to the corridor, with a lit pane in it.
   put('trim', 0.94, 2.14, door, 1.07, 0.015, 0.05)
@@ -193,6 +206,39 @@ function bulkhead(parts: Parts, side: 1 | -1) {
   put('brass', 0.5, 0.84, door, 1.42, 0.056, 0.014, 0.004)
   put('brass', 0.05, 0.2, door + 0.33, 1.0, 0.06, 0.014, 0.004)
   parts.brass.push(rod(0.011, 0.12, 'z', x - side * 0.1, 1.02, door + 0.29))
+}
+
+/** A panelled counter with a brass foot rail, and shelves up the wall behind it. */
+function bar(parts: Parts) {
+  const { from, to, top, shelves, head, out } = BAR
+  const [long, mid] = [to - from, (from + to) / 2]
+  const put = (
+    surface: Surface,
+    [w, h, d]: readonly [number, number, number],
+    [x, y, z]: readonly [number, number, number],
+    bevel = 0.01,
+  ) => parts[surface].push(block(w, h, d, HALF - x, y, z, bevel))
+  const face = out - 0.08
+  put('wood', [face, top - 0.04, long - 0.06], [face / 2, (top - 0.04) / 2, mid])
+  put('trim', [out, 0.05, long], [out / 2, top - 0.025, mid], 0.02)
+  put('trim', [0.05, 0.1, long - 0.04], [face, 0.05, mid])
+  put('brass', [0.012, 0.012, long - 0.06], [face + 0.004, top - 0.075, mid], 0.004)
+  const panels = 5
+  for (let i = 0; i < panels; i++) {
+    const [wide, z] = [(long - 0.1) / panels, from + 0.05 + ((i + 0.5) * (long - 0.1)) / panels]
+    put('trim', [0.02, 0.7, wide - 0.05], [face, 0.56, z])
+    put('wood', [0.03, 0.6, wide - 0.14], [face, 0.56, z], 0.014)
+    parts.brass.push(rod(0.007, 0.12, 'x', HALF - face - 0.05, 0.19, z))
+  }
+  parts.brass.push(rod(0.015, long - 0.1, 'z', HALF - face - 0.1, 0.19, mid))
+  for (const y of shelves) {
+    put('trim', [0.17, 0.02, long - 0.12], [0.085, y, mid], 0.006)
+    parts.brass.push(rod(0.004, long - 0.14, 'z', HALF - 0.165, y + 0.04, mid))
+  }
+  for (const z of [from + 0.03, to - 0.03])
+    put('trim', [0.2, head - top, 0.06], [0.1, (head + top) / 2, z])
+  put('trim', [0.24, 0.07, long + 0.04], [0.12, head + 0.02, mid], 0.016)
+  put('brass', [0.01, 0.01, long + 0.02], [0.245, head, mid], 0.003)
 }
 
 function ceiling(parts: Parts) {

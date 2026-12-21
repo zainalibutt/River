@@ -13,8 +13,9 @@ import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { drag, facingTable, follow, letGo, mixed, nearer, turned } from './around'
 import type { Clock } from './character'
-import { cuesFor, deciding, shotAt } from './director'
+import { chair, cuesFor, deciding, shotAt } from './director'
 import { AIR, THROUGH_LENS, VEIL } from './smoke'
 import type { Act } from './stage'
 import type { Mood } from './train'
@@ -109,7 +110,15 @@ export function Lens({ lens }: { lens: RefObject<LensState> }) {
  * Films a hand: puts the camera where the director says, sets the room's lights and the lens.
  * The hand is only what the table has been told, so nothing here can know more than the viewer.
  */
+/** The viewer's hold on the camera, for whoever has a button to give it back. */
+export interface View {
+  turned: boolean
+  home: () => void
+  changed?: (turned: boolean) => void
+}
+
 export function Filming({
+  view,
   hand,
   clock,
   still,
@@ -119,13 +128,57 @@ export function Filming({
   clock: RefObject<Clock>
   still: boolean
   mood: RefObject<Mood>
+  view?: RefObject<View> | undefined
 }) {
   const cues = useMemo(() => cuesFor(hand), [hand])
   const calm = useMemo(() => deciding(hand), [hand])
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
+  const canvas = useThree((s) => s.gl.domElement)
   const lens = useRef<LensState>({ focus: 1.6, blur: 0 })
-  useFrame(() => {
-    const shot = shotAt(cues, clock.current.now, still, calm)
+  const around = useRef(facingTable())
+  useEffect(() => {
+    let from: { id: number; x: number; y: number } | null = null
+    const down = (e: PointerEvent) => {
+      if (e.button === 0) from = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    }
+    const move = (e: PointerEvent) => {
+      if (from === null || e.pointerId !== from.id) return
+      drag(around.current, e.clientX - from.x, e.clientY - from.y)
+      from = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    }
+    const up = () => {
+      from = null
+    }
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      nearer(around.current, Math.max(-120, Math.min(120, e.deltaY)))
+    }
+    const home = () => letGo(around.current)
+    if (view !== undefined) view.current.home = home
+    canvas.addEventListener('pointerdown', down)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    canvas.addEventListener('wheel', wheel, { passive: false })
+    canvas.addEventListener('dblclick', home)
+    return () => {
+      canvas.removeEventListener('pointerdown', down)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      canvas.removeEventListener('wheel', wheel)
+      canvas.removeEventListener('dblclick', home)
+    }
+  }, [canvas, view])
+  useFrame((_, dt) => {
+    follow(around.current, Math.min(dt, 0.1))
+    if (view !== undefined && view.current.turned !== around.current.held) {
+      view.current.turned = around.current.held
+      view.current.changed?.(around.current.held)
+    }
+    const { now } = around.current
+    const filmed = shotAt(cues, clock.current.now, still, calm)
+    const shot = mixed(filmed, turned(chair(), now), now.w)
     camera.position.set(...shot.at)
     camera.near = 0.05
     camera.far = 60

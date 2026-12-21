@@ -1,23 +1,25 @@
 'use client'
 
-import { type RefObject, Suspense, useEffect, useMemo } from 'react'
+import { type RefObject, Suspense, useEffect, useMemo, useSyncExternalStore } from 'react'
 import * as THREE from 'three'
 import { Character, type Clock, type Grip } from './character'
+import { dealerBeats } from './dealing'
 import type { TableState } from './live'
-import { Cards, Chips, type Hands, pushAt } from './pieces'
+import { Cards, Chips, CONDUCTOR, type Hands, pushAt } from './pieces'
 import {
   banter,
   beatsFor,
   DEALER,
-  dealerBeats,
   dealerLooks,
   HERO,
+  HERO_AT,
   looksFor,
   risenAt,
   SEATS,
   standsFor,
 } from './stage'
 import { type Mood, Train } from './train'
+import { onWear, PLAIN, wardrobe } from './wardrobe'
 
 function Player({
   place,
@@ -30,7 +32,11 @@ function Player({
   clock: RefObject<Clock>
   hands: Hands
 }) {
-  const seat = SEATS[place]
+  const worn = useSyncExternalStore(onWear, wardrobe, () => PLAIN)
+  const seat =
+    place === HERO
+      ? { id: worn.build, x: HERO_AT.x, z: HERO_AT.z, facing: HERO_AT.facing, drink: null }
+      : SEATS[place]
   const hand = useMemo<Grip>(
     () => ({ at: new THREE.Vector3(), under: 0, pinch: new THREE.Vector3() }),
     [],
@@ -61,11 +67,34 @@ function Player({
       hand={hand}
       push={push}
       drinkAt={seat.drink}
+      worn={place === HERO ? worn : undefined}
     />
   )
 }
 
-function Conductor({ state, clock }: { state: TableState; clock: RefObject<Clock> }) {
+function Conductor({
+  state,
+  clock,
+  hands,
+}: {
+  state: TableState
+  clock: RefObject<Clock>
+  hands: Hands
+}) {
+  const hand = useMemo<Grip>(
+    () => ({
+      at: new THREE.Vector3(),
+      under: 0,
+      pinch: new THREE.Vector3(),
+      left: new THREE.Vector3(),
+      holds: 0,
+    }),
+    [],
+  )
+  useEffect(() => {
+    hands.set(CONDUCTOR, hand)
+    return () => void hands.delete(CONDUCTOR)
+  }, [hands, hand])
   const acts = useMemo(() => [...state.past, ...state.hand], [state.past, state.hand])
   const beats = useMemo(() => dealerBeats(acts), [acts])
   const looks = useMemo(() => dealerLooks(acts), [acts])
@@ -77,6 +106,7 @@ function Conductor({ state, clock }: { state: TableState; clock: RefObject<Clock
       clock={clock}
       beats={beats}
       looks={looks}
+      hand={hand}
     />
   )
 }
@@ -85,7 +115,7 @@ function Conductor({ state, clock }: { state: TableState; clock: RefObject<Clock
 export function NightTable({
   state,
   clock,
-  occupied = SEATS.map((seat) => seat.index),
+  occupied = [...SEATS.map((seat) => seat.index), HERO],
   mood,
 }: {
   state: TableState
@@ -100,7 +130,7 @@ export function NightTable({
     <>
       <Train clock={clock} mood={mood} back={back} />
       {occupied.map((place) =>
-        place < HERO ? (
+        place <= HERO ? (
           // Somebody still being fetched leaves an empty chair, not an empty room.
           <Suspense key={place} fallback={null}>
             <Player place={place} state={state} clock={clock} hands={hands} />
@@ -108,7 +138,7 @@ export function NightTable({
         ) : null,
       )}
       <Suspense fallback={null}>
-        <Conductor state={state} clock={clock} />
+        <Conductor state={state} clock={clock} hands={hands} />
       </Suspense>
       <Chips state={state} clock={clock} hands={hands} />
       <Cards state={state} clock={clock} hands={hands} />

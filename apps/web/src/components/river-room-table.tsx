@@ -251,6 +251,14 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   const [showdown, setShowdown] = useState<ShowdownPlan | null>(null)
   const [showdownAtMs, setShowdownAtMs] = useState(-1)
   const showdownSetAt = useRef<number | null>(null)
+  /** What the 3D room last said about its own dealing: null where a room says nothing. */
+  const [felt, setFelt] = useState<{ board: number; paysAt: number | null } | null>(null)
+  const onFelt = useCallback((news: { board: number; paysInMs: number | null }) => {
+    setFelt({
+      board: news.board,
+      paysAt: news.paysInMs === null ? null : tableNow() + news.paysInMs,
+    })
+  }, [])
   // How far the felt has got through the hand, and what waits for the showdown to be told.
   const [presentation, setPresentation] = useState<TablePresentation>({
     boardShown: 0,
@@ -1055,9 +1063,13 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   // The showdown is told from the moment the felt has finished the board - an all-in
   // run-out included - and not from the message that ended the hand. The engine produced the
   // schedule; this is the only place that turns it into elapsed time. Without the 2D felt
-  // (the developer's 3D room) it is told from the message, as before.
+  // (the developer's 3D room) it is told from the message, or so as to end when that room pays.
   const showdownStartsAt =
-    activeGraphicsMode === 'two' ? presentation.showdownStartsAt : showdownSetAt.current
+    activeGraphicsMode === 'two'
+      ? presentation.showdownStartsAt
+      : showdownSetAt.current === null || felt?.paysAt == null || showdown === null
+        ? showdownSetAt.current
+        : Math.max(showdownSetAt.current, felt.paysAt - showdown.show.awardAtMs)
   useEffect(() => {
     if (showdown === null || showdownStartsAt === null) return
     const finish = () => {
@@ -1581,6 +1593,8 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
               seatRefs={seatRefs}
               room={roomId}
               heroSeat={selfSeat?.seat ?? null}
+              own={selfSeat?.hole ?? undefined}
+              onFelt={onFelt}
               handSerial={handsFinished}
               sittableSeats={
                 selfSeat !== null || entryBuyIn === null
@@ -2036,7 +2050,9 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
               // the clock for the dealer, a turn can open before your cards have landed, and
               // nobody should act on a hand they cannot see.
               dealt={activeGraphicsMode !== 'two' || heroDealt || localTurn}
-              boardShown={activeGraphicsMode === 'two' ? presentation.boardShown : null}
+              boardShown={
+                activeGraphicsMode === 'two' ? presentation.boardShown : (felt?.board ?? null)
+              }
               showing={heroShowing}
               bigBlind={bigBlind}
             />

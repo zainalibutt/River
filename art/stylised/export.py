@@ -24,6 +24,9 @@ from person import hand_chain, hand_frame
 # Smooth skin against faceted cloth and hair is the house style: flesh moves, tailoring is cut.
 FACETED = {"cloth", "hair", "satin", "leather"}
 CLOTH_DETAIL = 0.36
+# What the game may colour on the viewer's own two builds: a number on every vertex that says which it is.
+TINTED = {"avery", "quinn"}
+TINT = {"jacket": 1, "lapel": 2, "hair": 3, "brows": 3, "skin": 4}
 
 PARENT = {"pelvis": "root", "spine": "pelvis", "chest": "spine", "neck": "chest", "head": "neck"}
 for s in "lr":
@@ -118,8 +121,9 @@ def export(name: str, folder: str) -> None:
             colour = np.resize(given, (len(points), 3))
         group = "glass" if finish == "glass" else "face" if kind in FACE else "eyes" if kind in ("white", "glint", "spark") else "body"
         n = len(index)
+        tint = TINT.get(part.colour if part is not None else "skin" if kind == "lid" else "", 0) if name in TINTED else 0
         rough, metal = FINISH[finish]
-        groups[group].append(dict(p=points[index], n=normals, c=colour[index], f=np.tile((rough, metal), (n, 1)), o=np.full((n, 1), FACE.index(kind) if kind in FACE else 0),
+        groups[group].append(dict(p=points[index], n=normals, c=colour[index], f=np.tile((rough, metal), (n, 1)), t=np.full((n, 1), tint), o=np.full((n, 1), FACE.index(kind) if kind in FACE else 0),
                                   j=order[index], w=quant[index]))
 
     glb = Glb()
@@ -142,7 +146,7 @@ def export(name: str, folder: str) -> None:
         if not pieces:
             continue
         a = {k: np.concatenate([piece[k] for piece in pieces]) for k in pieces[0]}
-        first, index = weld([a["p"], a["n"] * 0.01, a["c"], a["f"], a["j"], a["w"] / 255, a["o"]])
+        first, index = weld([a["p"], a["n"] * 0.01, a["c"], a["f"], a["j"], a["w"] / 255, a["o"], a["t"]])
         a = {k: x[first] for k, x in a.items()}
         count += len(index) // 3
         primitive = {"attributes": {
@@ -151,6 +155,8 @@ def export(name: str, folder: str) -> None:
             "TEXCOORD_0": glb.add(np.pad(np.round(a["f"] * 255), ((0, 0), (0, 2))).astype("u1"), 34962, normalised=True, width=2),
             "JOINTS_0": glb.add(a["j"].astype("u1"), 34962), "WEIGHTS_0": glb.add(a["w"].astype("u1"), 34962, normalised=True)},
             "indices": glb.add(index.astype("u2") if len(first) < 65535 else index, 34963), "material": 1 if group == "glass" else 0}
+        if name in TINTED:
+            primitive["attributes"]["TEXCOORD_1"] = glb.add(np.pad(a["t"].astype("u1"), ((0, 0), (0, 3))), 34962, width=2)
         mesh = {"name": group, "primitives": [primitive]}
         if group == "face":
             local = (a["p"] - info["head_origin"]) / info["head_scale"]

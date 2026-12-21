@@ -8,13 +8,13 @@ import * as THREE from 'three'
 import { cardFaceTexture } from '@/lib/card-faces'
 import type { Clock, Grip } from './character'
 import { fullness, handful, PLAQUES } from './chips'
+import { boarded, burnedAt, type Dealt, deckTop, pitched, pitchedAt } from './dealing'
 import type { TableState } from './live'
+import { LIFTED } from './motion'
 import { FELT, type Push } from './rig'
 import {
   type Act,
-  BOARD,
   contact,
-  dealOrder,
   fromSeat,
   HERO,
   HERO_AT,
@@ -22,7 +22,6 @@ import {
   PLACE,
   POT,
   SEATS,
-  SHOE,
   type Spot,
   tempo,
 } from './stage'
@@ -60,8 +59,9 @@ const driven = (t: number, grip: number, release: number) =>
 /** How far a hand has come down behind them, by how far along they are: it comes over the stack they leave. */
 const lowered = (k: number) => smooth((k - 0.1) / 0.32)
 
-/** Each player's right hand this frame, and the pile it has to clear. */
+/** Each player's right hand this frame, and the pile it has to clear. The conductor's is there too. */
 export type Hands = Map<number, Grip>
+export const CONDUCTOR = -1
 
 /**
  * Every chip on the table at a moment, as piles with exact amounts.
@@ -379,8 +379,32 @@ function cardGeometry(): THREE.BufferGeometry {
     bent[i + 1] = (position[i + 1] ?? 0) + along ** 2 * 0.034
     bent[i + 2] = (position[i + 2] ?? 0) - along ** 2 * 0.011
   }
-  geometry.morphAttributes.position = [new THREE.Float32BufferAttribute(bent, 3)]
+  // And stood right up, bent across near its far end: only whoever sits behind it sees the face.
+  const stood = position.slice()
+  const [hinge, curl, angle] = [-l / 2 + l * 0.2, l * 0.26, 1.62]
+  const radius = curl / angle
+  for (let i = 0; i < stood.length; i += 3) {
+    const [y, z] = [position[i + 1] ?? 0, position[i + 2] ?? 0]
+    const along = z - hinge
+    if (along <= 0) continue
+    const a = Math.min(1, along / curl) * angle
+    const past = Math.max(0, along - curl)
+    stood[i + 1] = radius * (1 - Math.cos(a)) + past * Math.sin(a) + y * Math.cos(a)
+    stood[i + 2] = hinge + radius * Math.sin(a) + past * Math.cos(a) - y * Math.sin(a)
+  }
+  geometry.morphAttributes.position = [
+    new THREE.Float32BufferAttribute(bent, 3),
+    new THREE.Float32BufferAttribute(stood, 3),
+  ]
   geometry.computeVertexNormals()
+  // Lit as it now stands, not as it lay.
+  geometry.morphAttributes.normal = [bent, stood].map((shape) => {
+    const as = new THREE.BufferGeometry()
+    as.setAttribute('position', new THREE.Float32BufferAttribute(shape, 3))
+    as.setIndex(index)
+    as.computeVertexNormals()
+    return as.getAttribute('normal') as THREE.BufferAttribute
+  })
   return geometry
 }
 
@@ -440,10 +464,23 @@ interface CardState {
   /** Half turns about the long edge: 0 face down, 1 face up. */
   flip: number
   peel: number
+  /** The viewer's own, stood up on their far edge for the viewer alone to read. */
+  raised?: number
   shown: boolean
   /** In somebody's fingers: how far along (0 to 1), and where the two cards' middle would lie. */
-  held?: { seat: number; k: number; middle: Spot }
+  held?: { seat: number; k: number; middle: Spot } | undefined
 }
+
+/** A card the conductor is dealing, as the table draws it. */
+const his = (card: Dealt | null, shown: boolean): CardState | null =>
+  card === null
+    ? null
+    : {
+        ...card,
+        peel: 0,
+        shown,
+        held: card.held === undefined ? undefined : { seat: CONDUCTOR, ...card.held },
+      }
 
 export function holeAt(
   hand: readonly Act[],
@@ -456,7 +493,7 @@ export function holeAt(
   const deal = hand.find((act) => act.kind === 'deal')
   if (deal === undefined || deal.kind !== 'deal') return null
   if (deal.places !== undefined && !deal.places.includes(seat)) return null
-  const leaves = deal.at + (dealOrder(seat) + which * (SEATS.length + 1)) * 0.16
+  const leaves = deal.at + pitchedAt(seat, which)
   if (t < leaves) return null
   const home = fromSeat(
     seat,
@@ -464,34 +501,23 @@ export function holeAt(
     FELT + 0.0008 + which * 0.0012,
     PLACE.cards.z + which * 0.006,
   )
-  const k = 1 - (1 - Math.min(1, (t - leaves) / 0.5)) ** 3
-  const state: CardState = {
-    at: mix(SHOE, home, k, 0.02),
-    yaw: facing + Math.PI + (1 - k) * -5 + (which ? 0.1 : -0.06),
-    flip: 0,
-    peel: 0,
-    shown: false,
-  }
-  if (seat === HERO && own) {
-    // The viewer's own cards turn up for the viewer, side by side, until they are thrown away.
-    const folds = hand.find((act) => act.kind === 'fold' && act.seat === HERO)
-    const up =
-      between(t, leaves + 0.9, leaves + 1.35) *
-      (1 - (folds === undefined ? 0 : between(t, folds.at, folds.at + 0.35)))
-    const open = fromSeat(
-      seat,
-      PLACE.cards.x + 0.07 + (0.5 - which) * 0.112,
-      FELT + 0.001,
-      PLACE.cards.z + 0.005,
-    )
-    state.at = mix(state.at, open, up, 0.03)
-    state.yaw += (which ? -0.05 : 0.02) * up
-    state.flip = up
-    state.shown = up > 0
-  }
+  const thrown = pitched(home, facing + Math.PI + (which ? 0.1 : -0.06), t - leaves)
+  const state: CardState = { ...thrown, held: undefined, peel: 0, shown: false }
   for (const act of hand) {
     if (!('seat' in act) || act.seat !== seat) continue
-    if (act.kind === 'fold') {
+    if (act.kind === 'look') {
+      const lowers = Math.max(act.until, act.at + LIFTED.up)
+      const up =
+        between(t, act.at + LIFTED.from, act.at + LIFTED.up) *
+        (t < lowers ? 1 : 1 - between(t, lowers, lowers + LIFTED.down))
+      if (up <= 0) continue
+      // Slid apart as they come up, so both corners can be read at once.
+      const apart = fromSeat(seat, PLACE.cards.x + (which - 0.5) * 0.075, home[1], PLACE.cards.z)
+      state.at = mix(state.at, apart, up)
+      state.yaw += (facing + Math.PI + (which ? 0.05 : -0.05) - state.yaw) * up
+      state.raised = up
+      state.shown = own
+    } else if (act.kind === 'fold') {
       const { grip, release } = contact(act)
       const under = hand.filter((other) => other.kind === 'fold' && other.at < act.at).length
       const off = fromSeat(seat, 0.02, FELT + 0.004, 0.75)
@@ -530,8 +556,9 @@ export function holeAt(
           ),
         }
       state.flip = k
-      // Turned over and round in one move, so they read the right way up from the chair.
-      state.yaw += Math.atan2(Math.sin(-state.yaw), Math.cos(-state.yaw)) * k
+      // Turned over and round in one move, so they read the right way up from the viewer's chair.
+      const upright = seat === HERO ? Math.PI : 0
+      state.yaw += Math.atan2(Math.sin(upright - state.yaw), Math.cos(upright - state.yaw)) * k
       state.shown = t > grip
     } else if (act.kind === 'mood' && act.gesture === 'peek') {
       // The corner turns up with the fingers that turn it, however quick this player is.
@@ -548,22 +575,22 @@ export function holeAt(
 function boardAt(hand: readonly Act[], i: number, t: number): CardState | null {
   const act = hand.find((a) => a.kind === 'board' && i >= a.from && i < a.from + a.count)
   if (act === undefined || act.kind !== 'board') return null
-  const starts = act.at + (i - act.from) * 0.14
-  if (t < starts) return null
-  const home = BOARD[i] ?? POT
-  const k = 1 - (1 - Math.min(1, (t - starts) / 0.5)) ** 3
-  const flip = between(
-    t,
-    act.at + 0.62 + (i - act.from) * 0.11,
-    act.at + 1.0 + (i - act.from) * 0.11,
-  )
-  return {
-    at: mix(SHOE, [home[0], home[1] + 0.0008, home[2]], k, 0.02),
-    yaw: 0,
-    flip,
-    peel: 0,
-    shown: true,
+  return his(boarded(act, i, t), true)
+}
+
+/** The viewer's own two, in the shade of their own hands: enough light of their own to be read there. */
+const read = new Map<string, THREE.MeshStandardMaterial>()
+function ownFace(code: string | undefined, back: THREE.Material): THREE.Material {
+  if (code === undefined) return back
+  let made = read.get(code)
+  if (made === undefined) {
+    made = (faceOf(code, back) as THREE.MeshStandardMaterial).clone()
+    made.emissive = new THREE.Color('#fff1dc')
+    made.emissiveMap = made.map
+    made.emissiveIntensity = 0.42
+    read.set(code, made)
   }
+  return made
 }
 
 const faces = new Map<string, THREE.MeshStandardMaterial>()
@@ -595,6 +622,13 @@ export function Cards({
   latest.current = state
   const group = useRef<THREE.Group>(null)
   const geometry = useMemo(cardGeometry, [])
+  // The faces have a rank at one end only, and the viewer lifts the end nearest them.
+  const ours = useMemo(() => {
+    const turned = geometry.clone()
+    const uv = turned.getAttribute('uv')
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 1 - uv.getX(i), 1 - uv.getY(i))
+    return turned
+  }, [geometry])
   const made = useMemo(() => {
     const back = new THREE.MeshStandardMaterial({
       map: backTexture(),
@@ -612,8 +646,9 @@ export function Cards({
       state: (t: number) => CardState | null,
       face: () => string | undefined,
       scale: number,
+      shape = geometry,
     ) => {
-      const mesh = new THREE.Mesh(geometry, [back, back, edge])
+      const mesh = new THREE.Mesh(shape, [back, back, edge])
       mesh.castShadow = true
       mesh.receiveShadow = true
       mesh.scale.setScalar(scale)
@@ -628,26 +663,35 @@ export function Cards({
           (t) =>
             holeAt(latest.current.hand, seat, which, t, facing, latest.current.faces.own !== null),
           () =>
-            (seat === HERO ? latest.current.faces.own : undefined)?.[which] ??
+            // The first of the viewer's two is the one on their left, as it is wherever else they are shown.
+            (seat === HERO ? latest.current.faces.own : undefined)?.[1 - which] ??
             latest.current.faces.shown[seat]?.[which],
           seat === HERO ? 1.5 : 1.2,
+          seat === HERO ? ours : geometry,
         )
     for (let i = 0; i < 5; i++)
       add(
         (t) => boardAt(latest.current.hand, i, t),
         () => latest.current.faces.board[i],
-        1.5,
+        1.78,
+      )
+    for (let n = 0; n < 3; n++)
+      add(
+        (t) => his(burnedAt(latest.current.hand, n, t), false),
+        () => undefined,
+        1.2,
       )
     return { cards, back, edge }
-  }, [geometry])
+  }, [geometry, ours])
   useEffect(
     () => () => {
       geometry.dispose()
+      ours.dispose()
       made.back.map?.dispose()
       made.back.dispose()
       made.edge.dispose()
     },
-    [geometry, made],
+    [geometry, ours, made],
   )
   useLayoutEffect(() => {
     const parent = group.current
@@ -690,9 +734,68 @@ export function Cards({
       mesh.quaternion.multiply(q.setFromAxisAngle(long, Math.PI * s.flip))
       const materials = mesh.material as THREE.Material[]
       // A face is only ever put on a card the table has been shown.
-      materials[1] = s.shown ? faceOf(face(), made.back) : made.back
-      if (mesh.morphTargetInfluences) mesh.morphTargetInfluences[0] = s.peel
+      materials[1] = !s.shown
+        ? made.back
+        : (s.raised ?? 0) > 0
+          ? ownFace(face(), made.back)
+          : faceOf(face(), made.back)
+      if (mesh.morphTargetInfluences) {
+        mesh.morphTargetInfluences[0] = s.peel
+        mesh.morphTargetInfluences[1] = s.raised ?? 0
+      }
     }
   })
-  return <group ref={group} />
+  return (
+    <>
+      <group ref={group} />
+      <Deck back={made.back} edge={made.edge} hands={hands} />
+    </>
+  )
 }
+
+/** What has not been dealt: on the felt by his left hand, and in it while he deals. */
+function Deck({
+  back,
+  edge,
+  hands,
+}: {
+  back: THREE.Material
+  edge: THREE.Material
+  hands: Hands | undefined
+}) {
+  const mesh = useRef<THREE.Mesh>(null)
+  const geometry = useMemo(
+    () => new THREE.BoxGeometry(CARD.w * 1.2, DECK, CARD.l * 1.2).translate(0, DECK / 2, 0),
+    [],
+  )
+  useEffect(() => () => geometry.dispose(), [geometry])
+  useFrame(() => {
+    const grip = hands?.get(CONDUCTOR)
+    if (mesh.current === null) return
+    const [x, , z] = deckTop()
+    const w = smooth(grip?.holds ?? 0)
+    mesh.current.position.set(x, FELT + 0.0005, z)
+    if (grip?.left !== undefined && w > 0)
+      mesh.current.position.lerp(
+        HELD.set(
+          grip.left.x - 0.012,
+          Math.max(FELT + 0.004, grip.left.y + 0.012),
+          grip.left.z + 0.012,
+        ),
+        w,
+      )
+    mesh.current.rotation.set(0.1 * w, 0.06 + 0.2 * w, -0.12 * w)
+  })
+  return (
+    <mesh
+      ref={mesh}
+      geometry={geometry}
+      material={[edge, edge, back, edge, edge, edge]}
+      castShadow
+      receiveShadow
+    />
+  )
+}
+const HELD = new THREE.Vector3()
+/** A deck's thickness. */
+const DECK = 0.02

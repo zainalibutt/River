@@ -5,6 +5,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import * as THREE from 'three'
 import { EVERYONE, STYLISED_CAST, type StylisedId } from './cast'
 import { Character, type Clock } from './character'
+import { Dressing } from './dressing'
 import { EngineTable } from './engine-table'
 import { Filming } from './lens'
 import { LiveTable, type TableState } from './live'
@@ -50,6 +51,9 @@ export const SHOTS: Readonly<Record<string, Shot>> = {
   far: { at: [0, 1.22, 0.45], aim: [0, 1.06, -1.1], fov: 46 },
   own: { at: [0, 1.2, 0.95], aim: [0.02, 0.76, 0.5], fov: 34 },
   felt: { at: [0.1, 1.15, 0.75], aim: [0, 0.76, -0.05], fov: 46 },
+  // The two at the bar, and what is behind them.
+  bar: { at: [0.35, 1.62, 0.35], aim: [2.6, 1.32, -1.15], fov: 46 },
+  patrons: { at: [1.25, 1.62, -0.3], aim: [2.3, 1.42, -1.1], fov: 40 },
 }
 const SOLO: Readonly<Record<string, Shot>> = {
   front: { at: [0, 1.22, 1.75], aim: [0, 0.98, 0.1], fov: 38 },
@@ -321,6 +325,7 @@ export function StylisedLab() {
           <Inspect wire={wire} bones={bones} />
         </Suspense>
       </Canvas>
+      {clean || solo ? null : <Dressing turned={false} onHome={() => {}} />}
       {clean ? null : (
         <div
           style={{

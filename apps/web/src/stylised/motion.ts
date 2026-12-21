@@ -353,39 +353,6 @@ export const GESTURES: Record<GestureName, Keys> = {
 /** The deck held low in the left hand, the right taking from it. */
 const DECK = { lx: -0.1, ly: 0.01, lz: 0.12, lr: -55, lp: 8, lc: 0.35, lg: 0.6 }
 
-/** One card off the top and away, every `every` seconds, `count` times. Card n goes toward `aim(n)`, -1 left to 1 right. */
-function pitches(count: number, every: number, aim: (n: number) => number): Keys {
-  const keys: [number, Partial<Pose>][] = [
-    [0, {}],
-    [0.25, { ...DECK, rx: 0.1, ry: 0.012, rz: 0.12, rg: 0.6, hp: 8, gp: 10 }],
-  ]
-  for (let n = 0; n < count; n++) {
-    const t = 0.3 + n * every
-    const a = aim(n)
-    keys.push([t, { ...DECK, rx: 0.12, ry: 0.014, rz: 0.13, rp: 4, rg: 0.85, hp: 9, gp: 10 }])
-    keys.push([
-      t + every * 0.55,
-      {
-        ...DECK,
-        rx: 0.02 - a * 0.13,
-        ry: 0.02,
-        rz: 0.2 + 0.04 * (1 - Math.abs(a)),
-        rp: -12,
-        rw: a * 25,
-        rg: 0.15,
-        hp: 8,
-        gp: 6,
-        hy: -a * 12,
-        gy: -a * 18,
-        lean: 4,
-      },
-    ])
-  }
-  const end = 0.3 + count * every
-  keys.push([end + 0.1, { ...DECK, rx: 0.1, ry: 0.012, rz: 0.12, rg: 0.5, hp: 6 }], [end + 0.6, {}])
-  return keys
-}
-
 /** Both hands out to the bets and drawn in to the middle. */
 const SWEEP: Keys = [
   [0, {}],
@@ -545,13 +512,34 @@ const SHUFFLE: Keys = (() => {
 })()
 
 Object.assign(GESTURES, {
-  deal: pitches(12, 0.16, (n) => Math.cos(((n % 6) / 5) * Math.PI)),
-  burn: pitches(4, 0.24, (n) => (n === 0 ? 0.9 : -0.1 + 0.1 * n)),
   sweep: SWEEP,
   pushL: push(-1),
   pushR: push(1),
   shuffle: SHUFFLE,
 })
+
+/** How long the corners take to come up, and to go back down. */
+export const LIFTED = { from: 0.34, up: 0.62, down: 0.28 }
+/** The viewer's own look at their cards, held for as long as they hold it. */
+export function lookKeys(held: number): Keys {
+  // Not yet put down is a long time, not for ever: there is no arithmetic with for ever.
+  const down = Math.min(1e5, Math.max(LIFTED.up + 0.01, held))
+  // A thumb and finger at each outside corner, so that nothing is in front of the faces.
+  const hold = {
+    ...both({ rx: -0.012, rz: 0.05, rp: -4, rw: -12, rr: 16, rg: 0.85, rc: 0.12 }),
+    rx: 0.036,
+  }
+  const reach: Partial<Pose> = { ...hold, ry: -0.012, ly: -0.012, lean: 5, hp: 12, gp: 12 }
+  const lift: Partial<Pose> = { ...hold, ry: 0.03, ly: 0.03, lean: 8, hp: 17, gp: 17 }
+  return [
+    [0, {}],
+    [LIFTED.from, reach],
+    [LIFTED.up, lift],
+    [down, lift],
+    [down + LIFTED.down, reach],
+    [down + LIFTED.down + 0.6, {}],
+  ]
+}
 
 export const gestureLength = (name: GestureName): number => GESTURES[name].at(-1)?.[0] ?? 0
 
@@ -648,6 +636,25 @@ const DOWN: Keys = [
 
 type Rising = Record<'rise' | 'plant' | 'step' | 'lean' | 'hp' | 'shrug', number>
 
+/** The glass that is already in the hand, up to the lips and down again. Heights are as if seated: standing adds its own. */
+export const BAR_SIP: Keys = [
+  [0, {}],
+  [0.55, { rx: 0.115, ry: 0.27, rz: -0.09, rp: 16, rw: 8, rr: 80, rc: 0.62, rg: 0.1, hp: -3, gp: -1, lid: 0.2, pucker: 0.4, tip: 0.3 }],
+  [1.0, { rx: 0.115, ry: 0.32, rz: -0.1, rp: 30, rw: 8, rr: 80, rc: 0.62, rg: 0.1, hp: -11, gp: -4, lid: 0.45, pucker: 0.6, tip: 1 }],
+  [1.45, { rx: 0.11, ry: 0.27, rz: -0.09, rp: 16, rw: 6, rr: 80, rc: 0.62, rg: 0.1, hp: -3, tight: 0.35, tip: 0.25 }],
+  [2.3, {}],
+] // biome-ignore format: one key a line reads as a timeline
+/** A slow draw on a cigar: brought up, the cheeks in and the eyes narrowed, held, and let go upward. */
+export const BAR_DRAW: Keys = [
+  [0, {}],
+  [0.7, { rx: 0.115, ry: 0.3, rz: -0.12, rp: 22, rw: 8, rr: 96, rc: 0.42, rg: 0.35, hp: 2, pucker: 0.5, tip: 1 }],
+  [1.7, { rx: 0.115, ry: 0.3, rz: -0.12, rp: 22, rw: 8, rr: 96, rc: 0.42, rg: 0.35, hp: 0, pucker: 0.75, squint: 0.4, lid: 0.3, shrug: 3, tip: 1 }],
+  [2.4, { hp: -4, tight: 0.3, lid: 0.25, shrug: 3 }],
+  [2.8, { hp: -9, open: 0.18, pucker: 0.7, lid: 0.3, shrug: 0 }],
+  [3.9, { hp: -7, open: 0.1, pucker: 0.6, lid: 0.25, shrug: -2 }],
+  [4.6, {}],
+] // biome-ignore format: one key a line reads as a timeline
+
 /** Where somebody getting up, on their feet or sitting down has got to. */
 function rising(stands: readonly Stand[], t: number): Rising | null {
   for (const { up, down } of stands) {
@@ -684,6 +691,16 @@ const STANCES = {
     rx: -0.001, ry: 0.075, rz: -0.06, rp: 30, rw: 12, rc: 0.16,
     lx: 0, ly: 0.24, lz: -0.3, lw: -60, lc: 0.35, lean: 19, twist: 7, tilt: -3, hp: 2,
   },
+  /** At a bar on the left: a hand flat on it, and a cigar held up in the other. */
+  smoker: {
+    rx: 0.0, ry: 0.36, rz: -0.13, rp: 24, rw: 14, rr: 62, rc: 0.42, rg: 0.35,
+    lx: 0.12, ly: 0.305, lz: -0.2, lp: 6, lw: -30, lc: 0.12, lean: 4, twist: -5, tilt: -2,
+  },
+  /** At a bar on the right: a glass in the hand that rests there, and the other in no hurry at all. */
+  drinker: {
+    rx: -0.08, ry: 0.33, rz: -0.16, rp: 6, rw: 0, rr: 78, rc: 0.62, rg: 0.1,
+    lx: 0, ly: 0.24, lz: -0.3, lw: -60, lc: 0.35, lean: 5, twist: 5, tilt: 2,
+  },
 } satisfies Record<string, Partial<Pose>> // biome-ignore format: a hand a line
 export type Stance = keyof typeof STANCES
 
@@ -702,10 +719,17 @@ function mirrored(values: Partial<Pose>): Partial<Pose> {
   return out
 }
 
+export const mirroredKeys = (keys: Keys): Keys => keys.map(([at, values]) => [at, mirrored(values)])
+
 export interface Beat {
   at: number
   gesture: GestureName
+  /** This one's own timeline, where the gesture depends on who is at the table or what it is for. */
+  keys?: Keys
 }
+
+const keysOf = (beat: Beat): Keys => beat.keys ?? GESTURES[beat.gesture]
+const beatLength = (beat: Beat): number => keysOf(beat).at(-1)?.[0] ?? 0
 
 /** Where a player is looking, as angles from straight ahead: yaw to their left, pitch down. */
 export interface Look {
@@ -736,12 +760,12 @@ const FAN = 0.12
 
 export function addGesture(
   pose: Pose,
-  name: GestureName,
+  gesture: GestureName | Keys,
   t: number,
   manner: Manner,
   trail = 0,
 ): void {
-  const keys = GESTURES[name]
+  const keys = typeof gesture === 'string' ? GESTURES[gesture] : gesture
   for (const channel of CHANNELS) {
     const value = channelAt(keys, channel, t - (TRAIL[channel] ?? 0) * trail)
     if (value !== 0)
@@ -877,9 +901,9 @@ export function poseAt(
   let shut = blink(t, manner)
   for (const beat of beats) {
     const since = (t - beat.at) * manner.tempo
-    const length = gestureLength(beat.gesture)
+    const length = beatLength(beat)
     if (since > 0 && since < length + TRAILS) {
-      addGesture(pose, beat.gesture, since, manner, 1)
+      addGesture(pose, keysOf(beat), since, manner, 1)
       shut = Math.max(shut, shutFor(since - (DONE[beat.gesture] ?? Number.POSITIVE_INFINITY)))
       busy = Math.max(busy, ease(since / 0.4) * ease((length - since) / 0.4))
     }
@@ -904,8 +928,7 @@ export function poseAt(
     // at the lips has to be put down, not vanish.
     let left = 1
     for (const beat of beats) {
-      if (beat.at > t || beat.at + gestureLength(beat.gesture) / manner.tempo < habit.start - 0.2)
-        continue
+      if (beat.at > t || beat.at + beatLength(beat) / manner.tempo < habit.start - 0.2) continue
       left = Math.min(left, beat.at <= habit.start ? 0 : 1 - ease((t - beat.at) / LET_GO))
     }
     if (left <= 0) continue

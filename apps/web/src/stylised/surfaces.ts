@@ -93,10 +93,10 @@ export const feltTexture = () =>
     for (let i = -2; i <= 2; i++) {
       g.beginPath()
       g.roundRect(
-        cx + (i * BOARD_PITCH - 0.0555) * px,
-        cy + (0.02 - 0.0765) * px,
-        0.111 * px,
-        0.153 * px,
+        cx + (i * BOARD_PITCH - 0.066) * px,
+        cy + (0.02 - 0.091) * px,
+        0.132 * px,
+        0.182 * px,
         8,
       )
       g.stroke()
@@ -194,54 +194,152 @@ export const countryMaterial = () =>
       uniform float time;
       varying vec3 vWorld;
       float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+      float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(float x) { float i = floor(x); float f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(hash(i), hash(i + 1.0), f); }
+      float noise2(vec2 p) {
+        vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      float drift(vec2 p) { return noise2(p) * 0.55 + noise2(p * 2.1 + 5.0) * 0.28 + noise2(p * 4.3 + 11.0) * 0.17; }
       float hills(float x) { return noise(x) * 0.6 + noise(x * 2.3 + 7.0) * 0.28 + noise(x * 5.1 + 3.0) * 0.12; }
       // Straight edges, so the land outside is cut from the same stuff as the people inside.
       float facet(float x) { float i = floor(x); return mix(hash(i), hash(i + 1.0), fract(x)); }
+      float slope(float x) { float i = floor(x); return hash(i + 1.0) - hash(i); }
+      const vec2 MOON = vec2(-0.40, 0.035);
+
+      // A row of firs, tier over tier. Gives how much of one is here, and which side of it.
+      vec2 firs(float x, float y, float cell, float tallest, float some, float seed, float soft) {
+        vec2 found = vec2(0.0);
+        for (int k = 0; k < 2; k++) {
+          float s = seed + float(k) * 31.0;
+          float at = x / cell + float(k) * 0.5;
+          float n = floor(at);
+          float tall = tallest * (0.42 + 0.58 * hash(n + s)) * step(hash(n * 0.73 + s + 4.0), some);
+          if (tall <= 0.0) continue;
+          float v = y / tall;
+          if (v < 0.0) continue;
+          float off = (fract(at) - 0.5 - 0.22 * (hash(n + s + 9.0) - 0.5)) * cell;
+          float tiers = 4.0 + floor(3.0 * hash(n + s + 2.0));
+          float reach = tall * 0.25 * (1.0 - v) * (0.5 + 0.62 * (1.0 - fract(v * tiers + 0.12 * sign(off))));
+          reach = max(reach, 0.022 * tall * step(v, 0.2));
+          float here = smoothstep(soft, -soft, abs(off) - reach) * step(v, 1.0);
+          if (here > found.x) found = vec2(here, clamp(0.5 - off / max(reach, 0.01) * 0.5, 0.0, 1.0));
+        }
+        return found;
+      }
+
+      // One range of mountains: bare rock facing away from the moon, snow facing it.
+      vec3 range(vec3 behind, float x, float y, float h, float grain, vec3 rock, vec3 snow, float low, float soft) {
+        float line = h - y;
+        // The arete between a lit face and a dark one runs down at a slant from its peak.
+        float down = x + line * (0.9 * sin(floor(x * grain) * 2.4) + 0.5 * sin(x * grain * 9.0));
+        float lit = clamp(0.42 + 1.2 * slope(down * grain) + 0.6 * slope(down * grain * 3.1 + 9.0), 0.0, 1.0);
+        // Ribs run down from the ridge, and the snow with them.
+        float rib = facet(x * grain * 5.0 + line * 0.35) * 0.6 + facet(x * grain * 9.0 - line * 0.5) * 0.4;
+        float white = smoothstep(low * (0.35 + 1.1 * rib), low * (0.1 + 0.8 * rib), line) * (0.12 + 0.88 * lit);
+        vec3 face = rock * (0.7 + 0.6 * lit * rib);
+        return mix(behind, mix(face, snow, white), smoothstep(soft, -soft, -line));
+      }
+
+      vec3 sky(float across, float up) {
+        vec3 colour = mix(vec3(0.075, 0.115, 0.19), vec3(0.012, 0.021, 0.052), smoothstep(-0.02, 0.36, up));
+        vec2 m = vec2(across, up) - MOON;
+        float d = length(m);
+        const float R = 0.0245;
+        // Two sheets of cloud, sliding over one another and catching the light near the moon.
+        float cloud = smoothstep(0.42, 0.78, drift(vec2(across * 3.2 + time * 0.006, up * 17.0)));
+        float wisp = smoothstep(0.45, 0.85, drift(vec2(across * 6.5 + time * 0.011 + 40.0, up * 42.0)));
+        vec2 grid = vec2(across, up) * 90.0;
+        vec2 cell = floor(grid);
+        float star = hash2(cell);
+        vec2 where = fract(grid) - 0.5 - 0.5 * (vec2(hash2(cell + 3.0), hash2(cell + 7.0)) - 0.5);
+        float twinkle = 0.75 + 0.25 * sin(time * (1.0 + 3.0 * hash2(cell + 1.0)) + star * 90.0);
+        colour += step(0.972, star) * twinkle * vec3(0.6, 0.66, 0.78) * smoothstep(0.16, 0.02, length(where)) * smoothstep(0.02, 0.07, up) * smoothstep(0.05, 0.16, d) * (1.0 - cloud);
+        colour += vec3(0.17, 0.23, 0.33) * (exp(-d * 6.0) * 0.8 + exp(-d * 22.0) * 0.9);
+        // Seas and craters, and the edge a little darker than the middle.
+        vec2 p = m / R;
+        float seas = smoothstep(0.4, 0.68, drift(p * 1.35 + 12.3));
+        float pits = smoothstep(0.62, 0.8, noise2(p * 5.0 + 3.0)) * 0.5;
+        float limb = sqrt(max(0.0, 1.0 - dot(p, p)));
+        vec3 face = vec3(0.98, 0.96, 0.88) * (0.62 + 0.42 * limb) * (1.0 - 0.34 * seas - 0.16 * pits);
+        colour = mix(colour, face, smoothstep(R, R - 0.0016, d));
+        vec3 edge = vec3(0.10, 0.135, 0.205) + vec3(0.42, 0.46, 0.5) * exp(-d * 13.0);
+        colour = mix(colour, edge, cloud * 0.62);
+        return mix(colour, edge * 1.1, wisp * 0.34);
+      }
+
       void main() {
         vec3 ray = normalize(vWorld - cameraPosition);
         float away = max(0.05, abs(ray.z));
         float up = ray.y / away;
         float across = ray.x / away;
         float level = cameraPosition.y;
-        vec3 colour = mix(vec3(0.052, 0.085, 0.155), vec3(0.008, 0.014, 0.036), smoothstep(-0.05, 0.6, up));
-        // A moon behind thin cloud. It keeps its place while the country goes by.
-        vec2 m = vec2(across + 0.43, up - 0.088);
-        float d = length(m);
-        float cloud = hills(across * 2.0 + time * 0.004 + up * 5.0);
-        colour += vec3(0.16, 0.21, 0.3) * exp(-d * 5.5) * (0.6 + 0.6 * cloud);
-        colour = mix(colour, vec3(0.85, 0.88, 0.86), smoothstep(0.034, 0.031, d) * (0.75 + 0.25 * cloud));
-        vec2 grid = vec2(across, up) * 70.0;
-        vec2 cell = floor(grid);
-        float star = hash(cell.x + cell.y * 57.0);
-        colour += step(0.993, star) * 0.3 * smoothstep(0.1, 0.4, up) * smoothstep(0.5, 0.0, length(fract(grid) - 0.5));
-        // Mountains, hills, a tree line, then the poles beside the track.
-        float x = vWorld.x + across * 90.0 + time * 7.0;
-        float h = (facet(x * 0.045) * 0.65 + facet(x * 0.13 + 9.0) * 0.35) * 8.5 + 1.0 - level;
-        float y = up * 90.0;
-        colour = mix(colour, vec3(0.032, 0.052, 0.092) + 0.035 * facet(x * 0.13 + 2.0), smoothstep(0.35, -0.35, y - h));
-        x = vWorld.x + across * 34.0 + time * 11.0;
-        h = hills(x * 0.055 + 20.0) * 4.6 - 1.2 - level;
-        y = up * 34.0;
-        colour = mix(colour, vec3(0.014, 0.026, 0.044), smoothstep(0.12, -0.12, y - h));
-        // A few farms still have a light on.
-        float plot = floor(x / 9.0);
-        vec2 lamp = vec2(x - (plot + 0.2 + 0.6 * hash(plot)) * 9.0, y - h + 0.9 + hash(plot + 4.0));
-        colour += vec3(1.0, 0.55, 0.2) * step(0.62, hash(plot + 2.0)) * (0.9 * smoothstep(0.17, 0.05, length(lamp)) + 0.12 * exp(-length(lamp) * 2.0));
-        x = vWorld.x + across * 13.0 + time * 15.0;
-        float tree = floor(x / 1.5);
-        float tall = 0.6 + 2.7 * hash(tree + 11.0) * step(0.3, hash(tree * 0.37 + 5.0));
-        float w = abs(fract(x / 1.5) - 0.5) * 2.0;
-        h = tall * (1.0 - w) * (0.85 + 0.15 * facet(x * 4.0)) + 0.25 - level;
-        y = up * 13.0;
-        colour = mix(colour, vec3(0.006, 0.011, 0.018), smoothstep(0.06, -0.06, y - h));
-        // Poles go by too fast to have edges.
+        vec3 colour = sky(across, up);
+        const vec3 MIST = vec3(0.105, 0.145, 0.215);
+
+        float x = vWorld.x + across * 190.0 + time * 4.0;
+        float y = up * 190.0;
+        float peak = facet(x * 0.034) * 0.66 + facet(x * 0.105 + 9.0) * 0.34;
+        float h = peak * peak * 12.5 + 0.5 - level;
+        colour = range(colour, x, y, h, 0.034, vec3(0.056, 0.08, 0.132), vec3(0.25, 0.315, 0.42), 6.5, 0.4);
+        x = vWorld.x + across * 90.0 + time * 7.0;
+        y = up * 90.0;
+        peak = facet(x * 0.05 + 40.0) * 0.6 + facet(x * 0.15 + 9.0) * 0.4;
+        h = peak * peak * 5.6 - 0.4 - level;
+        colour = range(colour, x, y, h, 0.05, vec3(0.026, 0.041, 0.072), vec3(0.15, 0.195, 0.27), 2.4, 0.2);
+        colour = mix(colour, MIST, 0.5 * smoothstep(0.012, -0.022, up) * (0.55 + 0.45 * noise(x * 0.05 + time * 0.05)));
+
+        // The lake: what is above it upside down, broken up, and the moon laid across it in pieces.
+        float shore = -0.021 - 0.006 * facet(x * 0.05 + 3.0);
+        if (up < shore + 0.002) {
+          float dist = (level + 7.0) / max(0.02, -up);
+          float ripple = noise2(vec2((vWorld.x + across * dist) * 0.35 + time * 2.0, dist * 0.55 - time * 0.5));
+          vec3 water = mix(MIST * 0.62, vec3(0.018, 0.032, 0.066), smoothstep(-0.02, -0.12, up));
+          water *= 0.82 + 0.3 * ripple;
+          float column = exp(-pow((across - MOON.x) / (0.03 + 0.5 * (shore - up)), 2.0));
+          float glint = smoothstep(0.52, 0.8, noise2(vec2(across * 130.0 + time * 0.6, up * 640.0 + time * 1.7)));
+          water += vec3(0.75, 0.78, 0.74) * column * (0.12 + 0.95 * glint);
+          colour = mix(colour, water, smoothstep(shore + 0.002, shore - 0.001, up));
+        }
+        // Woods along the far side of it, with somebody still up here and there.
+        x = vWorld.x + across * 62.0 + time * 8.5;
+        y = (up - shore) * 62.0;
+        vec2 wood = firs(x, y + 0.25, 0.75, 1.5, 0.9, 3.0, 0.05);
+        colour = mix(colour, vec3(0.016, 0.028, 0.046) + 0.02 * wood.y, wood.x);
+        float plot = floor(x / 13.0);
+        vec2 lamp = vec2(x - (plot + 0.2 + 0.6 * hash(plot)) * 13.0, y - 0.3);
+        float awake = step(0.5, hash(plot + 2.0));
+        colour += vec3(1.0, 0.56, 0.2) * awake * (smoothstep(0.17, 0.05, length(lamp)) + 0.16 * exp(-length(lamp) * 1.6));
+        colour += vec3(1.0, 0.5, 0.18) * awake * 0.3 * step(lamp.y, -0.2) * exp(lamp.y * 0.9) * smoothstep(0.22, 0.0, abs(lamp.x + 0.09 * sin(lamp.y * 14.0 + time * 3.0)));
+
+        // The near bank rises and falls, so the water comes and goes behind it.
+        x = vWorld.x + across * 30.0 + time * 11.0;
+        y = up * 30.0;
+        h = hills(x * 0.045 + 20.0) * 5.0 - 4.3 - level;
+        vec2 bank = firs(x, y - h + 0.15, 1.25, 2.3, 0.62, 17.0, 0.035);
+        colour = mix(colour, vec3(0.009, 0.017, 0.029) + vec3(0.022, 0.032, 0.046) * bank.y * bank.y, bank.x);
+        float ground = smoothstep(0.08, -0.08, y - h);
+        colour = mix(colour, vec3(0.012, 0.022, 0.034) + 0.026 * exp(-abs(y - h) * 1.8), ground);
+        colour = mix(colour, MIST * 0.8, 0.22 * exp(-abs(y - h) * 0.8) * noise(x * 0.12 + time * 0.1));
+
+        // Firs beside the line, in stands with open country between them.
+        x = vWorld.x + across * 11.0 + time * 15.0;
+        y = up * 11.0 + level;
+        vec2 near = firs(x, y + 0.35, 1.7, 3.9, 0.95 * smoothstep(0.42, 0.62, noise(x * 0.035 + 2.0)), 51.0, 0.03);
+        colour = mix(colour, vec3(0.004, 0.008, 0.014) + vec3(0.02, 0.03, 0.043) * pow(near.y, 3.0), near.x);
+        colour = mix(colour, vec3(0.005, 0.009, 0.014), smoothstep(0.1, -0.1, y - 0.12 - 0.3 * noise(x * 0.7)));
+
+        // Poles go by too fast to have edges, and the wires between them dip and rise.
         x = vWorld.x + across * 4.5 + time * 19.0;
-        float pole = abs(mod(x, 34.0) - 17.0);
-        colour = mix(colour, vec3(0.004, 0.006, 0.01), smoothstep(0.34, 0.0, pole) * 0.9);
+        y = up * 4.5 + level;
+        float span = abs(mod(x, 34.0) - 17.0);
+        float sag = 2.35 - 0.34 * (1.0 - pow(1.0 - span / 17.0, 2.0));
+        colour *= 1.0 - 0.45 * smoothstep(0.02, 0.0, abs(y - sag)) - 0.45 * smoothstep(0.02, 0.0, abs(y - sag - 0.16));
+        colour = mix(colour, vec3(0.004, 0.006, 0.01), smoothstep(0.34, 0.0, span) * 0.9);
+
         // The carriage in its own window: warm and faint.
         float shade = exp(-pow(vWorld.x * 0.8, 2.0)) * exp(-pow((vWorld.y - 1.82) * 7.0, 2.0));
-        colour += vec3(0.5, 0.27, 0.1) * (0.10 * shade + 0.018);
+        colour += vec3(0.5, 0.27, 0.1) * (0.10 * shade + 0.014);
         gl_FragColor = vec4(colour, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

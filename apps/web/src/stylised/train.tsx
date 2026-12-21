@@ -5,6 +5,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { type RefObject, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { Bar } from './bar'
 import {
   buildCarriage,
   buildChair,
@@ -20,7 +21,7 @@ import {
 import type { Clock } from './character'
 import { FELT } from './rig'
 import { Smoke } from './smoke'
-import { HERO_AT, SEATS } from './stage'
+import { HERO, HERO_AT, SEATS } from './stage'
 import {
   carpetTexture,
   countryMaterial,
@@ -67,7 +68,9 @@ function Chairs({
   const meshes = useRef<(THREE.InstancedMesh | null)[]>([])
   const at = useMemo(() => new THREE.Object3D(), [])
   useFrame(() => {
-    SEATS.forEach((seat, i) => {
+    // The viewer's own is the last of them.
+    const chairs = [...SEATS, { index: HERO, ...HERO_AT }]
+    chairs.forEach((seat, i) => {
       const off = (back?.(seat.index, clock.current.now) ?? 0) * PUSHED
       at.position.set(seat.x - Math.sin(seat.facing) * off, 0, seat.z - Math.cos(seat.facing) * off)
       at.rotation.y = seat.facing
@@ -82,7 +85,7 @@ function Chairs({
       ref={(mesh) => {
         meshes.current[i] = mesh
       }}
-      args={[parts[surface], undefined, SEATS.length]}
+      args={[parts[surface], undefined, SEATS.length + 1]}
       receiveShadow={surface !== 'brass'}
       frustumCulled={false}
     >
@@ -105,9 +108,8 @@ const SCONCES: readonly (readonly [number, number, number])[] = [
   [-1.025, 1.52, NEAR - 0.14],
   [1.025, 1.52, NEAR - 0.14],
   [-HALF + 0.14, 1.6, -0.95],
-  [HALF - 0.14, 1.6, -0.95],
   [-HALF + 0.14, 1.6, 0.75],
-  [HALF - 0.14, 1.6, 0.75],
+  [HALF - 0.14, 1.6, 1.0],
 ]
 
 function Lamps({ clock }: { clock: RefObject<Clock> }) {
@@ -355,10 +357,10 @@ export function Train({
       </Environment>
       <group ref={room}>
         <hemisphereLight args={['#33466e', '#3c2118', 0.26]} />
-        <pointLight position={[0, 1.75, 1.75]} intensity={1.15} decay={1.4} color="#ffe6cc" />
+        <pointLight position={[0, 1.75, 1.75]} intensity={1.4} decay={1.4} color="#ffe6cc" />
         <directionalLight position={[-2.2, 2.6, -4]} intensity={1.5} color="#7ea2f0" />
         <pointLight position={[-1.95, 1.65, -1.35]} intensity={1.1} color="#ff9a4d" />
-        <pointLight position={[1.95, 1.65, -1.35]} intensity={1.1} color="#ff9a4d" />
+        <pointLight position={[2.72, 2.0, -1.05]} intensity={1.5} color="#ffa04f" />
         <Lamps clock={clock} />
       </group>
       {/* The table lamp has the only shadow, soft because the lamp is long. */}
@@ -381,6 +383,7 @@ export function Train({
       <pointLight position={[0, 0.98, 0.1]} intensity={1.35} decay={1.3} color="#ffe2c4" />
       <Passing clock={clock} />
       {!bench && <Smoke clock={clock} />}
+      <Bar clock={clock} empty={bench} />
 
       <Chairs clock={clock} back={back} trim={made.trim} />
       <mesh geometry={parts.wood} receiveShadow>
@@ -424,16 +427,10 @@ export function Train({
           <planeGeometry args={[HALF * 2, HEAD - SILL + 0.2]} />
         </mesh>
       ))}
-      {[-1, 1].map((side) => (
-        <mesh
-          key={side}
-          position={[side * (HALF - 0.066), 1.42, -0.1]}
-          rotation-y={(-side * Math.PI) / 2}
-        >
-          <planeGeometry args={[0.45, 0.79]} />
-          <meshBasicMaterial map={made.pane} />
-        </mesh>
-      ))}
+      <mesh position={[-HALF + 0.066, 1.42, -0.1]} rotation-y={Math.PI / 2}>
+        <planeGeometry args={[0.45, 0.79]} />
+        <meshBasicMaterial map={made.pane} />
+      </mesh>
     </group>
   )
 }

@@ -18,7 +18,7 @@ CAST = {
                  colours=dict(skin="96593c", lips="c2333c", hair="1b141c", jacket="0f0e14", accent="dfe3ea", trousers="0f0e14", shade="4a1f2c",
                               shadow="0.48", blush="b0402f", shoes="0d0b0d", metal="e6eaf0", eye="7a4320")),
     # The veteran regular: broad, round and bearded, going grey at the edges and pleased about it.
-    "okoro": Look("okoro", head=1.15, shoulder=1.16, girth=1.26, belly=0.9, neck=1.22, wide=1.12, long=0.98, jaw=1.22, chin=1.05, cheekbone=1.1, cheek=1.22,
+    "okoro": Look("okoro", head=1.14, shoulder=1.13, girth=0.99, belly=0.0, neck=1.10, wide=1.04, long=1.02, jaw=1.10, chin=1.04, cheekbone=1.15, cheek=1.02,
                   ridge=1.25, ear=1.05, nose=0.80, nose_wide=1.55, nose_tip=1.28, eye=0.98, open_up=0.64, open_down=0.46, eye_tilt=-1, lid=0.31, lash=0.9,
                   brow=1.35, brow_arch=1.1, brow_tilt=-1, mouth=1.16, mouth_turn=0.6, lips=1.10, folds=0.7, blush=0.20, hair="crop", beard="short",
                   outfit="tux", extras=("watch", "shawl"),
@@ -38,7 +38,7 @@ CAST = {
                  colours=dict(skin="e0ae86", lips="bb7665", hair="23222e", jacket="1d1e24", lapel="0a0a0d", shirt="101014", accent="c9c3b4", trousers="15161a", shoes="0c0c0f",
                               metal="c7ccd2", eye="4a2f1f")),
     # The eccentric: a beak, a pointed chin, and spectacles that arrive before she does.
-    "dolores": Look("dolores", head=1.14, shoulder=0.92, girth=1.06, belly=0.35, wide=0.99, long=1.02, jaw=0.88, chin=0.94, chin_out=3, cheekbone=1.15,
+    "dolores": Look("dolores", head=1.14, shoulder=0.92, girth=0.98, belly=0.1, wide=0.99, long=1.02, jaw=0.88, chin=0.94, chin_out=3, cheekbone=1.15,
                     cheek=1.0, ridge=0.8, ear=1.1, nose=1.55, nose_long=5, nose_wide=0.88, nose_tip=0.95, nose_bump=1, eye=1.04, open_up=0.74, open_down=0.54,
                     eye_tilt=2, lid=0.25, lash=1.1, wing=0.5, brow=0.70, brow_arch=2.0, brow_tilt=-2, brow_high=4, mouth=1.04, mouth_turn=0.15, lips=0.80,
                     folds=1.1, blush=0.44, neck=0.86, hair="bun", glasses="square", outfit="tux", extras=("chain", "open", "shawl"),
@@ -58,6 +58,17 @@ CAST = {
                  blush=0.26, neck=0.84, hair="bun", outfit="tux", extras=("chain", "open"), lean=2,
                  colours=dict(skin="c58c63", lips="a8404a", hair="16110f", jacket="141318", shirt="d9cdb8", lapel="08080b",
                               accent="b08d4a", trousers="111015", shoes="0d0b0c", metal="d4af5a", eye="5a3a22")),
+    # The viewer's own place at the table, seen mostly from behind: two builds, coloured in the game.
+    "avery": Look("avery", head=1.13, shoulder=1.06, neck=1.02, wide=1.0, long=1.02, jaw=1.08, chin=1.04, cheekbone=1.1, cheek=0.96, ridge=1.0,
+                  nose=1.05, eye=1.0, open_up=0.70, open_down=0.50, lid=0.29, lash=0.8, brow=1.1, mouth=1.0, mouth_turn=0.15, lips=0.95, blush=0.24,
+                  hair="side", outfit="tux", extras=("square", "watch"),
+                  colours=dict(skin="c89070", lips="ac5f50", hair="3a2a20", jacket="16171d", shirt="f0ebe2", tie="0b0b0e", lapel="08080b",
+                               accent="f0ebe2", trousers="111216", shoes="0c0b0d", metal="d8b060", eye="5a6f58")),
+    "quinn": Look("quinn", head=1.13, shoulder=0.90, girth=0.88, wide=0.97, long=0.99, jaw=0.88, chin=0.92, cheekbone=1.15, cheek=1.0, ridge=0.85,
+                  ear=0.94, nose=0.88, nose_wide=0.92, eye=1.06, open_up=0.72, open_down=0.52, eye_tilt=5, lid=0.30, lash=1.3, wing=0.5, brow=0.9,
+                  brow_arch=1.2, mouth=0.98, mouth_turn=0.2, lips=1.12, blush=0.30, neck=0.86, hair="bob", outfit="tux", extras=("chain", "open", "shawl"),
+                  colours=dict(skin="c89070", lips="a8404a", hair="3a2a20", jacket="16171d", shirt="101014", lapel="08080b", accent="d8b060",
+                               trousers="111216", shoes="0c0b0d", metal="d8b060", eye="5a6f58")),
     # The conductor. The cards are his: he deals them, turns them and takes them back.
     "albin": Look("albin", head=1.12, shoulder=1.02, girth=0.96, tall=1.04, wide=0.95, long=1.07, jaw=0.96, chin=0.95, chin_out=1, cheekbone=1.2, cheek=0.92,
                   ridge=1.1, ear=1.15, nose=1.35, nose_long=3, nose_wide=1.12, nose_tip=1.15, eye=0.96, open_up=0.66, open_down=0.46, eye_tilt=-2, lid=0.30,
