@@ -675,3 +675,10 @@
   pointer-events: none;
   transition: opacity 180ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
+
+/* In the carriage the camera goes to whoever is showing or has won: their face is the news, and
+   the caption is a lower third beneath it. */
+.river-app:not(.river-controls-2d) .showdown-card {
+  top: auto;
+  bottom: 160px;
+}

@@ -23,6 +23,8 @@ const CHANNELS = [
   'peel',
   // How far the drink is in the hand, and how far it is tipped to the lips.
   'hold', 'tip',
+  // How far the hand is out for its drink, wherever at the table that player's drink stands.
+  'reach',
 ] as const // biome-ignore format: grouped by limb
 
 export type Channel = (typeof CHANNELS)[number]
@@ -45,9 +47,8 @@ export const CONTACT = {
   sip: { grip: 0.6, release: 3.05 },
 } as const
 
-/** Where a drink stands, in the sitter's own frame: right of the right hand, clear of the stack. */
-/** Out on the felt beyond the stack: clear of the neighbours' fingers on the rail and of the bet's path. */
-export const DRINK_AT = { x: -0.24, z: 0.74 }
+/** Where the sip gesture itself reaches, in the sitter's own frame: each chair keeps its drink elsewhere. */
+export const SIP_AT = { x: -0.24, z: 0.74 }
 
 const both = (values: Partial<Pose>): Partial<Pose> => {
   // Mirror what the right hand does onto the left.
@@ -264,15 +265,15 @@ export const GESTURES: Record<GestureName, Keys> = {
   // The glass comes up from the rail, the head meets it, and it goes back where it was.
   sip: [
     [0, {}],
-    [0.58, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 6, gp: 8, lean: 8, twist: -4 }],
-    [0.62, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 6, gp: 8, lean: 8, twist: -4, hold: 1 }],
-    [0.8, { rx: -0.11, ry: 0.004, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 4, gp: 4, lean: 8, twist: -4, hold: 1 }],
+    [0.54, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 6, gp: 8, lean: 2, twist: -4, reach: 1 }],
+    [0.74, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 6, gp: 8, lean: 2, twist: -4, reach: 1, hold: 1 }],
+    [0.86, { rx: -0.11, ry: 0.004, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 4, gp: 4, lean: 2, twist: -4, reach: 1, hold: 1 }],
     [1.35, { rx: 0.115, ry: 0.31, rz: -0.1, rp: 18, rw: 8, rr: 80, rc: 0.62, rg: 0.1, hp: -6, gp: -2, lid: 0.35, pucker: 0.5, hold: 1, tip: 0.45 }],
     [1.85, { rx: 0.115, ry: 0.325, rz: -0.1, rp: 30, rw: 8, rr: 80, rc: 0.62, rg: 0.1, hp: -12, gp: -4, lid: 0.5, pucker: 0.6, hold: 1, tip: 1 }],
     [2.3, { rx: 0.1, ry: 0.2, rz: -0.08, rp: 14, rw: 4, rr: 78, rc: 0.62, rg: 0.1, hp: -2, tight: 0.4, hold: 1, tip: 0.2 }],
-    [2.85, { rx: -0.11, ry: 0.006, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, tight: 0.2, lean: 8, twist: -4, hold: 1 }],
-    [3.0, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, lean: 8, twist: -4, hold: 1 }],
-    [3.05, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, lean: 8, twist: -4 }],
+    [2.86, { rx: -0.11, ry: 0.006, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, tight: 0.2, lean: 2, twist: -4, reach: 1, hold: 1 }],
+    [2.94, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, lean: 2, twist: -4, reach: 1, hold: 1 }],
+    [3.12, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, lean: 2, twist: -4, reach: 1 }],
     [3.7, {}],
   ],
   // Somebody else's bad beat, felt from across the table.
@@ -564,7 +565,7 @@ export interface Look {
 
 const HANDS = /^(r|l)(x|y|z|p|w|r|c|g)$/
 /** Channels that say where a thing is, not how big a gesture is: never scaled. */
-const PROPS = new Set<Channel>(['peel', 'hold', 'tip'])
+const PROPS = new Set<Channel>(['peel', 'hold', 'tip', 'reach'])
 
 export function addGesture(pose: Pose, name: GestureName, t: number, manner: Manner): void {
   const keys = GESTURES[name]
@@ -595,6 +596,26 @@ function blink(t: number, manner: Manner): number {
 const ease = (x: number) => {
   const c = Math.min(1, Math.max(0, x))
   return c * c * (3 - 2 * c)
+}
+
+/** How long somebody takes to leave off what they were idly doing, in seconds. */
+const LET_GO = 0.7
+
+/** The same person with nothing to drink. */
+export const dry = (manner: Manner): Manner => ({
+  ...manner,
+  habits: manner.habits.filter((habit) => habit !== 'sip'),
+})
+
+/** What a player idly does in the nth of their turns to fidget, and when. */
+function habitAt(
+  manner: Manner,
+  n: number,
+): { pick: GestureName; start: number; end: number } | null {
+  const pick = manner.habits[Math.floor(chance(manner.seed + 3, n) * manner.habits.length)]
+  if (n < 0 || pick === undefined) return null
+  const start = moment(manner.seed, n, manner.habitEvery)
+  return { pick, start, end: start + gestureLength(pick) / manner.tempo }
 }
 
 /** The gaze at a moment: the eyes jump, the head follows after and not all the way. */
@@ -636,16 +657,25 @@ export function poseAt(
   }
 
   const n = Math.floor(t / manner.habitEvery)
-  const start = moment(manner.seed, n, manner.habitEvery)
-  const pick = manner.habits[Math.floor(chance(manner.seed + 3, n) * manner.habits.length)]
-  if (pick !== undefined) {
-    const end = start + gestureLength(pick) / manner.tempo
-    // A habit is dropped whole if the table asks anything of the player while it would run.
-    const clear = beats.every((beat) => {
-      const beatEnd = beat.at + gestureLength(beat.gesture) / manner.tempo
-      return beatEnd < start - 0.2 || beat.at > end + 0.1
-    })
-    if (clear && t > start && t < end) addGesture(pose, pick, (t - start) * manner.tempo, manner)
+  // One begun late in its turn runs on into the next, which waits for it.
+  for (const turn of [n - 1, n]) {
+    const habit = habitAt(manner, turn)
+    if (habit === null || t <= habit.start || t >= habit.end) continue
+    const before = habitAt(manner, turn - 1)
+    if (before !== null && before.end > habit.start - 0.2) continue
+    // Not begun by somebody already doing something. Once begun, whatever the table asks of them
+    // ends it, but only from then on: at a real table nobody knows what is coming, and a glass
+    // at the lips has to be put down, not vanish.
+    let left = 1
+    for (const beat of beats) {
+      if (beat.at > t || beat.at + gestureLength(beat.gesture) / manner.tempo < habit.start - 0.2)
+        continue
+      left = Math.min(left, beat.at <= habit.start ? 0 : 1 - ease((t - beat.at) / LET_GO))
+    }
+    if (left <= 0) continue
+    const doing = rest()
+    addGesture(doing, habit.pick, (t - habit.start) * manner.tempo, manner)
+    for (const channel of CHANNELS) pose[channel] += doing[channel] * left
   }
 
   // Breath, and the slow drift of somebody who is not a statue. The rates share no factor.

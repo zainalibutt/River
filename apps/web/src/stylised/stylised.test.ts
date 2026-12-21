@@ -8,18 +8,21 @@ import { chair, cuesFor, deciding, shotAt } from './director'
 import { EngineTable } from './engine-table'
 import { TableFeed, type TableNews } from './feed'
 import { LiveTable, placeOf } from './live'
-import { addGesture, GESTURES, type GestureName, gestureLength, poseAt, rest } from './motion'
+import { addGesture, dry, GESTURES, type GestureName, gestureLength, poseAt, rest } from './motion'
 import { holeAt, pilesAt } from './pieces'
-import { applyPose, createRig, type Rig, tableFloor } from './rig'
+import { HOLD } from './props'
+import { applyPose, createRig, FELT, RAIL, type Rig, tableFloor } from './rig'
 import { due, score } from './sound'
 import {
   arrange,
+  banter,
   beatsFor,
   contact,
   DEMO_HAND,
   DEMO_LENGTH,
   DEMO_STACKS,
   dealOrder,
+  fromSeat,
   HERO,
   layoutFor,
   looksFor,
@@ -161,6 +164,73 @@ describe('the body', () => {
       rigs.set(id, createRig(gltf.scene))
     }
   })
+
+  it("never puts an arm through a drink, anybody's, at any size of table", () => {
+    const acts = [...DEMO_HAND, ...banter(DEMO_HAND)].sort((a, b) => a.at - b.at)
+    const from = new THREE.Vector3()
+    const to = new THREE.Vector3()
+    const part = new THREE.Vector3()
+    const near = new THREE.Vector3()
+    for (const others of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      arrange(others)
+      const glasses = SEATS.flatMap((seat) => {
+        const kind = STYLISED_CAST[seat.id].drink
+        if (kind === undefined || seat.drink === null) return []
+        const [x, , z] = fromSeat(seat.index, seat.drink.x, 0, seat.drink.z)
+        return [{ seat, x, z, how: HOLD[kind] }]
+      })
+      expect(glasses.length).toBeGreaterThan(0)
+      for (const seat of SEATS) {
+        const rig = rigs.get(seat.id)
+        if (rig === undefined) throw new Error(seat.id)
+        const beats = beatsFor(seat.index, acts)
+        const { manner } = STYLISED_CAST[seat.id]
+        const sits = seat.drink === null ? dry(manner) : manner
+        for (let t = 0; t < DEMO_LENGTH; t += 0.4) {
+          const pose = poseAt(sits, beats, [], t)
+          applyPose(rig, pose)
+          rig.root.updateMatrixWorld(true)
+          for (const arm of [rig.arms.l, rig.arms.r]) {
+            // A hand on its way to its own glass is meant to reach it.
+            const drinking = arm.side === 'r' && pose.reach + pose.hold + pose.tip > 0
+            for (const [a, b, thick] of [
+              [arm.fore, arm.hand, 0.04],
+              [arm.hand, arm.fingers[0]?.[2] ?? arm.hand, 0.016],
+              [arm.hand, arm.fingers[3]?.[2] ?? arm.hand, 0.016],
+            ] as const) {
+              for (const [bone, into] of [
+                [a, from],
+                [b, to],
+              ] as const) {
+                bone.getWorldPosition(into)
+                into.fromArray(fromSeat(seat.index, into.x, into.y, into.z))
+              }
+              for (const glass of glasses) {
+                if (drinking && glass.seat === seat) continue
+                for (const [up, wide] of [
+                  [0.01, glass.how.foot],
+                  [glass.how.rim, glass.how.lip],
+                ] as const) {
+                  part.set(glass.x, RAIL.top + up, glass.z)
+                  const line = near.subVectors(to, from)
+                  const along = Math.max(
+                    0,
+                    Math.min(1, part.clone().sub(from).dot(line) / Math.max(1e-9, line.lengthSq())),
+                  )
+                  const gap = part.distanceTo(line.multiplyScalar(along).add(from)) - thick - wide
+                  expect(
+                    gap,
+                    `${seat.id}'s ${arm.side} at ${t.toFixed(1)}, ${glass.seat.id}'s drink, ${others} others`,
+                  ).toBeGreaterThan(0)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    arrange(6)
+  }, 60_000)
 
   it('never puts a wrist through the table, and never breaks', () => {
     const at = new THREE.Vector3()
@@ -498,6 +568,36 @@ describe('the sound', () => {
   })
 })
 
+describe('what players idly do', () => {
+  const beats = [6.1, 14.4, 23.2, 31.7, 40.3, 48.8, 57.5, 66.2, 74.9].map((at) => ({
+    at,
+    gesture: 'bet' as const,
+  }))
+
+  it('never depends on something that has not happened yet', () => {
+    for (const id of CAST_IDS) {
+      const { manner } = STYLISED_CAST[id]
+      for (let t = 0; t < 84; t += 0.21) {
+        const known = beats.filter((beat) => beat.at <= t)
+        expect(poseAt(manner, beats, [], t)).toEqual(poseAt(manner, known, [], t))
+      }
+    }
+  })
+
+  it('is left off, not cut off: no hand jumps when the table calls or a habit runs late', () => {
+    for (const id of CAST_IDS) {
+      const { manner } = STYLISED_CAST[id]
+      let last = poseAt(manner, beats, [], 0)
+      for (let t = 1 / 120; t < 120; t += 1 / 120) {
+        const pose = poseAt(manner, beats, [], t)
+        const moved = Math.hypot(pose.rx - last.rx, pose.ry - last.ry, pose.rz - last.rz)
+        expect(moved, `${id} at ${t.toFixed(2)}`).toBeLessThan(0.03)
+        last = pose
+      }
+    }
+  })
+})
+
 describe('the carriage for each size of table', () => {
   it("has a chair for everybody, each a shoulder-width from the next and in the viewer's picture", () => {
     for (let others = 1; others <= HERO; others++) {
@@ -526,6 +626,13 @@ describe('the carriage for each size of table', () => {
       expect([...order].sort((a, b) => a - b)).toEqual(order.map((_, i) => i))
     }
     arrange(6)
+  })
+
+  it('lays a folded hand on the cards folded before it, whichever chair it came from', () => {
+    const at = (seat: number, t: number) => holeAt(DEMO_HAND, seat, 0, t, 0)?.at[1] ?? 9
+    // The first two folds of the demonstration: chairs 0 and 4.
+    expect(at(0, 14)).toBeCloseTo(FELT + 0.001, 4)
+    expect(at(4, 24)).toBeCloseTo(FELT + 0.001 + 2 * 0.0012, 4)
   })
 
   it('puts every player of a nine-seat table in a chair, in order round the table', () => {

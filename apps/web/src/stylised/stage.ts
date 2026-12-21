@@ -2,7 +2,7 @@
 
 import { CAST_IDS, STYLISED_CAST, type StylisedId } from './cast'
 import { type Beat, CONTACT, chance, type GestureName, gestureLength, type Look } from './motion'
-import { FELT } from './rig'
+import { FELT, RAIL } from './rig'
 
 export interface Seat {
   index: number
@@ -11,6 +11,8 @@ export interface Seat {
   z: number
   /** Rotation about Y that turns +Z, a character's forward, to the table. */
   facing: number
+  /** Where the holder for this player's drink is let into the rail, in their own frame, if they have one. */
+  drink: { x: number; z: number } | null
 }
 
 /**
@@ -51,7 +53,7 @@ export function layoutFor(count: number): Layout {
     ...Array.from({ length: others - left }, (_, i) => 90 - first - i * step),
   ]
   const who = SITTERS[others] ?? CAST_IDS
-  const seats = angles.map((degrees, index) => {
+  const seats: Seat[] = angles.map((degrees, index) => {
     const a = (degrees * Math.PI) / 180
     const [ex, ez] = [Math.cos(a) * table.rx, -Math.sin(a) * table.rz]
     // Square to the rail where they sit, not to the table's centre: the table is an oval.
@@ -65,9 +67,51 @@ export function layoutFor(count: number): Layout {
       x: ex + nx * 0.42,
       z: ez + nz * 0.42,
       facing: Math.atan2(-nx, -nz),
+      drink: null,
     }
   })
+  for (const seat of seats) {
+    const left = CUPS[others]?.[seat.id]
+    if (left !== undefined) seat.drink = holderAt(seat, table, left)
+  }
   return { others, table, seats }
+}
+
+/**
+ * How far to a player's left their drink is, by how many others sit down; to the right is less than
+ * nothing. The chairs meet the oval at different angles, so it is not the same for all, and
+ * somebody with no place that every arm at the table keeps clear of has no drink. Found by
+ * searching the rail against every arm through a whole hand.
+ */
+const CUPS: Readonly<Record<number, Partial<Record<StylisedId, number>>>> = {
+  1: { marlowe: -0.46 },
+  2: { marlowe: -0.46 },
+  3: { okoro: -0.45, marlowe: -0.48 },
+  4: { okoro: -0.45, marlowe: -0.48 },
+  5: { okoro: -0.46, marlowe: -0.38, wren: 0.03 },
+  6: { okoro: -0.46, marlowe: -0.38, wren: 0.03, sato: -0.47 },
+  7: { okoro: -0.46, rafa: -0.36, wren: -0.48, sato: -0.46 },
+  8: { okoro: -0.46, rafa: -0.36, wren: -0.48, sato: -0.46 },
+}
+
+/** The place on the crest of the rail this far to a sitter's left, in their own frame. */
+function holderAt(seat: Seat, table: Layout['table'], left: number): { x: number; z: number } {
+  const [c, d] = [Math.cos(seat.facing), Math.sin(seat.facing)]
+  const from = Math.atan2(seat.z / table.rz, seat.x / table.rx)
+  const crest = 0.42 - (RAIL.near + RAIL.far) / 2
+  let best = { x: 0, z: 0 }
+  let miss = Number.POSITIVE_INFINITY
+  for (let a = from - 0.8; a <= from + 0.8; a += 0.002) {
+    const [ex, ez] = [Math.cos(a) * table.rx, Math.sin(a) * table.rz]
+    const [nx, nz] = [ex / table.rx ** 2, ez / table.rz ** 2]
+    const n = Math.hypot(nx, nz)
+    const [dx, dz] = [ex + (nx / n) * crest - seat.x, ez + (nz / n) * crest - seat.z]
+    const x = dx * c - dz * d
+    if (Math.abs(x - left) >= miss) continue
+    miss = Math.abs(x - left)
+    best = { x, z: dx * d + dz * c }
+  }
+  return best
 }
 
 /** The viewer's place. Every other place is a chair, numbered from the viewer's left. */
@@ -217,7 +261,7 @@ export const DEMO_SHOWN: Readonly<Record<number, readonly [string, string]>> = {
   2: ['Ks', 'Kd'],
 }
 
-const tempo = (seat: number) => STYLISED_CAST[SEATS[seat]?.id ?? 'sato'].manner.tempo
+export const tempo = (seat: number) => STYLISED_CAST[SEATS[seat]?.id ?? 'sato'].manner.tempo
 
 /** When a hand closes on and lets go of what an act moves. */
 export function contact(act: Act): { grip: number; release: number } {

@@ -24,6 +24,7 @@ import {
   SEATS,
   SHOE,
   type Spot,
+  tempo,
 } from './stage'
 
 const ease = (x: number) => {
@@ -408,6 +409,8 @@ interface CardState {
   flip: number
   peel: number
   shown: boolean
+  /** In somebody's fingers: how far along (0 to 1), and where the two cards' middle would lie. */
+  held?: { seat: number; k: number; middle: Spot }
 }
 
 export function holeAt(
@@ -470,6 +473,12 @@ export function holeAt(
       ]
       if (t >= grip)
         state.at = t < release ? mix(state.at, off, carried, 0.012) : mix(off, pile, slide)
+      if (t >= grip && t < release)
+        state.held = {
+          seat,
+          k: (t - grip) / (release - grip),
+          middle: mix(fromSeat(seat, PLACE.cards.x, FELT, PLACE.cards.z), off, carried),
+        }
       state.yaw += slide * (2.2 + seat * 0.3 + which)
     } else if (act.kind === 'reveal') {
       const { grip, release } = contact(act)
@@ -477,14 +486,27 @@ export function holeAt(
       const k = between(t, grip, release + 0.1)
       const open = fromSeat(seat, PLACE.cards.x + 0.06 + (0.5 - which) * 0.092, FELT + 0.001, 0.72)
       state.at = mix(home, open, k, 0.05)
+      if (k < 1)
+        state.held = {
+          seat,
+          k: (t - grip) / (release + 0.1 - grip),
+          middle: mix(
+            fromSeat(seat, PLACE.cards.x, FELT, PLACE.cards.z),
+            fromSeat(seat, PLACE.cards.x + 0.06, FELT, 0.72),
+            k,
+            0.05,
+          ),
+        }
       state.flip = k
       // Turned over and round in one move, so they read the right way up from the chair.
       state.yaw += Math.atan2(Math.sin(-state.yaw), Math.cos(-state.yaw)) * k
       state.shown = t > grip
     } else if (act.kind === 'mood' && act.gesture === 'peek') {
+      // The corner turns up with the fingers that turn it, however quick this player is.
+      const since = (t - act.at) * tempo(seat)
       state.peel = Math.max(
         state.peel,
-        between(t, act.at + 0.55, act.at + 0.85) * (1 - between(t, act.at + 1.75, act.at + 2.05)),
+        between(since, 0.55, 0.85) * (1 - between(since, 1.75, 2.05)),
       )
     }
   }
@@ -528,7 +550,15 @@ function faceOf(code: string | undefined, back: THREE.Material): THREE.Material 
   return made
 }
 
-export function Cards({ state, clock }: { state: TableState; clock: RefObject<Clock> }) {
+export function Cards({
+  state,
+  clock,
+  hands,
+}: {
+  state: TableState
+  clock: RefObject<Clock>
+  hands?: Hands
+}) {
   const latest = useRef(state)
   latest.current = state
   const group = useRef<THREE.Group>(null)
@@ -603,6 +633,18 @@ export function Cards({ state, clock }: { state: TableState; clock: RefObject<Cl
       const s = state(clock.current.now)
       mesh.visible = s !== null
       if (s === null) continue
+      const grip = s.held === undefined ? undefined : hands?.get(s.held.seat)
+      if (s.held !== undefined && grip !== undefined) {
+        // Cards in the fingers go where the fingers go, and come down where the table says.
+        const { k, middle } = s.held
+        const w = smooth(Math.min(1, k / 0.2, (1 - k) / 0.25))
+        const lift = Math.max(0, grip.pinch.y - 0.008 - middle[1])
+        s.at = [
+          s.at[0] + (grip.pinch.x - middle[0]) * w,
+          s.at[1] + lift * w,
+          s.at[2] + (grip.pinch.z - middle[2]) * w,
+        ]
+      }
       // Flat on the felt a card is too thin for its own shadow, which only frays its edge.
       mesh.castShadow = s.at[1] > FELT + 0.006 || s.peel > 0.02 || (s.flip > 0.01 && s.flip < 0.99)
       mesh.position.set(

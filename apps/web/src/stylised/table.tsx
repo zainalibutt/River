@@ -20,7 +20,10 @@ function Player({
   hands: Hands
 }) {
   const seat = SEATS[place]
-  const hand = useMemo<Grip>(() => ({ at: new THREE.Vector3(), under: 0 }), [])
+  const hand = useMemo<Grip>(
+    () => ({ at: new THREE.Vector3(), under: 0, pinch: new THREE.Vector3() }),
+    [],
+  )
   // Registered on mount, not while rendering: a remount must put the hand back after taking it out.
   useEffect(() => {
     hands.set(place, hand)
@@ -42,6 +45,7 @@ function Player({
       beats={beats}
       looks={looks}
       hand={hand}
+      drinkAt={seat.drink}
     />
   )
 }
@@ -90,7 +94,7 @@ export function NightTable({
         <Conductor state={state} clock={clock} />
       </Suspense>
       <Chips state={state} clock={clock} hands={hands} />
-      <Cards state={state} clock={clock} />
+      <Cards state={state} clock={clock} hands={hands} />
     </>
   )
 }
