@@ -195,6 +195,27 @@ export function Character({
   useFrame(() => {
     const pose = poseAt(member.manner, beats, looks, clock.current.now)
     applyPose(rig, pose)
+    if (drink !== null && pose.hold > 0 && pose.tip < 0.3) {
+      // While it is on the felt the hand goes to the glass where it stands, wherever the chair has
+      // put it; the gesture's own reach only brings the arm near.
+      const c = Math.cos(facing)
+      const d = Math.sin(facing)
+      held.rest.set(
+        position[0] + DRINK_AT.x * c + DRINK_AT.z * d,
+        FELT,
+        position[2] - DRINK_AT.x * d + DRINK_AT.z * c,
+      )
+      grasp(pose)
+      held.rim
+        .subVectors(held.rest, held.hand)
+        .multiplyScalar(Math.min(1, pose.hold) * (1 - pose.tip / 0.3))
+      body.getWorldQuaternion(held.turn).invert()
+      held.rim.applyQuaternion(held.turn)
+      pose.rx += held.rim.x
+      pose.ry += held.rim.y
+      pose.rz += held.rim.z
+      applyPose(rig, pose)
+    }
     if (drink !== null && head !== null && pose.tip > 0 && pose.hold > 0.5) {
       // The gesture brings the hand up; the rim is then taken the rest of the way to the lips by
       // moving the arm, measured on this pose, so every drink meets the mouth whatever its size.

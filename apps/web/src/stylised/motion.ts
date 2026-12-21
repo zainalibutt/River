@@ -46,7 +46,8 @@ export const CONTACT = {
 } as const
 
 /** Where a drink stands, in the sitter's own frame: right of the right hand, clear of the stack. */
-export const DRINK_AT = { x: -0.3, z: 0.53 }
+/** Out on the felt beyond the stack: clear of the neighbours' fingers on the rail and of the bet's path. */
+export const DRINK_AT = { x: -0.24, z: 0.74 }
 
 const both = (values: Partial<Pose>): Partial<Pose> => {
   // Mirror what the right hand does onto the left.
@@ -263,15 +264,15 @@ export const GESTURES: Record<GestureName, Keys> = {
   // The glass comes up from the rail, the head meets it, and it goes back where it was.
   sip: [
     [0, {}],
-    [0.58, { rx: -0.135, ry: 0.0, rz: 0.1, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 6, gp: 8, twist: -4 }],
-    [0.62, { rx: -0.135, ry: 0.0, rz: 0.1, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 6, gp: 8, twist: -4, hold: 1 }],
-    [0.8, { rx: -0.135, ry: 0.004, rz: 0.1, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 4, gp: 4, twist: -4, hold: 1 }],
+    [0.58, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 6, gp: 8, lean: 8, twist: -4 }],
+    [0.62, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 6, gp: 8, lean: 8, twist: -4, hold: 1 }],
+    [0.8, { rx: -0.11, ry: 0.004, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 4, gp: 4, lean: 8, twist: -4, hold: 1 }],
     [1.35, { rx: 0.115, ry: 0.31, rz: -0.1, rp: 18, rw: 8, rr: 80, rc: 0.62, rg: 0.1, hp: -6, gp: -2, lid: 0.35, pucker: 0.5, hold: 1, tip: 0.45 }],
     [1.85, { rx: 0.115, ry: 0.325, rz: -0.1, rp: 30, rw: 8, rr: 80, rc: 0.62, rg: 0.1, hp: -12, gp: -4, lid: 0.5, pucker: 0.6, hold: 1, tip: 1 }],
     [2.3, { rx: 0.1, ry: 0.2, rz: -0.08, rp: 14, rw: 4, rr: 78, rc: 0.62, rg: 0.1, hp: -2, tight: 0.4, hold: 1, tip: 0.2 }],
-    [2.85, { rx: -0.135, ry: 0.006, rz: 0.1, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, tight: 0.2, twist: -4, hold: 1 }],
-    [3.0, { rx: -0.135, ry: 0.0, rz: 0.1, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, twist: -4, hold: 1 }],
-    [3.05, { rx: -0.135, ry: 0.0, rz: 0.1, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, twist: -4 }],
+    [2.85, { rx: -0.11, ry: 0.006, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, tight: 0.2, lean: 8, twist: -4, hold: 1 }],
+    [3.0, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, lean: 8, twist: -4, hold: 1 }],
+    [3.05, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, lean: 8, twist: -4 }],
     [3.7, {}],
   ],
   // Somebody else's bad beat, felt from across the table.
