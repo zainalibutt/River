@@ -6,7 +6,7 @@ import { denominations } from '@river/engine'
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { cardFaceTexture } from '@/lib/card-faces'
-import type { Clock } from './character'
+import { type Clock, type Grip, PALM } from './character'
 import { fullness, handful, PLAQUES } from './chips'
 import type { TableState } from './live'
 import { FELT } from './rig'
@@ -44,6 +44,8 @@ export interface Pile {
   facing: number
   /** A bet on its way: whose hand it is in, and how far along (0 to 1). */
   carry?: { seat: number; k: number }
+  /** Standing in front of a seat: what it has behind, or what it has bet. */
+  rest?: 'stack' | 'bet'
 }
 
 const smooth = (x: number) => {
@@ -51,8 +53,8 @@ const smooth = (x: number) => {
   return c * c * (3 - 2 * c)
 }
 
-/** Where each player's right hand is this frame, closed round whatever it holds. */
-export type Hands = Map<number, THREE.Vector3>
+/** Each player's right hand this frame, and the pile it has to clear. */
+export type Hands = Map<number, Grip>
 
 /**
  * Every chip on the table at a moment, as piles with exact amounts.
@@ -108,9 +110,9 @@ export function pilesAt(
     }
   }
   for (const [seat, amount] of behind.entries())
-    if (amount > 0) piles.push({ amount, at: stackAt(seat), facing: seat })
+    if (amount > 0) piles.push({ amount, at: stackAt(seat), facing: seat, rest: 'stack' })
   for (const [seat, amount] of bets.entries())
-    if (amount > 0) piles.push({ amount, at: betAt(seat), facing: seat })
+    if (amount > 0) piles.push({ amount, at: betAt(seat), facing: seat, rest: 'bet' })
   if (pot > 0) piles.push({ amount: pot, at: POT, facing: HERO })
   return piles
 }
@@ -120,6 +122,16 @@ const RADIUS = 0.027
 const HEIGHT = 0.0056
 const PITCH = RADIUS * 2 + 0.0015
 const MAX = 1600
+/** How long before the fingers close the arm starts to rise over the pile, and after they open it settles. */
+const LEAD = 0.3
+
+/** Where column `c` of `n` stands, laid `wide` across: across the seat, and out from it. */
+function slot(c: number, n: number, wide: number, centred: boolean): [number, number] {
+  const row = Math.floor(c / wide)
+  const rows = Math.ceil(n / wide)
+  const across = (c % wide) * PITCH - ((Math.min(wide, n) - 1) * PITCH) / 2
+  return [across, (centred ? row - (rows - 1) / 2 : row) * PITCH]
+}
 
 /** A chip with a bevelled edge and six inlays, as one small geometry with its values baked in. */
 function chipGeometry(): THREE.BufferGeometry {
@@ -179,28 +191,65 @@ export function Chips({
     const chips = mesh.current
     if (chips === null) return
     let n = 0
-    const piles = pilesAt(state.hand, state.stacks, clock.current.now, state.pot)
+    const now = clock.current.now
+    const piles = pilesAt(state.hand, state.stacks, now, state.pot)
     const inPlay = piles.reduce((total, pile) => total + pile.amount, 0)
-    for (const pile of piles) {
-      // A bet in a hand goes where the hand goes, eased in after the fingers close and out before
-      // they open, so it leaves the stack and lands on the felt exactly where the table says.
-      const hand = pile.carry === undefined ? undefined : hands?.get(pile.carry.seat)
-      if (pile.carry !== undefined && hand !== undefined) {
-        const { k } = pile.carry
-        const w = smooth(Math.min(1, k / 0.18, (1 - k) / 0.22))
+    const laid = piles.map((pile) => handful(pile.amount, fullness(pile.amount, inPlay)))
+    const height = (columns: readonly { count: number }[]) =>
+      columns.reduce((top, column) => Math.max(top, column.count), 0) * HEIGHT
+    // How tall each seat's stack and bet stand, for chips taken off the one and put on the other.
+    const stood = new Map<string, number>()
+    piles.forEach((pile, i) => {
+      if (pile.rest !== undefined) stood.set(`${pile.rest}${pile.facing}`, height(laid[i] ?? []))
+    })
+    const stack = (seat: number) => stood.get(`stack${seat}`) ?? 0
+    const bet = (seat: number) => stood.get(`bet${seat}`) ?? 0
+    if (hands !== undefined) {
+      for (const grip of hands.values()) grip.under = 0
+      // The arm rises over a bet a moment before the fingers close on it and settles after they
+      // open, so the hand comes down onto the chips from above rather than up through them.
+      for (const act of state.hand) {
+        if (act.kind !== 'bet' && act.kind !== 'allin') continue
+        const grip = hands.get(act.seat)
+        const { grip: on, release: off } = contact(act)
+        if (grip === undefined || now < on - LEAD || now > off + LEAD) continue
+        if (now < on) {
+          const top = height(handful(act.amount, fullness(act.amount, inPlay)))
+          grip.under = Math.max(
+            grip.under,
+            (stack(act.seat) + top) * smooth((now - on + LEAD) / LEAD),
+          )
+        } else if (now > off)
+          grip.under = Math.max(grip.under, bet(act.seat) * smooth((off + LEAD - now) / LEAD))
+      }
+    }
+    piles.forEach((pile, p) => {
+      const columns = laid[p] ?? []
+      // A bet in a hand goes where the hand goes: taken off the top of the stack, hung under the
+      // palm packed two across, and set down on whatever is already bet, exactly where the table says.
+      const grip = pile.carry === undefined ? undefined : hands?.get(pile.carry.seat)
+      let w = 0
+      if (pile.carry !== undefined && grip !== undefined) {
+        const { k, seat } = pile.carry
+        const top = height(columns)
+        const on = pile.at[1] + stack(seat) * (1 - k) + bet(seat) * k
+        grip.under = Math.max(grip.under, on - FELT + top)
+        w = smooth(Math.min(1, k / 0.18, (1 - k) / 0.22))
+        const hang = Math.max(on, grip.at.y - PALM - top)
         pile.at = [
-          pile.at[0] + (hand.x - pile.at[0]) * w,
-          pile.at[1] + (hand.y - 0.012 - pile.at[1]) * w,
-          pile.at[2] + (hand.z - pile.at[2]) * w,
+          pile.at[0] + (grip.at.x - pile.at[0]) * w,
+          on + (hang - on) * w,
+          pile.at[2] + (grip.at.z - pile.at[2]) * w,
         ]
       }
-      const columns = handful(pile.amount, fullness(pile.amount, inPlay))
       columns.forEach((column, c) => {
-        // Columns stand in two rows, close enough to be one player's stack.
-        const row = Math.floor(c / 4)
-        const across = (c % 4) * PITCH - ((Math.min(4, columns.length) - 1) * PITCH) / 2
+        // Columns stand in two rows, close enough to be one player's stack; in the hand, two across.
+        const [a4, r4] = slot(c, columns.length, 4, false)
+        const [a2, r2] = slot(c, columns.length, 2, true)
+        const across = a4 + (a2 - a4) * w
+        const out = r4 + (r2 - r4) * w
         const [bx, , bz] = fromSeat(pile.facing, 0, 0, 0)
-        const [ox, , oz] = fromSeat(pile.facing, across, 0, row * PITCH)
+        const [ox, , oz] = fromSeat(pile.facing, across, 0, out)
         for (let i = 0; i < column.count && n < MAX; i++) {
           const wobble = Math.sin(i * 12.9 + c * 78.2 + pile.facing * 37.7)
           scratch.p.set(
@@ -214,7 +263,7 @@ export function Chips({
           n++
         }
       })
-    }
+    })
     chips.count = n
     chips.instanceMatrix.needsUpdate = true
     if (chips.instanceColor !== null) chips.instanceColor.needsUpdate = true
@@ -409,12 +458,14 @@ export function holeAt(
     if (!('seat' in act) || act.seat !== seat) continue
     if (act.kind === 'fold') {
       const { grip, release } = contact(act)
+      const under = hand.filter((other) => other.kind === 'fold' && other.at < act.at).length
       const off = fromSeat(seat, 0.02, FELT + 0.004, 0.75)
       const carried = between(t, grip, release)
       const slide = 1 - (1 - Math.min(1, Math.max(0, (t - release) / 0.55))) ** 3
       const pile: Spot = [
         MUCK[0] + ((seat * 7 + which * 3) % 5) * 0.008,
-        FELT + 0.001 + (seat * 2 + which) * 0.0012,
+        // On the cards thrown in before them, not at a height their chair number gives them.
+        FELT + 0.001 + (under * 2 + which) * 0.0012,
         MUCK[2] + ((seat * 5 + which) % 4) * 0.007,
       ]
       if (t >= grip)

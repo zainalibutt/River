@@ -342,7 +342,8 @@ export function looksFor(seat: number, hand: readonly Act[]): Look[] {
     } else if (act.seat !== seat) add(act.at + late, faceOf(act.seat))
     else if (act.kind === 'turn') add(act.at, (seat + Math.floor(act.at)) % 2 ? POT : [0, FELT, 0])
     else if (act.kind === 'bet' || act.kind === 'allin')
-      add(contact(act).release + 0.3, faceOf((seat + 1) % 6))
+      // Then to whoever acts next: the chair on the left, and from the last chair, the viewer.
+      add(contact(act).release + 0.3, faceOf(seat + 1 < SEATS.length ? seat + 1 : HERO))
   }
   return looks.sort((a, b) => a.at - b.at)
 }

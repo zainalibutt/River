@@ -82,8 +82,17 @@ export interface CharacterProps {
   beats: readonly Beat[]
   looks: readonly Look[]
   onPose?: (pose: Pose) => void
-  /** Filled each frame with where the right hand holds things, for the chips to follow. */
-  hand?: THREE.Vector3 | undefined
+  /** Where the right hand holds things, filled each frame for the chips to follow. */
+  hand?: Grip | undefined
+}
+
+/**
+ * A player's right hand as the chips see it: where the palm is, and how tall a pile it has to
+ * keep clear beneath it. The chips write the height; the arm lifts to clear it.
+ */
+export interface Grip {
+  at: THREE.Vector3
+  under: number
 }
 
 export function Character({
@@ -192,6 +201,16 @@ export function Character({
     held.hand.add(held.foot)
   }
 
+  /** The middle of the right palm, where a held pile's top sits. */
+  const palm = (into: THREE.Vector3) => {
+    body.updateMatrixWorld(true)
+    const arm = rig.arms.r
+    arm.hand.getWorldPosition(into)
+    arm.hand.getWorldQuaternion(held.turn)
+    held.along.copy(arm.outAxis).applyQuaternion(held.turn)
+    into.addScaledVector(held.along, 0.045)
+  }
+
   useFrame(() => {
     const pose = poseAt(member.manner, beats, looks, clock.current.now)
     applyPose(rig, pose)
@@ -252,15 +271,18 @@ export function Character({
         applyPose(rig, pose)
       }
     }
-    onPose?.(pose)
     if (hand !== undefined) {
-      body.updateMatrixWorld(true)
-      const arm = rig.arms.r
-      arm.hand.getWorldPosition(held.hand)
-      arm.hand.getWorldQuaternion(held.turn)
-      held.along.copy(arm.outAxis).applyQuaternion(held.turn)
-      hand.copy(held.hand).addScaledVector(held.along, 0.045)
+      palm(hand.at)
+      // Chips taken off a stack hang under the fingers: the palm rises over all of them, a column
+      // as tall as the table allows included, instead of closing round the top few.
+      const short = FELT + hand.under + PALM - hand.at.y
+      if (hand.under > 0 && short > 0) {
+        pose.ry += Math.min(LIFT, short)
+        applyPose(rig, pose)
+        palm(hand.at)
+      }
     }
+    onPose?.(pose)
     if (drink === null) return
     // Where it stands, and where it would be in the hand: between them by how far it is held.
     const c = Math.cos(facing)
@@ -294,6 +316,10 @@ export function Character({
 }
 
 const UP = THREE.Object3D.DEFAULT_UP
+/** From the middle of the palm down to the top of what it holds: the fingers' thickness. */
+export const PALM = 0.014
+/** The most the arm will rise for a pile: past this the chips are pushed, not carried high. */
+const LIFT = 0.16
 /** How near the lips the hand's own pivot may come. */
 const CLEAR = 0.085
 /** The lower lip in the head bone's own frame, in metres. Measured on every member's pucker shape: within 7 mm of each other. */

@@ -2,7 +2,7 @@
 
 import { type RefObject, Suspense, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
-import { Character, type Clock } from './character'
+import { Character, type Clock, type Grip } from './character'
 import type { TableState } from './live'
 import { Cards, Chips, type Hands } from './pieces'
 import { banter, beatsFor, DEALER, dealerBeats, dealerLooks, HERO, looksFor, SEATS } from './stage'
@@ -20,12 +20,12 @@ function Player({
   hands: Hands
 }) {
   const seat = SEATS[place]
-  const hand = useMemo(() => {
-    const at = new THREE.Vector3()
-    hands.set(place, at)
-    return at
-  }, [hands, place])
-  useEffect(() => () => void hands.delete(place), [hands, place])
+  const hand = useMemo<Grip>(() => ({ at: new THREE.Vector3(), under: 0 }), [])
+  // Registered on mount, not while rendering: a remount must put the hand back after taking it out.
+  useEffect(() => {
+    hands.set(place, hand)
+    return () => void hands.delete(place)
+  }, [hands, place, hand])
   const acts = useMemo(() => {
     const all = [...state.past, ...state.hand]
     return [...all, ...banter(all)].sort((a, b) => a.at - b.at)
