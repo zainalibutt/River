@@ -56,9 +56,13 @@ export interface Cue {
   move?: number
   /** How far out of their chair whoever it is about has got, 0 to 1: the camera goes up with them. */
   risen?: (t: number) => number
+  /** The same for whoever else is in the picture: it makes room for them, and stays sharp on its own. */
+  beside?: (t: number) => number
 }
 
 const MOVE = 1.1
+/** Anybody this close to whoever a shot is about is in the picture with them, in metres. */
+const BESIDE = 1.3
 
 /** When the viewer is deciding, from the turn reaching them to them acting. */
 export function deciding(hand: readonly Act[]): readonly (readonly [from: number, to: number])[] {
@@ -88,10 +92,21 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
     const stands = standsFor(seat, hand)
     return (t: number) => risen(stands, t)
   }
-  const everybody = [...new Set(hand.flatMap((act) => (act.kind === 'allin' ? [act.seat] : [])))]
-    .filter((seat) => seat !== HERO)
-    .map(onFeet)
+  const standers = [
+    ...new Set(hand.flatMap((act) => (act.kind === 'allin' ? [act.seat] : []))),
+  ].filter((seat) => seat !== HERO)
+  const everybody = standers.map(onFeet)
   const anybody = (t: number) => Math.max(0, ...everybody.map((up) => up(t)))
+  const beside = (seat: number) => {
+    const [x, , z] = fromSeat(seat, 0, 0, 0)
+    const near = standers
+      .filter((other) => {
+        const [ox, , oz] = fromSeat(other, 0, 0, 0)
+        return other !== seat && Math.hypot(ox - x, oz - z) < BESIDE
+      })
+      .map(onFeet)
+    return (t: number) => Math.max(0, ...near.map((up) => up(t)))
+  }
   // The viewer gets up like anybody else: their own eyes go up, and stay up until it is settled.
   for (const { up, down } of standsFor(HERO, hand)) {
     const { at, aim, fov } = chair()
@@ -111,6 +126,7 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
         // Long enough to see them get to their feet.
         to: contact(act).release + 2.9,
         risen: onFeet(act.seat),
+        beside: beside(act.seat),
         shot: player(act.seat),
         // The face comes forward over the table with the chips, and stays sharp.
         sharp: fromSeat(act.seat, 0, 1.15, 0.3),
@@ -123,6 +139,7 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
         from: act.at + 0.1,
         to: act.at + 5.2,
         risen: onFeet(act.seat),
+        beside: beside(act.seat),
         shot: player(act.seat),
         far: act.big ? 0.9 : 0.55,
         blur: act.big ? 0.9 : 0.4,
@@ -196,12 +213,13 @@ export function shotAt(
     const k = ease((t - cue.from) / move) * (1 - ease((t - cue.to) / MOVE))
     if (k <= 0) continue
     const g = k * cue.far
-    const up = cue.risen?.(t) ?? 0
+    const own = cue.risen?.(t) ?? 0
+    const up = Math.max(own, cue.beside?.(t) ?? 0)
     shot = {
       at: blend(shot.at, lift(cue.shot.at, up * 0.2), g),
-      aim: blend(shot.aim, lift(cue.shot.aim, up * 0.32), g),
+      aim: blend(shot.aim, lift(cue.shot.aim, up * 0.36), g),
       fov: shot.fov + (cue.shot.fov + up * 8 - shot.fov) * g,
-      focus: blend(shot.focus, lift(cue.sharp ?? cue.shot.aim, up * RISE), k),
+      focus: blend(shot.focus, lift(cue.sharp ?? cue.shot.aim, own * RISE), k),
       blur: shot.blur + ((cue.blur ?? 0) - shot.blur) * k,
       dim: shot.dim + ((cue.dim ?? 0) - shot.dim) * k,
     }

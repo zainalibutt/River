@@ -806,6 +806,19 @@ describe('the game table feeding the room', () => {
   })
 })
 
+describe('two all in, one after the other', () => {
+  it('makes room for a neighbour who is already standing, and only for a neighbour', () => {
+    arrange(6)
+    const hand = (first: number): Act[] => [
+      { at: 10, kind: 'allin', seat: first, amount: 500 },
+      { at: 14, kind: 'allin', seat: 3, amount: 500 },
+    ]
+    // The second is still in their chair, with the camera on them.
+    const aim = (first: number) => shotAt(cuesFor(hand(first)), 15.4, false).aim[1]
+    expect(aim(4)).toBeGreaterThan(aim(0) + 0.15)
+  })
+})
+
 describe('the viewer all in', () => {
   const hand: Act[] = [
     { at: 1, kind: 'turn', seat: HERO },
