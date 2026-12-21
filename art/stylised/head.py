@@ -355,8 +355,10 @@ def hair(look: Look) -> Field | None:
         return settle(over_cranium(x, angle), lift)
 
     face = union(ellipsoid((0, -0.098, -0.010), (0.063 * w, 0.072, 0.092)), mirrored(ellipsoid((0.040 * w, -0.090, 0.042), (0.026, 0.058, 0.032))),
-                 mirrored(box((0.054, -0.074, -0.040), (0.026, 0.046, 0.060), 0.015)),
+                 mirrored(box((0.054, -0.080, -0.040), (0.026, 0.046, 0.060), 0.015)),
                  mirrored(box((0.062, -0.040, -0.072), (0.034, 0.066, 0.060), 0.012)), k=0.012)
+    # A sideburn is cut off square in front of the ear, not left to run out in a point.
+    face = union(face, mirrored(box((0.080, -0.044, -0.062), (0.050, 0.046, 0.058), 0.004)))
     ears = mirrored(ellipsoid((0.084, 0.006, -0.014), (0.032, 0.027 * look.ear, 0.036 * look.ear)))
     if style == "crop":
         return cut(cap(0.0070), face, ears, above(-0.030), k=0.005)
@@ -512,7 +514,7 @@ def hat(look: Look) -> dict[str, tuple[Field, str, str]]:
         return np.max([leaf, np.abs(p[..., 2] - droop) - 0.0026, p[..., 1] + 0.066], axis=0)
 
     band = both(grow(wall, 0.0030), slab(0.046, 0.070), k=0.002)
-    crown = both(flare, slab(0.050, 0.122), k=0.006)
+    crown = both(flare, slab(0.050, 0.142), k=0.006)
     cord = both(grow(wall, 0.0056), slab(0.0470, 0.0520), k=0.002)
     badge = both(disc((0, -0.094, 0.0900), 0.0135, 0.016), lambda p: np.abs(flare(p)) - 0.0040)
     return {"cap": (crown, "jacket", "cloth"), "band": (band, "lapel", "cloth"), "peak": (cut(visor, grow(wall, -0.006)), "peak", "cloth"),
@@ -584,7 +586,7 @@ def paint_hair(look: Look):
     def f(p):
         out = base * (0.80 + 0.45 * smooth((p[..., 2] - 0.02) / 0.12))[:, None]
         if grey:
-            sides = smooth((np.abs(p[..., 0]) - 0.050) / 0.016) * smooth((0.052 - p[..., 2]) / 0.03) * smooth((p[..., 2] + 0.05) / 0.03)
+            sides = smooth((np.abs(p[..., 0]) - 0.050) / 0.016) * smooth((0.052 - p[..., 2]) / 0.03) * smooth((p[..., 2] + 0.05) / 0.03) * smooth((0.012 - p[..., 1]) / 0.024)
             chin = 0.5 * np.exp(-((p[..., 0] / 0.012) ** 2)) * smooth((-0.066 * look.long - p[..., 2]) / 0.012)
             out += (lin(grey) - out) * np.clip(0.85 * sides + 0.9 * chin, 0, 1)[:, None]
         return out
