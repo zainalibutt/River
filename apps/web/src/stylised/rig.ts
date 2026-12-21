@@ -15,6 +15,10 @@ export const FELT = 0.76
 export const RAIL = { top: 0.812, near: 0.3, far: 0.45 }
 const PALM = 0.02
 
+/** How far out from the ribs an elbow hangs, against how far down; and how near the rail a sleeve may come. */
+const TUCKED = 0.15
+const SLEEVE = -0.03
+
 const RAD = Math.PI / 180
 const FINGERS = ['index', 'middle', 'ring', 'pinky'] as const
 type Side = 'l' | 'r'
@@ -199,10 +203,29 @@ function solveArm(rig: Rig, arm: Arm, pose: Pose) {
   target.copy(shoulder).addScaledVector(toward, span)
   const along = (a * a - b * b + span * span) / (2 * span)
   const out = Math.sqrt(Math.max(0, a * a - along * along))
-  // Elbows hang down and out; a raised hand keeps its elbow near the rail.
-  pole.set(r ? -0.75 : 0.75, -0.65 - Math.max(0, target.y - 0.9) * 2.2, -0.15)
-  pole.addScaledVector(toward, -pole.dot(toward)).normalize()
-  elbow.copy(shoulder).addScaledVector(toward, along).addScaledVector(pole, out)
+  // Elbows hang by the ribs, or neighbours would sit with their arms through each other's; one that
+  // would go through the rail on a long reach swings out and up just as far as it has to.
+  const hang = -0.65 - Math.max(0, target.y - 0.9) * 2.2
+  const swing = (k: number) => {
+    pole.set((r ? -1 : 1) * (TUCKED + 0.85 * k), hang + (0.35 - hang) * k, -0.15)
+    pole.addScaledVector(toward, -pole.dot(toward)).normalize()
+    elbow.copy(shoulder).addScaledVector(toward, along).addScaledVector(pole, out)
+    // The whole sleeve has to clear it, as far as the cuff, which is always just above.
+    for (let i = 0; i < 5; i++) {
+      dirA.copy(elbow).lerp(target, i / 6)
+      if (dirA.y - tableFloor(dirA.z) < SLEEVE) return false
+    }
+    return true
+  }
+  if (!swing(0)) {
+    let [low, high] = [0, 1]
+    for (let i = 0; i < 9; i++) {
+      const k = (low + high) / 2
+      if (swing(k)) high = k
+      else low = k
+    }
+    swing(high)
+  }
 
   dirA.copy(elbow).sub(shoulder).normalize()
   dirB.copy(target).sub(elbow).normalize()

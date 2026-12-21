@@ -41,16 +41,42 @@ const SITTERS: Readonly<Record<number, readonly StylisedId[]>> = {
   1: ['marlowe'],
 }
 
+/**
+ * The angles of a side's chairs from the conductor, evenly far apart along the line their hands
+ * rest on. Even angles would not do: an oval turns fastest at its ends, and neighbours there
+ * would sit with their hands on top of each other's.
+ */
+function around(table: Layout['table'], chairs: number, last: number): readonly number[] {
+  const [rx, rz] = [table.rx - 0.1, table.rz - 0.1]
+  const run = [0]
+  for (let d = 1; d <= last; d++) {
+    const a = ((d - 0.5) * Math.PI) / 180
+    run.push((run[d - 1] ?? 0) + Math.hypot(Math.cos(a) * rx, Math.sin(a) * rz))
+  }
+  const whole = run[last] ?? 0
+  return Array.from({ length: chairs }, (_, i) => {
+    const want = (whole * (i + 1)) / chairs
+    const d = Math.max(
+      1,
+      run.findIndex((far) => far >= want - 1e-9),
+    )
+    const [near, far] = [run[d - 1] ?? 0, run[d] ?? 0]
+    return d - 1 + (want - near) / (far - near)
+  })
+}
+
 export function layoutFor(count: number): Layout {
   const others = Math.max(1, Math.min(HERO, Math.round(count)))
   const long = others > 6
   const table = long ? { rx: 1.32, rz: 0.95 } : { rx: 1.12, rz: 0.72 }
-  // Degrees from the conductor to the first chair either side, and between chairs.
-  const [first, step] = long ? [22, 22] : [31, 29.5]
+  const places = around(table, long ? 4 : 3, 91)
   const left = Math.ceil(others / 2)
   const angles = [
-    ...Array.from({ length: left }, (_, i) => 90 + first + (left - 1 - i) * step),
-    ...Array.from({ length: others - left }, (_, i) => 90 - first - i * step),
+    ...places
+      .slice(0, left)
+      .reverse()
+      .map((a) => 90 + a),
+    ...places.slice(0, others - left).map((a) => 90 - a),
   ]
   const who = SITTERS[others] ?? CAST_IDS
   const seats: Seat[] = angles.map((degrees, index) => {
@@ -80,18 +106,19 @@ export function layoutFor(count: number): Layout {
 /**
  * How far to a player's left their drink is, by how many others sit down; to the right is less than
  * nothing. The chairs meet the oval at different angles, so it is not the same for all, and
- * somebody with no place that every arm at the table keeps clear of has no drink. Found by
- * searching the rail against every arm through a whole hand.
+ * somebody with no place that every arm at the table keeps clear of, or only one that would look
+ * like a neighbour's, has no drink. Found by searching the rail against every arm through a whole
+ * hand, ten times a second.
  */
 const CUPS: Readonly<Record<number, Partial<Record<StylisedId, number>>>> = {
   1: { marlowe: -0.46 },
   2: { marlowe: -0.46 },
-  3: { okoro: -0.45, marlowe: -0.48 },
-  4: { okoro: -0.45, marlowe: -0.48 },
-  5: { okoro: -0.46, marlowe: -0.38 },
-  6: { okoro: -0.46, marlowe: -0.38 },
-  7: { okoro: -0.46, rafa: -0.36, wren: 0.03, sato: -0.46 },
-  8: { okoro: -0.46, rafa: -0.36, wren: 0.03, sato: -0.46 },
+  3: { okoro: -0.46 },
+  4: { okoro: -0.46 },
+  5: { okoro: -0.46, marlowe: -0.3 },
+  6: { okoro: -0.46, marlowe: -0.3 },
+  7: { okoro: -0.46, wren: 0.03 },
+  8: { okoro: -0.46, wren: 0.03 },
 }
 
 /** The place on the crest of the rail this far to a sitter's left, in their own frame. */
@@ -295,7 +322,13 @@ export function contact(act: Act): { grip: number; release: number } {
 export function dealerBeats(hand: readonly Act[]): Beat[] {
   const beats: Beat[] = []
   let last = Number.NEGATIVE_INFINITY
+  const beside = (side: number) =>
+    SEATS.filter((seat) => seat.x * side > 0).sort((a, b) => a.x * side - b.x * side)[0]?.index
   for (const act of hand) {
+    if ((act.kind === 'bet' || act.kind === 'allin') && act.seat !== HERO) {
+      const side = act.seat === beside(1) ? 'yieldL' : act.seat === beside(-1) ? 'yieldR' : null
+      if (side !== null) beats.push({ at: contact(act).grip - 0.45, gesture: side })
+    }
     if (act.kind === 'deal') {
       if (act.at - last > 7) beats.push({ at: act.at - 4, gesture: 'shuffle' })
       beats.push({ at: act.at - 0.3, gesture: 'deal' })

@@ -39,7 +39,7 @@ export type GestureName =
   | 'peek' | 'check' | 'bet' | 'fold' | 'allin' | 'win' | 'winBig' | 'lose' | 'bust'
   | 'think' | 'riffle' | 'nod' | 'reveal' | 'greet' | 'cuffs' | 'glasses' | 'stretch'
   | 'laugh' | 'chat' | 'listen' | 'scoff' | 'sip' | 'wince' | 'betBig' | 'drum' | 'watch'
-  | 'deal' | 'burn' | 'sweep' | 'pushL' | 'pushR' | 'shuffle' // biome-ignore format: list
+  | 'deal' | 'burn' | 'sweep' | 'pushL' | 'pushR' | 'yieldL' | 'yieldR' | 'shuffle' // biome-ignore format: list
 
 /** When a hand is on an object, so props and fingers move as one thing. Seconds. */
 export const CONTACT = {
@@ -78,18 +78,18 @@ export const GESTURES: Record<GestureName, Keys> = {
     [0, {}],
     [0.55, { rx: 0.085, rz: 0.06, ry: -0.005, rp: 4, rw: 10, rg: 0.5, lx: -0.075, lz: 0.085, ly: 0.012, lp: -6, lw: 14, lr: -24, lc: 0.2, lean: 5, hp: 12, gp: 12, peel: 0 }],
     [0.85, { rx: 0.085, rz: 0.055, ry: 0.004, rp: -9, rw: 10, rg: 0.8, lx: -0.075, lz: 0.085, ly: 0.014, lp: -6, lw: 14, lr: -26, lc: 0.25, lean: 7, hp: 17, gp: 17, lid: 0.12, peel: 1 }],
-    [1.75, { rx: 0.085, rz: 0.055, ry: 0.004, rp: -10, rw: 10, rg: 0.8, lx: -0.075, lz: 0.085, ly: 0.014, lp: -6, lw: 14, lr: -26, lc: 0.25, lean: 7, hp: 18, gp: 16, lid: 0.1, peel: 1 }],
+    [1.75, { rx: 0.085, rz: 0.055, ry: 0.004, rp: -10, rw: 10, rg: 0.8, lx: -0.075, lz: 0.085, ly: 0.014, lp: -6, lw: 14, lr: -26, lc: 0.25, lean: 5, hp: 14, gp: 16, lid: 0.1, peel: 1 }],
     [2.05, { rx: 0.08, rz: 0.06, ry: -0.004, rp: 4, rg: 0.5, lx: -0.06, lz: 0.07, ly: 0.012, lr: -14, lean: 4, hp: 6, gp: 4, peel: 0 }],
     [2.65, {}],
   ],
   // Two raps of the knuckles.
   check: [
     [0, {}],
-    [0.28, { ry: 0.055, rz: 0.05, rc: 0.75, rp: -10, hp: 3 }],
-    [0.4, { ry: -0.012, rz: 0.06, rc: 0.8, rp: 14, hp: 5 }],
-    [0.54, { ry: 0.034, rz: 0.06, rc: 0.8, rp: -4, hp: 3 }],
-    [0.66, { ry: -0.012, rz: 0.065, rc: 0.8, rp: 14, hp: 5 }],
-    [0.86, { ry: 0.012, rz: 0.05, rc: 0.5, hp: 1 }],
+    [0.28, { rx: 0.03, ry: 0.07, rz: 0.12, rc: 0.75, rp: -12, hp: 3, lean: 2 }],
+    [0.4, { rx: 0.03, ry: -0.012, rz: 0.14, rc: 0.8, rp: 14, hp: 5, lean: 3 }],
+    [0.54, { rx: 0.03, ry: 0.048, rz: 0.14, rc: 0.8, rp: -8, hp: 3, lean: 3 }],
+    [0.66, { rx: 0.03, ry: -0.012, rz: 0.145, rc: 0.8, rp: 14, hp: 5, lean: 3 }],
+    [0.86, { rx: 0.02, ry: 0.03, rz: 0.09, rc: 0.5, hp: 1, lean: 1 }],
     [1.25, {}],
   ],
   // An open palm set behind the chips, and one push: the eyes drop first, the back follows the hand,
@@ -120,8 +120,8 @@ export const GESTURES: Record<GestureName, Keys> = {
     [0, {}],
     [0.4, { rx: 0.1, ry: -0.004, rz: 0.075, rp: 6, rw: 8, rg: 0.8, hp: 8, gp: 9, lean: 3 }],
     [0.58, { rx: 0.1, ry: 0.004, rz: 0.06, rp: -6, rw: 14, rg: 0.85, hp: 6, gp: 6, lean: 2 }],
-    [0.78, { rx: 0.12, ry: 0.022, rz: 0.19, rp: -16, rw: -10, rg: 0.2, lean: 6, hp: 2 }],
-    [1.05, { rx: 0.08, ry: 0.04, rz: 0.12, rp: -8, rg: 0, lean: 0, hp: -2, tight: 0.5 }],
+    [0.78, { rx: 0.12, ry: 0.022, rz: 0.23, rp: -16, rw: -22, rg: 0.2, lean: 8, hp: 2 }],
+    [1.05, { rx: 0.09, ry: 0.045, rz: 0.15, rp: -10, rw: -8, rg: 0, lean: 0, hp: -2, tight: 0.5 }],
     [1.7, { ry: 0, lean: -5, hp: -3, hy: 8, tight: 0.7, lid: 0.12 }],
     [2.8, { lean: -4, hy: 4, tight: 0.3 }],
     [3.6, {}],
@@ -134,8 +134,8 @@ export const GESTURES: Record<GestureName, Keys> = {
     [1.74, { ...both({ rx: 0.05, ry: 0.03, rz: 0.21, rp: -62, rw: -16, rc: 0.03 }), lean: 18, hp: -3, gp: 2, furrow: 0.8, shrug: 3, tight: 0.6 }],
     [1.96, { ...both({ rx: 0.05, ry: 0.035, rz: 0.2, rp: -54, rw: -16, rc: 0.06 }), lean: 17.5, hp: -5, furrow: 0.6, browUpL: 0.3 }],
     [2.3, { ...both({ rx: 0.0, ry: 0.07, rz: 0.12, rp: -20, rw: -12, rc: 0.22 }), lean: 8, hp: -6, browUpL: 0.5 }],
-    [2.9, { ...both({ rx: 0.0, ry: 0.0, rz: -0.02, rc: 0.15 }), lean: -6, hp: -6, browUpL: 0.7, tight: 0.6, shrug: -2 }],
-    [3.9, { lean: -5, hp: -4, browUpL: 0.3, tight: 0.4 }],
+    [2.9, { ...both({ rx: 0.0, ry: 0.0, rz: -0.02, rc: 0.15 }), lean: -2, hp: -2, browUpL: 0.7, tight: 0.6, shrug: -2 }],
+    [3.9, { lean: -3, hp: -2, browUpL: 0.3, tight: 0.4 }],
     [4.9, {}],
   ],
   win: [
@@ -151,10 +151,10 @@ export const GESTURES: Record<GestureName, Keys> = {
   winBig: [
     [0, {}],
     [0.22, { lean: 3, ...brows(0.9), lid: -0.12, hp: -2, open: 0.25, pucker: 0.3 }],
-    [0.6, { rx: -0.05, ry: 0.34, rz: -0.14, rr: 75, rc: 1, rg: 0.5, lean: -8, hp: -11, ...smile(1), ...brows(0.6), shrug: 8, lid: 0.15, open: 0.85, part: 0.8, squint: 0.7 }],
-    [0.82, { rx: -0.04, ry: 0.24, rz: -0.1, rp: 12, rr: 75, rc: 1, rg: 0.5, lean: -2, hp: -3, ...smile(1), shrug: 4, lid: 0.3, open: 0.45, part: 0.9, squint: 0.9 }],
-    [1.04, { rx: -0.05, ry: 0.33, rz: -0.13, rr: 75, rc: 1, rg: 0.5, lean: -6, hp: -8, ...smile(1), shrug: 7, lid: 0.2, open: 0.75, part: 0.9, squint: 0.8 }],
-    [1.7, { ry: 0.1, rz: -0.02, rr: 20, rc: 0.5, lean: -3, ...smile(0.95), hp: -2, open: 0.35, part: 0.8, squint: 0.6 }],
+    [0.6, { rx: -0.15, ry: 0.34, rz: -0.12, rr: 75, rc: 1, rg: 0.5, lean: -8, hp: -11, ...smile(1), ...brows(0.6), shrug: 8, lid: 0.15, open: 0.58, part: 0.75, squint: 0.7 }],
+    [0.82, { rx: -0.13, ry: 0.24, rz: -0.08, rp: 12, rr: 75, rc: 1, rg: 0.5, lean: -2, hp: -3, ...smile(1), shrug: 4, lid: 0.3, open: 0.45, part: 0.9, squint: 0.9 }],
+    [1.04, { rx: -0.15, ry: 0.33, rz: -0.11, rr: 75, rc: 1, rg: 0.5, lean: -6, hp: -8, ...smile(1), shrug: 7, lid: 0.2, open: 0.52, part: 0.8, squint: 0.8 }],
+    [1.7, { rx: -0.04, ry: 0.1, rz: -0.02, rr: 20, rc: 0.5, lean: -3, ...smile(0.95), hp: -2, open: 0.35, part: 0.8, squint: 0.6 }],
     [2.5, { ...smile(0.9), lean: 2, part: 0.6, squint: 0.4 }],
     [4.2, { ...smile(0.5), part: 0.2 }],
     [5.4, {}],
@@ -320,6 +320,19 @@ export const GESTURES: Record<GestureName, Keys> = {
   sweep: [],
   pushL: [],
   pushR: [],
+  // The conductor's near hand gives way while the player beside him pushes chips past it.
+  yieldL: [
+    [0, {}],
+    [0.32, { lx: -0.1, lz: -0.085, ly: 0.012, lc: 0.25, twist: -3, tilt: -1.5 }],
+    [1.75, { lx: -0.1, lz: -0.085, ly: 0.004, lc: 0.3, twist: -3, tilt: -1.5 }],
+    [2.3, {}],
+  ],
+  yieldR: [
+    [0, {}],
+    [0.32, { rx: 0.1, rz: -0.085, ry: 0.012, rc: 0.25, twist: 3, tilt: 1.5 }],
+    [1.75, { rx: 0.1, rz: -0.085, ry: 0.004, rc: 0.3, twist: 3, tilt: 1.5 }],
+    [2.3, {}],
+  ],
   shuffle: [],
   wince: [
     [0, {}],

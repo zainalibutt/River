@@ -140,9 +140,9 @@ export const HOLD: Readonly<Record<Drink, Hold>> = {
   martini: { grip: 0.045, radius: 0.004, rim: 0.15, lip: 0.054, tip: 0.95, foot: 0.036 },
   flute: { grip: 0.05, radius: 0.004, rim: 0.21, lip: 0.026, tip: 1.15, foot: 0.032 },
   tea: { grip: -0.004, radius: 0.016, rim: 0.062, lip: 0.048, tip: 0.85, foot: 0.06 },
-  mug: { grip: 0.045, radius: 0.044, rim: 0.094, lip: 0.044, tip: 1.05, foot: 0.044 },
+  mug: { grip: 0.041, radius: 0.037, rim: 0.084, lip: 0.037, tip: 1.05, foot: 0.037 },
   cup: { grip: -0.012, radius: 0.012, rim: 0.046, lip: 0.033, tip: 0.95, foot: 0.026 },
-  espresso: { grip: -0.006, radius: 0.014, rim: 0.056, lip: 0.033, tip: 0.95, foot: 0.038 },
+  espresso: { grip: -0.006, radius: 0.014, rim: 0.056, lip: 0.029, tip: 0.95, foot: 0.031 },
 }
 /** What a cup stands on: it stays on the felt when the cup is lifted. */
 export const SAUCER = 'saucer'
@@ -292,11 +292,11 @@ export function makeDrink(kind: Drink): THREE.Group {
       turn(
         [
           [0, 0],
-          [4.2, 0],
-          [4.4, 0.4],
-          [4.4, 9.4],
-          [3.9, 9.4],
-          [3.9, 1],
+          [3.5, 0],
+          [3.7, 0.4],
+          [3.7, 8.4],
+          [3.25, 8.4],
+          [3.25, 1],
           [0, 1],
         ],
         24,
@@ -304,13 +304,13 @@ export function makeDrink(kind: Drink): THREE.Group {
       pour('#e3b34a', 1),
     )
     const handle = new THREE.Mesh(
-      new THREE.TorusGeometry(0.025, 0.006, 8, 16, Math.PI),
+      new THREE.TorusGeometry(0.022, 0.0052, 8, 16, Math.PI),
       pour('#e3b34a', 1),
     )
-    handle.position.set(0.044, 0.05, 0)
+    handle.position.set(0.037, 0.045, 0)
     handle.rotation.z = -Math.PI / 2
     group.add(handle)
-    group.add(liquid([3.8, 1], [3.85, 8], 9.3, '#3b2216', 1))
+    group.add(liquid([3.15, 1], [3.2, 7.1], 8.3, '#3b2216', 1))
   } else if (kind === 'cup') {
     add(
       turn(
@@ -333,9 +333,9 @@ export function makeDrink(kind: Drink): THREE.Group {
       turn(
         [
           [0, 0],
-          [3.7, 0],
-          [3.8, 0.5],
-          [3.4, 0.8],
+          [3.0, 0],
+          [3.1, 0.5],
+          [2.8, 0.8],
           [0, 0.8],
         ],
         26,
@@ -346,11 +346,11 @@ export function makeDrink(kind: Drink): THREE.Group {
       turn(
         [
           [0, 0.8],
-          [1.8, 0.8],
-          [2.9, 3.0],
-          [3.3, 5.6],
-          [3.0, 5.6],
-          [2.6, 3.0],
+          [1.6, 0.8],
+          [2.55, 3.0],
+          [2.9, 5.6],
+          [2.62, 5.6],
+          [2.28, 3.0],
           [0, 1.4],
         ],
         24,
@@ -361,10 +361,10 @@ export function makeDrink(kind: Drink): THREE.Group {
       new THREE.TorusGeometry(0.011, 0.003, 6, 12, Math.PI * 1.2),
       china,
     )
-    handle.position.set(0.034, 0.033, 0)
+    handle.position.set(0.03, 0.033, 0)
     handle.rotation.z = -Math.PI * 0.6
     group.add(handle)
-    group.add(liquid([1.7, 2.0], [2.8, 4.8], 5.5, '#2a160d', 1))
+    group.add(liquid([1.5, 2.0], [2.45, 4.8], 5.5, '#2a160d', 1))
   }
   return group
 }

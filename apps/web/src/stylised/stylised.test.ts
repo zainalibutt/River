@@ -18,6 +18,7 @@ import {
   banter,
   beatsFor,
   contact,
+  DEALER,
   DEMO_HAND,
   DEMO_LENGTH,
   DEMO_STACKS,
@@ -157,7 +158,7 @@ describe('gestures', () => {
 describe('the body', () => {
   const rigs = new Map<string, Rig>()
   beforeAll(async () => {
-    for (const id of CAST_IDS) {
+    for (const id of [...CAST_IDS, 'albin' as const]) {
       const file = readFileSync(new URL(`../../public${STYLISED_CAST[id].asset}`, import.meta.url))
       const buffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)
       const gltf = await new GLTFLoader().parseAsync(buffer as ArrayBuffer, '')
@@ -165,74 +166,143 @@ describe('the body', () => {
     }
   })
 
-  it("never puts an arm through a drink, anybody's, at any size of table", () => {
-    const acts = [...DEMO_HAND, ...banter(DEMO_HAND)].sort((a, b) => a.at - b.at)
-    const from = new THREE.Vector3()
-    const to = new THREE.Vector3()
-    const part = new THREE.Vector3()
-    const near = new THREE.Vector3()
-    for (const others of [1, 2, 3, 4, 5, 6, 7, 8]) {
-      arrange(others)
-      const glasses = SEATS.flatMap((seat) => {
-        const kind = STYLISED_CAST[seat.id].drink
-        if (kind === undefined || seat.drink === null) return []
-        const [x, , z] = fromSeat(seat.index, seat.drink.x, 0, seat.drink.z)
-        return [{ seat, x, z, how: HOLD[kind] }]
-      })
-      expect(glasses.length).toBeGreaterThan(0)
-      for (const seat of SEATS) {
-        const rig = rigs.get(seat.id)
-        if (rig === undefined) throw new Error(seat.id)
-        const beats = beatsFor(seat.index, acts)
-        const { manner } = STYLISED_CAST[seat.id]
-        const sits = seat.drink === null ? dry(manner) : manner
-        for (let t = 0; t < DEMO_LENGTH; t += 0.4) {
-          const pose = poseAt(sits, beats, [], t)
-          applyPose(rig, pose)
-          const push = pushAt(acts, seat.index, t)
-          if (push !== null) brace(rig, pose, push, 0)
-          rig.root.updateMatrixWorld(true)
-          for (const arm of [rig.arms.l, rig.arms.r]) {
-            // A hand on its way to its own glass is meant to reach it.
-            const drinking = arm.side === 'r' && pose.reach + pose.hold + pose.tip > 0
-            for (const [a, b, thick] of [
-              [arm.fore, arm.hand, 0.04],
-              [arm.hand, arm.fingers[0]?.[2] ?? arm.hand, 0.016],
-              [arm.hand, arm.fingers[3]?.[2] ?? arm.hand, 0.016],
-            ] as const) {
-              for (const [bone, into] of [
-                [a, from],
-                [b, to],
+  it.each([0, 0.1])(
+    "never puts an arm through a drink, anybody's, at any size of table (from %s s)",
+    (first) => {
+      const acts = [...DEMO_HAND, ...banter(DEMO_HAND)].sort((a, b) => a.at - b.at)
+      const from = new THREE.Vector3()
+      const to = new THREE.Vector3()
+      const part = new THREE.Vector3()
+      const near = new THREE.Vector3()
+      for (const others of [1, 2, 3, 4, 5, 6, 7, 8]) {
+        arrange(others)
+        const glasses = SEATS.flatMap((seat) => {
+          const kind = STYLISED_CAST[seat.id].drink
+          if (kind === undefined || seat.drink === null) return []
+          const [x, , z] = fromSeat(seat.index, seat.drink.x, 0, seat.drink.z)
+          return [{ seat, x, z, how: HOLD[kind] }]
+        })
+        expect(glasses.length).toBeGreaterThan(0)
+        for (const seat of SEATS) {
+          const rig = rigs.get(seat.id)
+          if (rig === undefined) throw new Error(seat.id)
+          const beats = beatsFor(seat.index, acts)
+          const { manner } = STYLISED_CAST[seat.id]
+          const sits = seat.drink === null ? dry(manner) : manner
+          for (let t = first; t < DEMO_LENGTH; t += 0.2) {
+            const pose = poseAt(sits, beats, [], t)
+            applyPose(rig, pose)
+            const push = pushAt(acts, seat.index, t)
+            if (push !== null) brace(rig, pose, push, 0)
+            rig.root.updateMatrixWorld(true)
+            for (const arm of [rig.arms.l, rig.arms.r]) {
+              // A hand on its way to its own glass is meant to reach it.
+              const drinking = arm.side === 'r' && pose.reach + pose.hold + pose.tip > 0
+              for (const [a, b, thick] of [
+                [arm.fore, arm.hand, 0.04],
+                [arm.hand, arm.fingers[0]?.[2] ?? arm.hand, 0.016],
+                [arm.hand, arm.fingers[3]?.[2] ?? arm.hand, 0.016],
               ] as const) {
-                bone.getWorldPosition(into)
-                into.fromArray(fromSeat(seat.index, into.x, into.y, into.z))
-              }
-              for (const glass of glasses) {
-                if (drinking && glass.seat === seat) continue
-                for (const [up, wide] of [
-                  [0.01, glass.how.foot],
-                  [glass.how.rim, glass.how.lip],
+                for (const [bone, into] of [
+                  [a, from],
+                  [b, to],
                 ] as const) {
-                  part.set(glass.x, RAIL.top + up, glass.z)
-                  const line = near.subVectors(to, from)
-                  const along = Math.max(
-                    0,
-                    Math.min(1, part.clone().sub(from).dot(line) / Math.max(1e-9, line.lengthSq())),
-                  )
-                  const gap = part.distanceTo(line.multiplyScalar(along).add(from)) - thick - wide
-                  expect(
-                    gap,
-                    `${seat.id}'s ${arm.side} at ${t.toFixed(1)}, ${glass.seat.id}'s drink, ${others} others`,
-                  ).toBeGreaterThan(0)
+                  bone.getWorldPosition(into)
+                  into.fromArray(fromSeat(seat.index, into.x, into.y, into.z))
+                }
+                for (const glass of glasses) {
+                  if (drinking && glass.seat === seat) continue
+                  for (const [up, wide] of [
+                    [0.01, glass.how.foot],
+                    [glass.how.rim, glass.how.lip],
+                  ] as const) {
+                    part.set(glass.x, RAIL.top + up, glass.z)
+                    const line = near.subVectors(to, from)
+                    const along = Math.max(
+                      0,
+                      Math.min(
+                        1,
+                        part.clone().sub(from).dot(line) / Math.max(1e-9, line.lengthSq()),
+                      ),
+                    )
+                    const gap = part.distanceTo(line.multiplyScalar(along).add(from)) - thick - wide
+                    expect(
+                      gap,
+                      `${seat.id}'s ${arm.side} at ${t.toFixed(1)}, ${glass.seat.id}'s drink, ${others} others`,
+                    ).toBeGreaterThan(0)
+                  }
                 }
               }
             }
           }
         }
       }
+      arrange(6)
+    },
+    60_000,
+  )
+
+  it('keeps sleeves out of each other while nobody is reaching, the conductor among them', () => {
+    const elbow = new THREE.Vector3()
+    const cuff = new THREE.Vector3()
+    for (const others of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      arrange(others)
+      const chairs = [
+        ...SEATS.map((seat) => ({ ...seat, at: [seat.x, seat.z, seat.facing] as const })),
+        { id: 'albin' as const, at: [DEALER.x, DEALER.z, DEALER.facing] as const },
+      ]
+      const sleeves = chairs.map(({ id, at: [x, z, facing] }) => {
+        const rig = rigs.get(id) as Rig
+        applyPose(rig, poseAt({ ...STYLISED_CAST[id].manner, habits: [] }, [], [], 0))
+        rig.root.updateMatrixWorld(true)
+        const [c, s] = [Math.cos(facing), Math.sin(facing)]
+        return [rig.arms.l, rig.arms.r].flatMap((arm) => {
+          arm.fore.getWorldPosition(elbow)
+          arm.hand.getWorldPosition(cuff)
+          return Array.from({ length: 13 }, (_, i) => {
+            const p = elbow.clone().lerp(cuff, i / 12)
+            return p.set(x + p.x * c + p.z * s, p.y, z - p.x * s + p.z * c)
+          })
+        })
+      })
+      sleeves.forEach((mine, i) => {
+        sleeves.slice(i + 1).forEach((theirs, j) => {
+          const gap = Math.min(...mine.flatMap((p) => theirs.map((q) => p.distanceTo(q))))
+          expect(
+            gap,
+            `${chairs[i]?.id} and ${chairs[i + 1 + j]?.id}, ${others} others`,
+          ).toBeGreaterThan(0.08)
+        })
+      })
     }
     arrange(6)
-  }, 60_000)
+  })
+
+  it('leaves room between the hands of any two neighbours at rest', () => {
+    for (const others of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      arrange(others)
+      const hands = SEATS.map((seat) => {
+        const rig = rigs.get(seat.id) as Rig
+        applyPose(rig, poseAt({ ...STYLISED_CAST[seat.id].manner, habits: [] }, [], [], 0))
+        rig.root.updateMatrixWorld(true)
+        const joints = [rig.arms.l, rig.arms.r].flatMap((arm) => [
+          arm.hand,
+          ...arm.fingers.flatMap((finger) => finger.slice(1)),
+        ])
+        return joints.map((joint) => {
+          const at = joint.getWorldPosition(new THREE.Vector3())
+          return at.fromArray(fromSeat(seat.index, at.x, at.y, at.z))
+        })
+      })
+      hands.forEach((mine, i) => {
+        const gap = Math.min(
+          ...mine.flatMap((p) => (hands[i + 1] ?? []).map((q) => p.distanceTo(q))),
+        )
+        expect(gap, `chairs ${i} and ${i + 1} of ${others}`).toBeGreaterThan(0.045)
+      })
+    }
+    arrange(6)
+  })
 
   it('keeps the palms against the chips they push, whoever is pushing', () => {
     const palm = new THREE.Vector3()
