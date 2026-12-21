@@ -29,6 +29,12 @@ const CHANNELS = [
   'shift',
   // How far the right fingers are drumming, and where in the roll of them they are.
   'drum', 'roll',
+  // How far out of the chair: 0 sits, 1 stands.
+  'rise',
+  // How far the hands and the weight have gone to the rail, and how far the feet have stepped back.
+  'plant', 'step',
+  // How much of the hand's last opening or closing the little finger has still to do.
+  'rf', 'lf',
 ] as const // biome-ignore format: grouped by limb
 
 export type Channel = (typeof CHANNELS)[number]
@@ -39,7 +45,7 @@ export type GestureName =
   | 'peek' | 'check' | 'bet' | 'fold' | 'allin' | 'win' | 'winBig' | 'lose' | 'bust'
   | 'think' | 'riffle' | 'nod' | 'reveal' | 'greet' | 'cuffs' | 'glasses' | 'stretch'
   | 'laugh' | 'chat' | 'listen' | 'scoff' | 'sip' | 'wince' | 'betBig' | 'drum' | 'watch'
-  | 'deal' | 'burn' | 'sweep' | 'pushL' | 'pushR' | 'yieldL' | 'yieldR' | 'shuffle' // biome-ignore format: list
+  | 'deal' | 'burn' | 'sweep' | 'pushL' | 'pushR' | 'yieldL' | 'yieldR' | 'shyL' | 'shyR' | 'shuffle' // biome-ignore format: list
 
 /** When a hand is on an object, so props and fingers move as one thing. Seconds. */
 export const CONTACT = {
@@ -323,16 +329,19 @@ export const GESTURES: Record<GestureName, Keys> = {
   // The conductor's near hand gives way while the player beside him pushes chips past it.
   yieldL: [
     [0, {}],
-    [0.32, { lx: -0.1, lz: -0.085, ly: 0.012, lc: 0.25, twist: -3, tilt: -1.5 }],
-    [1.75, { lx: -0.1, lz: -0.085, ly: 0.004, lc: 0.3, twist: -3, tilt: -1.5 }],
+    [0.32, { lx: -0.1, lz: -0.085, ly: 0.012, lc: 0.25, twist: -3, tilt: -1.5, shift: -0.03 }],
+    [1.75, { lx: -0.1, lz: -0.085, ly: 0.004, lc: 0.3, twist: -3, tilt: -1.5, shift: -0.03 }],
     [2.3, {}],
   ],
   yieldR: [
     [0, {}],
-    [0.32, { rx: 0.1, rz: -0.085, ry: 0.012, rc: 0.25, twist: 3, tilt: 1.5 }],
-    [1.75, { rx: 0.1, rz: -0.085, ry: 0.004, rc: 0.3, twist: 3, tilt: 1.5 }],
+    [0.32, { rx: 0.1, rz: -0.085, ry: 0.012, rc: 0.25, twist: 3, tilt: 1.5, shift: 0.03 }],
+    [1.75, { rx: 0.1, rz: -0.085, ry: 0.004, rc: 0.3, twist: 3, tilt: 1.5, shift: 0.03 }],
     [2.3, {}],
   ],
+  // The same with the hands left where they are: sat back, the arms straighten and the elbows come in.
+  shyL: [[0, {}], [0.32, { lean: -9, hp: 3, twist: -2, shift: -0.02 }], [1.75, { lean: -9, hp: 3, twist: -2, shift: -0.02 }], [2.3, {}]],
+  shyR: [[0, {}], [0.32, { lean: -9, hp: 3, twist: 2, shift: 0.02 }], [1.75, { lean: -9, hp: 3, twist: 2, shift: 0.02 }], [2.3, {}]],
   shuffle: [],
   wince: [
     [0, {}],
@@ -599,6 +608,100 @@ export interface Manner {
   habitEvery: number
   blinkEvery: number
   breath: number
+  /** How they stand when all their chips are in. */
+  stance?: Stance
+}
+
+/** A time on their feet: when they start up, and when they start down again, if that is known yet. */
+export interface Stand {
+  up: number
+  down: number
+  /** The side with an elbow's room, for a hand on a hip; their left if it is not said. */
+  room?: 'l' | 'r'
+}
+
+/** Seconds to get up, and to sit back down. */
+export const GET_UP = 1.3
+export const SIT_DOWN = 1.15
+/** How far the hips, and all above them, go up. */
+export const RISE = 0.41
+
+/**
+ * Getting up, from the moment it starts. The weight goes forward and the feet back before anything
+ * leaves the seat; then it all comes off at once, goes a little past upright, and settles.
+ */
+const UP: Keys = [
+  [0, {}],
+  [0.26, { rise: 0.04, lean: -6, hp: 7, shrug: 2 }],
+  [0.4, { rise: 0.12, lean: 2, hp: 3, shrug: 4 }],
+  [0.65, { rise: 0.55, lean: 6, hp: -3, shrug: 3 }],
+  [1.04, { rise: 1, lean: -7, hp: -5, shrug: -3 }],
+  [GET_UP, { rise: 1 }],
+]
+/** Sitting down again: a hand back for the chair, most of the way in a hurry, and a bounce. */
+const DOWN: Keys = [
+  [0, { rise: 1 }],
+  [0.2, { rise: 0.96, lean: 7, hp: 4 }],
+  [0.78, { rise: 0.1, lean: -6, hp: 1 }],
+  [0.92, { rise: 0, lean: -2, shrug: -5, hp: 3 }],
+  [1.02, { rise: 0.03, lean: 0, shrug: -2 }],
+  [SIT_DOWN, {}],
+]
+
+type Rising = Record<'rise' | 'plant' | 'step' | 'lean' | 'hp' | 'shrug', number>
+
+/** Where somebody getting up, on their feet or sitting down has got to. */
+function rising(stands: readonly Stand[], t: number): Rising | null {
+  for (const { up, down } of stands) {
+    if (t <= up || t >= down + SIT_DOWN) continue
+    const [since, after] = [t - up, t - down]
+    const at = (channel: 'rise' | 'lean' | 'hp' | 'shrug') => {
+      if (after > 0) return channelAt(DOWN, channel, after)
+      return since >= GET_UP ? (channel === 'rise' ? 1 : 0) : channelAt(UP, channel, since)
+    }
+    return {
+      rise: at('rise'),
+      lean: at('lean'),
+      hp: at('hp'),
+      shrug: at('shrug'),
+      plant: ease(since / 0.65) * (1 - ease((after - 0.45) / 0.6)),
+      step: Math.min(1, since / 0.38) * (1 - Math.min(1, Math.max(0, (after - 0.6) / 0.45))),
+    }
+  }
+  return null
+}
+
+/** How far out of the chair somebody is, 0 to 1. */
+export const risen = (stands: readonly Stand[], t: number): number => rising(stands, t)?.rise ?? 0
+
+/** Where a standing player's hands go, against where they rest seated. */
+const STANCES = {
+  /** Both hands on the rail, the weight over them. */
+  rail: {
+    rx: -0.001, ry: 0.075, rz: -0.06, rp: 30, rw: 12, rc: 0.16,
+    lx: 0.001, ly: 0.075, lz: -0.06, lp: 30, lw: -12, lc: 0.16, lean: 21, hp: 2,
+  },
+  /** One hand on the rail, the other on a hip. */
+  hip: {
+    rx: -0.001, ry: 0.075, rz: -0.06, rp: 30, rw: 12, rc: 0.16,
+    lx: 0, ly: 0.24, lz: -0.3, lw: -60, lc: 0.35, lean: 19, twist: 7, tilt: -3, hp: 2,
+  },
+} satisfies Record<string, Partial<Pose>> // biome-ignore format: a hand a line
+export type Stance = keyof typeof STANCES
+
+/** The same pose in a mirror. */
+function mirrored(values: Partial<Pose>): Partial<Pose> {
+  const out: Partial<Pose> = {}
+  for (const [channel, value] of Object.entries(values)) {
+    const hand = HANDS.exec(channel)
+    if (hand === null)
+      out[channel as Channel] = /^(twist|tilt|hy|hr)$/.test(channel) ? -value : value
+    else
+      out[`${hand[1] === 'r' ? 'l' : 'r'}${hand[2]}` as Channel] = /[xwr]/.test(hand[2] ?? '')
+        ? -value
+        : value
+  }
+  return out
 }
 
 export interface Beat {
@@ -619,15 +722,19 @@ const PROPS = new Set<Channel>(['peel', 'hold', 'tip', 'reach', 'drum', 'roll'])
 
 /** How far behind the hands the rest of a body runs, in seconds: a back, then a neck. Nobody moves all at once. */
 const TRAIL: Partial<Record<Channel, number>> = {
-  twist: 0.05,
+  // The trunk and the shoulder start first, and the arm is thrown from them.
+  lean: -0.05,
+  twist: -0.04,
+  shrug: -0.06,
   tilt: 0.06,
-  shrug: 0.04,
   shift: 0.03,
   hp: 0.08,
   hy: 0.09,
   hr: 0.12,
 }
 const TRAILS = 0.12
+/** Fingers open and close one after another, the last this long after the first. */
+const FAN = 0.12
 
 export function addGesture(
   pose: Pose,
@@ -642,6 +749,9 @@ export function addGesture(
     if (value !== 0)
       pose[channel] += HANDS.test(channel) || PROPS.has(channel) ? value : value * manner.size
   }
+  if (trail > 0)
+    for (const side of ['r', 'l'] as const)
+      pose[`${side}f`] += channelAt(keys, `${side}c`, t) - channelAt(keys, `${side}c`, t - FAN)
 }
 
 /** A repeatable random number in 0..1 for the nth of something. */
@@ -740,11 +850,27 @@ export function gazeAt(looks: readonly Look[], t: number): { eyes: Look; head: L
  *
  * `beats` must be what the table saw, in order. Habits stay out of the way of them.
  */
+/**
+ * A look away and back that means nothing: eyes only, there in a fourteenth of a second. Nobody
+ * holds a stare, and it is the eyes at rest that make a still face look made of wood.
+ */
+function glance(manner: Manner, t: number): { yaw: number; pitch: number } {
+  const every = 2.9 + (manner.seed % 5) * 0.23
+  const n = Math.floor(t / every)
+  const luck = (k: number) => chance(manner.seed + k, n)
+  if (luck(51) > 0.62) return { yaw: 0, pitch: 0 }
+  const from = (n + 0.1 + luck(52) * 0.4) * every
+  const k = ease((t - from) / 0.07) * (1 - ease((t - from - 0.3 - luck(53) * 0.7) / 0.07))
+  const side = luck(54) < 0.5 ? -1 : 1
+  return { yaw: side * (6 + luck(55) * 12) * k, pitch: (luck(56) * 12 - 3) * k }
+}
+
 export function poseAt(
   manner: Manner,
   beats: readonly Beat[],
   looks: readonly Look[],
   t: number,
+  stands: readonly Stand[] = [],
 ): Pose {
   const pose = rest()
   for (const [channel, value] of Object.entries(manner.posture)) pose[channel as Channel] += value
@@ -766,6 +892,13 @@ export function poseAt(
   for (const turn of [n - 1, n]) {
     const habit = habitAt(manner, turn)
     if (habit === null || t <= habit.start || t >= habit.end) continue
+    // Nobody on their feet reaches for a drink.
+    if (
+      stands.some(
+        ({ up, down }) => habit.end > up && habit.start < down + SIT_DOWN && habit.start > up - 4,
+      )
+    )
+      continue
     const before = habitAt(manner, turn - 1)
     if (before !== null && before.end > habit.start - 0.2) continue
     // Not begun by somebody already doing something. Once begun, whatever the table asks of them
@@ -781,6 +914,46 @@ export function poseAt(
     const doing = rest()
     addGesture(doing, habit.pick, (t - habit.start) * manner.tempo, manner)
     for (const channel of CHANNELS) pose[channel] += doing[channel] * left
+  }
+
+  const up = rising(stands, t)
+  if (up !== null) {
+    const { rise, plant } = up
+    const theirs: Partial<Pose> = STANCES[manner.stance ?? 'rail']
+    const tight = stands.findLast(({ up }) => up <= t)?.room === 'r'
+    const stance = tight ? mirrored(theirs) : theirs
+    // What a gesture is doing with a hand, it does as much higher as they are standing; a hand that is
+    // doing nothing goes where this stance rests it.
+    const busyHand = { r: ease(pose.ry / 0.2), l: ease(pose.ly / 0.2) }
+    for (const channel of CHANNELS) {
+      const side = HANDS.test(channel) ? (channel[0] as 'r' | 'l') : null
+      const value = stance[channel] ?? 0
+      // The palms go down where they lie, and are drawn in to the rail as the weight comes up.
+      // A hand is put somewhere: it does not matter where it lay when they were sitting.
+      if (side === null) pose[channel] += value * plant
+      else
+        pose[channel] +=
+          (value - (manner.posture[channel] ?? 0)) *
+          (/[xyz]/.test(channel) ? rise : plant) *
+          (1 - busyHand[side])
+    }
+    pose.ry += RISE * rise * busyHand.r
+    pose.ly += RISE * rise * busyHand.l
+    // Upright for a fist in the air; over the rail to wait.
+    const thrown = Math.max(busyHand.r, busyHand.l)
+    pose.lean += up.lean - ((stance.lean ?? 0) - 6) * rise * thrown
+    pose.hp += up.hp
+    pose.shrug += up.shrug
+    pose.rise = rise
+    pose.plant = plant
+    pose.step = up.step
+    // Nerves: the weight from one foot to the other, and fingers that cannot keep still.
+    const nerves = rise * (1 - thrown)
+    const foot = settled(manner.seed + 61, t, 2.6)
+    pose.shift += foot * 0.024 * nerves
+    pose.tilt += foot * 2.2 * nerves
+    const fidget = chance(manner.seed + 41, Math.floor(t / 2.6)) < 0.45 ? (t % 2.6) / 2.6 : 0
+    pose.drum += Math.sin(Math.PI * fidget) ** 0.5 * 0.7 * nerves
   }
 
   // Breath, and the slow drift of somebody who is not a statue. The rates share no factor.
@@ -810,9 +983,27 @@ export function poseAt(
   pose.gy += eyes.yaw - head.yaw * 0.72
   pose.gp += eyes.pitch - head.pitch * 0.55
   // Small darts of the eye while the head is still.
-  const dart = Math.floor(t * 1.3 + p)
-  pose.gy += (chance(manner.seed + 5, dart) - 0.5) * 3
-  pose.gp += (chance(manner.seed + 6, dart) - 0.5) * 2
+  const beat = t * 1.7 + p
+  const dart = Math.floor(beat)
+  const landed = ease((beat - dart) / 0.1)
+  for (const [channel, seed, wide] of [
+    ['gy', 5, 3.6],
+    ['gp', 6, 2.4],
+  ] as const) {
+    const [was, is] = [chance(manner.seed + seed, dart - 1), chance(manner.seed + seed, dart)]
+    pose[channel] += (was + (is - was) * landed - 0.5) * wide
+  }
+  const away = glance(manner, t)
+  pose.gy += away.yaw * (1 - busy)
+  pose.gp += away.pitch * (1 - busy)
+  // Eyes that go a long way shut on the way there.
+  let from = 0
+  for (const look of looks) {
+    if (look.at > t) break
+    if (Math.abs(look.yaw - from) > 24 && t - look.at < 0.5)
+      shut = Math.max(shut, shutFor(t - look.at))
+    from = look.yaw
+  }
   // The lid follows the eye down, and a blink closes whatever is left.
   pose.lid += Math.max(-0.12, pose.gp * 0.011)
   pose.lid += (1 - pose.lid) * shut

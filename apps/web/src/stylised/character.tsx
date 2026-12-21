@@ -6,7 +6,7 @@ import { type RefObject, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { STYLISED_CAST, type StylisedId } from './cast'
-import { type Beat, dry, type Look, type Pose, poseAt, SIP_AT } from './motion'
+import { type Beat, dry, type Look, type Pose, poseAt, SIP_AT, type Stand } from './motion'
 import { HOLD, makeDrink, makeHolder, SAUCER, SHARED, settle, TIP } from './props'
 import { applyPose, brace, createRig, FELT, type Push, palmOf, RAIL } from './rig'
 
@@ -81,6 +81,8 @@ export interface CharacterProps {
   clock: RefObject<Clock>
   beats: readonly Beat[]
   looks: readonly Look[]
+  /** When they are on their feet. */
+  stands?: readonly Stand[]
   onPose?: (pose: Pose) => void
   /** Where their drink stands, in their own frame; null for nothing to drink. */
   drinkAt?: { x: number; z: number } | null
@@ -101,6 +103,8 @@ export interface Grip {
   pinch: THREE.Vector3
 }
 
+const SEATED: readonly Stand[] = []
+
 export function Character({
   id,
   position,
@@ -108,6 +112,7 @@ export function Character({
   clock,
   beats,
   looks,
+  stands = SEATED,
   onPose,
   hand,
   push,
@@ -229,7 +234,7 @@ export function Character({
   }
 
   useFrame(() => {
-    const pose = poseAt(manner, beats, looks, clock.current.now)
+    const pose = poseAt(manner, beats, looks, clock.current.now, stands)
     if (pose.reach > 0) {
       pose.rx += (drinkAt.x - SIP_AT.x) * pose.reach
       pose.rz += (drinkAt.z - SIP_AT.z) * pose.reach

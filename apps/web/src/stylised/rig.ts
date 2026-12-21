@@ -8,7 +8,7 @@
  */
 
 import * as THREE from 'three'
-import type { Pose } from './motion'
+import { type Pose, RISE } from './motion'
 
 export const FELT = 0.76
 /** The rail's crest, and how far in front of a sitter it runs. */
@@ -18,6 +18,25 @@ const PALM = 0.02
 /** How far out from the ribs an elbow hangs, against how far down; and how near the rail a sleeve may come. */
 const TUCKED = 0.15
 const SLEEVE = -0.03
+const SLOPE = 1
+/** Of an elbow: how many ways of holding it are weighed, how much of the rail is as bad as swinging all
+ * the way out, how freely it mixes them, and what the mixture comes to with nothing in the way. */
+const WAYS = 10
+const THROUGH = 0.06
+const GIVE = 0.2
+const IDLE = (() => {
+  let [sum, all] = [0, 0]
+  for (let i = 0; i <= WAYS; i++) {
+    const w = Math.exp(-i / WAYS / GIVE)
+    sum += (w * i) / WAYS
+    all += w
+  }
+  return sum / all
+})()
+
+/** How far forward of the seat the hips stand, and how far back the feet step to be under them. */
+const STOOD = 0.1
+const STEP = 0.25
 
 const RAD = Math.PI / 180
 const FINGERS = ['index', 'middle', 'ring', 'pinky'] as const
@@ -52,8 +71,10 @@ export interface Rig {
   arms: { l: Arm; r: Arm }
   face: { weights: number[]; names: Record<string, number> } | null
   restLid: number
-  /** Where the hips rest, across the seat and along it. */
-  seat: { x: number; z: number }
+  /** Where the hips rest: across the seat, above the floor and along it. */
+  seat: { x: number; y: number; z: number }
+  /** Where the ankles are when seated. */
+  feet: Record<'l' | 'r', { y: number; z: number }>
 }
 
 function must(bones: Map<string, THREE.Object3D>, name: string): THREE.Object3D {
@@ -128,13 +149,22 @@ export function createRig(scene: THREE.Object3D): Rig {
       inLine: new THREE.Quaternion().setFromUnitVectors(outAxis, b),
     }
   }
+  const ankle = (side: 'l' | 'r') => {
+    const at = { y: 0, z: 0 }
+    for (const name of ['pelvis', `thigh_${side}`, `shin_${side}`, `foot_${side}`]) {
+      at.y += must(bones, name).position.y
+      at.z += must(bones, name).position.z
+    }
+    return at
+  }
   return {
     root,
     bones,
     arms: { l: arm('l'), r: arm('r') },
     face,
     restLid: extras.lidShut ?? 0.3,
-    seat: { x: must(bones, 'pelvis').position.x, z: must(bones, 'pelvis').position.z },
+    seat: must(bones, 'pelvis').position.clone(),
+    feet: { l: ankle('l'), r: ankle('r') },
   }
 }
 
@@ -144,6 +174,13 @@ export function tableFloor(z: number): number {
   const past = THREE.MathUtils.smoothstep(z, RAIL.far, RAIL.far + 0.07)
   return (RAIL.top + PALM) * over * (1 - past) + (FELT + PALM + 0.012) * past
 }
+
+/**
+ * The least height for a sleeve. Before the rail it falls away as a slope and not a drop, so an
+ * elbow coming forward is on its way up already when it gets there, and never has to jump.
+ */
+const sleeveFloor = (z: number): number =>
+  z < RAIL.near ? RAIL.top + PALM - (RAIL.near - z) * SLOPE : tableFloor(z)
 
 const euler = new THREE.Euler()
 const shoulder = new THREE.Vector3()
@@ -206,26 +243,32 @@ function solveArm(rig: Rig, arm: Arm, pose: Pose) {
   // Elbows hang by the ribs, or neighbours would sit with their arms through each other's; one that
   // would go through the rail on a long reach swings out and up just as far as it has to.
   const hang = -0.65 - Math.max(0, target.y - 0.9) * 2.2
+  const under = 1 - THREE.MathUtils.smoothstep(toward.z, -0.4, 0.45)
   const swing = (k: number) => {
     pole.set((r ? -1 : 1) * (TUCKED + 0.85 * k), hang + (0.35 - hang) * k, -0.15)
+    // With the hand straight below the shoulder down is no way to bend: the elbow goes out and back.
+    pole.lerp(dirB.set((r ? -1 : 1) * 0.25, 0, -0.6), under)
     pole.addScaledVector(toward, -pole.dot(toward)).normalize()
     elbow.copy(shoulder).addScaledVector(toward, along).addScaledVector(pole, out)
-    // The whole sleeve has to clear it, as far as the cuff, which is always just above.
-    for (let i = 0; i < 5; i++) {
+    // How far the sleeve is through it. The cuff goes where the hand goes, whatever the elbow does.
+    let through = 0
+    for (let i = 0; i < 4; i++) {
       dirA.copy(elbow).lerp(target, i / 6)
-      if (dirA.y - tableFloor(dirA.z) < SLEEVE) return false
+      through = Math.max(through, sleeveFloor(dirA.z) + SLEEVE - dirA.y)
     }
-    return true
+    return through
   }
-  if (!swing(0)) {
-    let [low, high] = [0, 1]
-    for (let i = 0; i < 9; i++) {
-      const k = (low + high) / 2
-      if (swing(k)) high = k
-      else low = k
-    }
-    swing(high)
+  // Each way of holding it costs what it swings and what it goes through, and the arm takes them
+  // all by how little they cost. The single best one changes from one frame to the next, and the
+  // elbow with it; this never does.
+  let [sum, all] = [0, 0]
+  for (let i = 0; i <= WAYS; i++) {
+    const k = i / WAYS
+    const w = Math.exp(-(k + swing(k) / THROUGH) / GIVE)
+    sum += w * k
+    all += w
   }
+  swing(Math.max(0, (sum / all - IDLE) / (1 - IDLE)))
 
   dirA.copy(elbow).sub(shoulder).normalize()
   dirB.copy(target).sub(elbow).normalize()
@@ -251,11 +294,12 @@ function solveArm(rig: Rig, arm: Arm, pose: Pose) {
 
   const held = r ? pose.rc : pose.lc
   const grip = r ? pose.rg : pose.lg
+  const late = r ? pose.rf : pose.lf
   arm.fingers.forEach((joints, f) => {
     // A pinch is made by the first two fingers; the others only follow.
     const share = f < 2 ? 1 : 0.55
     // Nobody's fingers lie level: each rests a little more closed than the one before it.
-    const curl = held + (f - 1) * 0.035
+    const curl = held + (f - 1) * 0.035 - late * (f / 3)
     const bend = [
       curl * 62 + grip * 34 * share,
       curl * 72 + grip * 26 * share,
@@ -283,14 +327,57 @@ function solveArm(rig: Rig, arm: Arm, pose: Pose) {
 const turn = (bone: THREE.Object3D, pitch: number, yaw: number, roll: number) =>
   bone.quaternion.setFromEuler(euler.set(pitch * RAD, yaw * RAD, roll * RAD, 'YXZ'))
 
+const hip = new THREE.Vector3()
+
+/** The legs, from where the hips are to feet that stay planted, or step back under somebody rising. */
+function standOn(rig: Rig, pose: Pose) {
+  const pelvis = must(rig.bones, 'pelvis')
+  for (const side of ['l', 'r'] as const) {
+    const thigh = must(rig.bones, `thigh_${side}`)
+    const shin = must(rig.bones, `shin_${side}`)
+    const foot = must(rig.bones, `foot_${side}`)
+    hip.copy(thigh.position).applyQuaternion(pelvis.quaternion).add(pelvis.position)
+    // One foot, then the other, each off the floor as it goes.
+    const step = THREE.MathUtils.smoothstep(
+      pose.step,
+      side === 'r' ? 0 : 0.38,
+      side === 'r' ? 0.6 : 1,
+    )
+    const { y, z } = rig.feet[side]
+    const down = hip.y - (y + Math.sin(step * Math.PI) * 0.018)
+    const ahead = z - step * STEP - hip.z
+    const a = Math.hypot(shin.position.y, shin.position.z)
+    const b = Math.hypot(foot.position.y, foot.position.z)
+    const span = Math.min(Math.hypot(down, ahead), (a + b) * 0.9995)
+    const knee = Math.acos(
+      THREE.MathUtils.clamp((a * a + span * span - b * b) / (2 * a * span), -1, 1),
+    )
+    // Angles below straight ahead. The knee is always in front of the line from hip to foot.
+    const line = Math.atan2(down, ahead)
+    const upper = line - knee
+    const lower = Math.atan2(
+      Math.sin(line) * span - Math.sin(upper) * a,
+      Math.cos(line) * span - Math.cos(upper) * a,
+    )
+    const thighTurn = upper - Math.atan2(-shin.position.y, shin.position.z)
+    const shinTurn = lower - Math.atan2(-foot.position.y, foot.position.z)
+    turn(thigh, thighTurn / RAD - pose.lean * 0.3, 0, 0)
+    turn(shin, (shinTurn - thighTurn) / RAD, 0, 0)
+    turn(foot, -shinTurn / RAD, 0, 0)
+  }
+}
+
 export function applyPose(rig: Rig, pose: Pose): void {
   const bone = (name: string) => must(rig.bones, name)
   turn(bone('pelvis'), pose.lean * 0.3, 0, 0)
   bone('pelvis').position.x = rig.seat.x + pose.shift
-  // Somebody reaching a long way comes forward on the seat as well as over the table.
-  bone('pelvis').position.z = rig.seat.z + Math.max(0, pose.lean - 3) * 0.0032
-  // The hips tip on the seat; the legs stay where they are.
-  for (const side of ['l', 'r']) turn(bone(`thigh_${side}`), -pose.lean * 0.3, 0, 0)
+  // Somebody reaching a long way comes forward on the seat as well as over the table, and somebody
+  // getting up brings the hips over the feet before they go up.
+  const over = THREE.MathUtils.smoothstep(pose.plant, 0, 1)
+  const scoot = Math.max(0, pose.lean - 3) * 0.0032 * (1 - pose.plant)
+  bone('pelvis').position.z = rig.seat.z + scoot + over * STOOD
+  bone('pelvis').position.y = rig.seat.y + pose.rise * RISE
+  standOn(rig, pose)
   turn(bone('spine'), pose.lean * 0.4, pose.twist * 0.45, pose.tilt * 0.5)
   turn(bone('chest'), pose.lean * 0.3, pose.twist * 0.55, pose.tilt * 0.5)
   // The head stays level while the back moves under it.

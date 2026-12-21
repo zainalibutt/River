@@ -2,18 +2,28 @@ import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { CAST_IDS, STYLISED_CAST } from './cast'
+import { CAST_IDS, STYLISED_CAST, type StylisedId } from './cast'
 import { handful, TALLEST } from './chips'
 import { chair, cuesFor, deciding, shotAt } from './director'
 import { EngineTable } from './engine-table'
 import { TableFeed, type TableNews } from './feed'
 import { LiveTable, placeOf } from './live'
-import { addGesture, dry, GESTURES, type GestureName, gestureLength, poseAt, rest } from './motion'
+import {
+  addGesture,
+  dry,
+  GESTURES,
+  type GestureName,
+  gestureLength,
+  type Pose,
+  poseAt,
+  rest,
+} from './motion'
 import { holeAt, pilesAt, pushAt } from './pieces'
 import { HOLD } from './props'
 import { applyPose, brace, createRig, FELT, palmOf, RAIL, type Rig, tableFloor } from './rig'
 import { due, score } from './sound'
 import {
+  type Act,
   arrange,
   banter,
   beatsFor,
@@ -22,12 +32,15 @@ import {
   DEMO_HAND,
   DEMO_LENGTH,
   DEMO_STACKS,
+  dealerBeats,
+  dealerLooks,
   dealOrder,
   fromSeat,
   HERO,
   layoutFor,
   looksFor,
   SEATS,
+  standsFor,
 } from './stage'
 
 const names = Object.keys(GESTURES) as GestureName[]
@@ -64,8 +77,13 @@ describe('chips', () => {
     live.begin(0, [0], [100, 0, 0, 0, 0, 0, 0])
     live.commit(1, 0, 80)
     live.commit(1, 0, 80)
-    expect(live.state.hand.flatMap((act) => (act.kind === 'bet' ? [act.amount] : []))).toEqual([
-      80, 20,
+    const paid = live.state.hand.flatMap((act) =>
+      act.kind === 'bet' || act.kind === 'allin' ? [[act.kind, act.amount]] : [],
+    )
+    // The second is the last of their chips, whatever the game called it.
+    expect(paid).toEqual([
+      ['bet', 80],
+      ['allin', 20],
     ])
   })
 
@@ -304,6 +322,133 @@ describe('the body', () => {
     arrange(6)
   })
 
+  it('stands up on its own two feet, with its hands on the rail and off the neighbours', () => {
+    /** The limbs, head and trunk of whoever is in a chair, as capsules in the room. */
+    const solid = (
+      { id, x, z, facing }: { id: StylisedId; x: number; z: number; facing: number },
+      pose: Pose,
+    ) => {
+      const rig = rigs.get(id) as Rig
+      applyPose(rig, pose)
+      rig.root.updateMatrixWorld(true)
+      const [c, s] = [Math.cos(facing), Math.sin(facing)]
+      const at = (bone: THREE.Object3D | undefined, up = 0) => {
+        const p = (bone as THREE.Object3D).localToWorld(new THREE.Vector3(0, up, 0))
+        return p.set(x + p.x * c + p.z * s, p.y, z - p.x * s + p.z * c)
+      }
+      const arms = [rig.arms.l, rig.arms.r].flatMap((arm) => [
+        { from: at(arm.upper), to: at(arm.fore), thick: 0.05 },
+        { from: at(arm.fore), to: at(arm.hand), thick: 0.04 },
+        { from: at(arm.hand), to: at(arm.fingers[1]?.[1]), thick: 0.02 },
+      ])
+      const head = { from: at(rig.bones.get('head'), 0.09), to: at(rig.bones.get('head'), 0.15) }
+      const trunk = { from: at(rig.bones.get('pelvis')), to: at(rig.bones.get('chest'), 0.05) }
+      return { rig, arms, all: [...arms, { ...head, thick: 0.1 }, { ...trunk, thick: 0.13 }] }
+    }
+    const [near, on, spot] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+    const line = new THREE.Line3()
+    for (const others of [5, 8]) {
+      arrange(others)
+      const chairs = [...SEATS, { index: -1, id: 'albin' as const, drink: null, ...DEALER }]
+      for (const hot of SEATS) {
+        const acts: Act[] = [
+          { at: 10, kind: 'allin', seat: hot.index, amount: 5000 },
+          { at: 20, kind: 'win', seat: hot.index, amount: 9000, big: true },
+        ]
+        for (let t = 12; t < 26; t += 0.25) {
+          const bodies = chairs.map((sitter) => {
+            const { manner } = STYLISED_CAST[sitter.id]
+            const pose =
+              sitter.index < 0
+                ? poseAt(manner, dealerBeats(acts), dealerLooks(acts), t)
+                : poseAt(
+                    sitter.drink === null ? dry(manner) : manner,
+                    beatsFor(sitter.index, acts),
+                    looksFor(sitter.index, acts),
+                    t,
+                    standsFor(sitter.index, acts),
+                  )
+            const body = solid(sitter, pose)
+            for (const side of ['l', 'r'] as const) {
+              // Feet: at most a step off the floor, and never in it.
+              const foot = body.rig.bones.get(`foot_${side}`)?.getWorldPosition(spot).y ?? 0
+              expect(foot, `${sitter.id} ${side} foot, ${t}`).toBeGreaterThan(0.09)
+              expect(foot, `${sitter.id} ${side} foot, ${t}`).toBeLessThan(0.17)
+            }
+            return body
+          })
+          const mine = bodies[chairs.findIndex((sitter) => sitter.index === hot.index)]
+          bodies.forEach((body, i) => {
+            if (body === mine) return
+            // Cloth may touch cloth for a moment, elbow to elbow at a full table; nothing goes in.
+            let gap = Number.POSITIVE_INFINITY
+            for (const a of mine?.arms ?? [])
+              for (const b of body.all) {
+                line.set(b.from, b.to)
+                for (let k = 0; k <= 4; k++) {
+                  near.lerpVectors(a.from, a.to, k / 4)
+                  line.closestPointToPoint(near, true, on)
+                  gap = Math.min(gap, near.distanceTo(on) - a.thick - b.thick)
+                }
+              }
+            expect(
+              gap,
+              `${hot.id} up beside ${chairs[i]?.id}, ${others} others, ${t}`,
+            ).toBeGreaterThan(-0.025)
+          })
+        }
+      }
+    }
+    arrange(6)
+  })
+
+  it('never snaps an elbow from one side to the other between two frames', () => {
+    const at = new THREE.Vector3()
+    const acts = [...DEMO_HAND, ...banter(DEMO_HAND)].sort((a, b) => a.at - b.at)
+    for (const seat of SEATS) {
+      const rig = rigs.get(seat.id) as Rig
+      const { manner } = STYLISED_CAST[seat.id]
+      const [beats, stands] = [beatsFor(seat.index, acts), standsFor(seat.index, acts)]
+      const last = { l: [at.clone(), at.clone()], r: [at.clone(), at.clone()] } as const
+      for (const [from, to] of [
+        [12, 21],
+        [55, 61],
+        [76, 82],
+      ] as const)
+        for (let t = from; t < to; t += 1 / 60) {
+          applyPose(rig, poseAt(seat.drink === null ? dry(manner) : manner, beats, [], t, stands))
+          rig.root.updateMatrixWorld(true)
+          for (const arm of [rig.arms.l, rig.arms.r]) {
+            const [elbow, wrist] = last[arm.side]
+            const moved = arm.fore.getWorldPosition(at).distanceTo(elbow)
+            elbow.copy(at)
+            const led = arm.hand.getWorldPosition(at).distanceTo(wrist)
+            wrist.copy(at)
+            if (t > from) expect(moved - led, `${seat.id} ${arm.side}, ${t}`).toBeLessThan(0.06)
+          }
+        }
+    }
+  })
+
+  it('is on its feet only from an all-in everybody has seen until the hand is settled', () => {
+    for (const seat of [0, 1, 2, 3, 4]) {
+      const stands = standsFor(seat, DEMO_HAND)
+      const shoved = DEMO_HAND.filter((act) => act.kind === 'allin' && act.seat === seat)
+      expect(stands).toHaveLength(shoved.length)
+      for (const [i, act] of shoved.entries()) {
+        expect(stands[i]?.up).toBeGreaterThan(contact(act).release)
+        const won = DEMO_HAND.find((next) => next.kind === 'win' && next.at > act.at)
+        expect(stands[i]?.down).toBeGreaterThanOrEqual(won?.at ?? 0)
+        // Until it is settled nobody knows when they will sit, so the figure does not either.
+        const sofar = DEMO_HAND.filter((next) => next.at < (won?.at ?? 0))
+        expect(standsFor(seat, sofar)[i]).toEqual({
+          ...stands[i],
+          down: Number.POSITIVE_INFINITY,
+        })
+      }
+    }
+  })
+
   it('keeps the palms against the chips they push, whoever is pushing', () => {
     const palm = new THREE.Vector3()
     for (const id of CAST_IDS) {
@@ -448,6 +593,21 @@ describe('a live table', () => {
       Math.max(...bets.slice(0, 2).map((act) => contact(act).release)),
     )
     expect(bets[2]?.at).toBeGreaterThan((gather?.at ?? 0) + 0.8)
+  })
+
+  it('puts the cards down before it pays, however fast the news comes', () => {
+    const live = new LiveTable()
+    live.begin(0, [0, 1], [100, 100, 0, 0, 0, 0, 0])
+    live.commit(0.1, 0, 100)
+    live.commit(0.1, 1, 100)
+    live.reveal(0.2, 0, ['As', 'Ah'])
+    live.reveal(0.2, 1, ['Ks', 'Kh'])
+    live.award(0.2, [{ seat: 0, amount: 200 }])
+    const shown = live.state.hand.filter((act) => act.kind === 'reveal')
+    const paid = live.state.hand.find((act) => act.kind === 'win')
+    expect(shown).toHaveLength(2)
+    expect((shown[1]?.at ?? 0) - (shown[0]?.at ?? 0)).toBeGreaterThan(0.4)
+    for (const act of shown) expect(paid?.at).toBeGreaterThan(contact(act).release)
   })
 
   it('keeps the viewer near and the others in order, whatever seat they took', () => {
@@ -643,6 +803,26 @@ describe('the game table feeding the room', () => {
     watching.tell(0, news({ stacks: blinds, moments: [first], holeSeats: out }))
     watching.tell(6, news({ stacks: blinds, moments: [first], holeSeats: out, board }))
     expect(cuesFor(watching.live.state.hand).length).toBe(1)
+  })
+})
+
+describe('the viewer all in', () => {
+  const hand: Act[] = [
+    { at: 1, kind: 'turn', seat: HERO },
+    { at: 3, kind: 'allin', seat: HERO, amount: 500 },
+  ]
+  it('gets up with everybody else, and only once the choice is made', () => {
+    const cues = cuesFor(hand)
+    const calm = deciding(hand)
+    expect(shotAt(cues, 2.9, false, calm).at[1]).toBeCloseTo(chair().at[1], 2)
+    expect(shotAt(cues, 9, false, calm).at[1]).toBeGreaterThan(chair().at[1] + 0.2)
+    // Somebody who has asked for a still camera keeps one.
+    expect(shotAt(cues, 9, true).at).toEqual(chair().at)
+  })
+
+  it('sits down again when it is over', () => {
+    const over: Act[] = [...hand, { at: 12, kind: 'win', seat: 2, amount: 900, big: false }]
+    expect(shotAt(cuesFor(over), 25, false).at[1]).toBeCloseTo(chair().at[1], 2)
   })
 })
 

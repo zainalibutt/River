@@ -6,7 +6,7 @@
  * A recording has one length; a push has whatever length the arm gave it.
  */
 
-export type Voice = 'click' | 'slide' | 'rattle' | 'settle' | 'knock' | 'land' | 'whisk'
+export type Voice = 'click' | 'slide' | 'rattle' | 'settle' | 'knock' | 'land' | 'whisk' | 'scrape'
 
 export interface Sounding {
   volume: number
@@ -98,6 +98,12 @@ export function sound(
 
   let last = length
   switch (voice) {
+    case 'scrape':
+      // Brass feet over carpet: low, dull, and a creak as the weight comes off or goes on.
+      burst(at, 190, 0.8, 0.5, length * 0.6, length * 0.4)
+      burst(at + length * 0.1, 520, 1.6, 0.16, length * 0.5, length * 0.35)
+      burst(at + length * 0.75, 1250, 14, 0.1, 0.16, 0.05)
+      break
     case 'click':
       clay(at, 0, 1)
       burst(at, 420, 1, 0.35, 0.03)

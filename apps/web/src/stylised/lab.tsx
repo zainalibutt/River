@@ -55,6 +55,8 @@ const SOLO: Readonly<Record<string, Shot>> = {
   front: { at: [0, 1.22, 1.75], aim: [0, 0.98, 0.1], fov: 38 },
   face: { at: [0.22, 1.25, 0.85], aim: [0, 1.2, 0.02], fov: 30 },
   eyes: { at: [0.06, 1.27, 0.55], aim: [0, 1.235, 0.0], fov: 20 },
+  up: { at: [0.35, 1.45, 2.3], aim: [0, 1.12, 0.1], fov: 42 },
+  upside: { at: [2.1, 1.3, 0.6], aim: [0, 0.95, 0.1], fov: 46 },
   profile: { at: [0.95, 1.24, 0.09], aim: [0, 1.23, 0.07], fov: 24 },
   quarter: { at: [0.68, 1.25, 0.72], aim: [0, 1.22, 0.05], fov: 24 },
   side: { at: [1.85, 1.1, 0.35], aim: [0, 0.88, 0.25], fov: 38 },
@@ -232,6 +234,14 @@ export function StylisedLab() {
   }, [])
 
   const solo = mode === 'solo'
+  // ?stand=1 : up at once, and down again at ten seconds.
+  const soloStands = useMemo(
+    () =>
+      query.get('stand') === null
+        ? []
+        : [{ up: 0, down: 10, room: query.get('stand') === 'r' ? ('r' as const) : ('l' as const) }],
+    [query],
+  )
   const soloBeats = useMemo(() => (gesture === '' ? [] : [{ at: 0.4, gesture }]), [gesture])
   const soloLooks = useMemo(() => [{ at: -1, yaw: 0, pitch: 6 }], [])
   const length = solo
@@ -295,6 +305,7 @@ export function StylisedLab() {
               facing={0}
               clock={clock}
               beats={soloBeats}
+              stands={soloStands}
               looks={soloLooks}
             />
           ) : mode === 'engine' ? (

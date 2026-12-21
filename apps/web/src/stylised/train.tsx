@@ -5,10 +5,21 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { type RefObject, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { buildCarriage, FAR, feltGeometry, HALF, HEAD, NEAR, plain, rod, SILL } from './carriage'
+import {
+  buildCarriage,
+  buildChair,
+  FAR,
+  feltGeometry,
+  HALF,
+  HEAD,
+  NEAR,
+  plain,
+  rod,
+  SILL,
+} from './carriage'
 import type { Clock } from './character'
 import { FELT } from './rig'
-import { HERO_AT } from './stage'
+import { HERO_AT, SEATS } from './stage'
 import {
   carpetTexture,
   countryMaterial,
@@ -17,6 +28,73 @@ import {
   paneTexture,
   woodTexture,
 } from './surfaces'
+
+const velvet = (
+  <meshPhysicalMaterial
+    color="#4a1220"
+    roughness={0.85}
+    sheen={0.35}
+    sheenColor="#8c3040"
+    sheenRoughness={0.45}
+    side={THREE.DoubleSide}
+  />
+)
+const brass = (
+  <meshStandardMaterial color="#b9863f" metalness={1} roughness={0.3} side={THREE.DoubleSide} />
+)
+
+/** How far a chair goes back when somebody stands: clear of the backs of their knees. */
+const PUSHED = 0.3
+
+/** The chairs, three draws for all of them, each sliding back from the table as its sitter gets up. */
+function Chairs({
+  clock,
+  back,
+  trim,
+}: {
+  clock: RefObject<Clock>
+  back: ((place: number, t: number) => number) | undefined
+  trim: THREE.Texture
+}) {
+  const parts = useMemo(() => buildChair(), [])
+  useEffect(
+    () => () => {
+      for (const part of Object.values(parts)) part.dispose()
+    },
+    [parts],
+  )
+  const meshes = useRef<(THREE.InstancedMesh | null)[]>([])
+  const at = useMemo(() => new THREE.Object3D(), [])
+  useFrame(() => {
+    SEATS.forEach((seat, i) => {
+      const off = (back?.(seat.index, clock.current.now) ?? 0) * PUSHED
+      at.position.set(seat.x - Math.sin(seat.facing) * off, 0, seat.z - Math.cos(seat.facing) * off)
+      at.rotation.y = seat.facing
+      at.updateMatrix()
+      for (const mesh of meshes.current) mesh?.setMatrixAt(i, at.matrix)
+    })
+    for (const mesh of meshes.current) if (mesh !== null) mesh.instanceMatrix.needsUpdate = true
+  })
+  return (['velvet', 'trim', 'brass'] as const).map((surface, i) => (
+    <instancedMesh
+      key={surface}
+      ref={(mesh) => {
+        meshes.current[i] = mesh
+      }}
+      args={[parts[surface], undefined, SEATS.length]}
+      receiveShadow={surface !== 'brass'}
+      frustumCulled={false}
+    >
+      {surface === 'velvet' ? (
+        velvet
+      ) : surface === 'brass' ? (
+        brass
+      ) : (
+        <meshStandardMaterial map={trim} roughness={0.32} side={THREE.DoubleSide} />
+      )}
+    </instancedMesh>
+  ))
+}
 
 /** The Night Train: a private card carriage crossing open country in the small hours. */
 
@@ -175,10 +253,13 @@ export function Train({
   clock,
   bench,
   mood,
+  back,
 }: {
   clock: RefObject<Clock>
   bench?: boolean
   mood?: RefObject<Mood> | undefined
+  /** How far out of the way a place's chair is at a moment, 0 to 1. */
+  back?: ((place: number, t: number) => number) | undefined
 }) {
   const room = useDimmer(mood)
   const made = useMemo(() => {
@@ -294,30 +375,19 @@ export function Train({
       <pointLight position={[0, 0.98, 0.1]} intensity={2} decay={1.3} color="#ffe2c4" />
       <Passing clock={clock} />
 
+      <Chairs clock={clock} back={back} trim={made.trim} />
       <mesh geometry={parts.wood} receiveShadow>
         <meshStandardMaterial map={made.wood} roughness={0.42} />
       </mesh>
       <mesh geometry={parts.trim} receiveShadow>
         <meshStandardMaterial map={made.trim} roughness={0.32} side={THREE.DoubleSide} />
       </mesh>
-      <mesh geometry={parts.brass}>
-        <meshStandardMaterial
-          color="#b9863f"
-          metalness={1}
-          roughness={0.3}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-      <mesh geometry={parts.velvet} receiveShadow>
-        <meshPhysicalMaterial
-          color="#4a1220"
-          roughness={0.85}
-          sheen={0.35}
-          sheenColor="#8c3040"
-          sheenRoughness={0.45}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
+      <mesh geometry={parts.brass}>{brass}</mesh>
+      {parts.velvet && (
+        <mesh geometry={parts.velvet} receiveShadow>
+          {velvet}
+        </mesh>
+      )}
       <mesh geometry={parts.leather} receiveShadow>
         <meshPhysicalMaterial
           color="#3a1511"

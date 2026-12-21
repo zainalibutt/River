@@ -57,6 +57,9 @@ export class LiveTable {
   private clear = 0
   /** Everything already under way has landed by here. */
   private landed = 0
+  /** When the last cards to be turned over began to be, and when they are down and the hand is off them. */
+  private turning = Number.NEGATIVE_INFINITY
+  private turned = 0
   /** When each seat last lets go of something: two hands cannot do three things. */
   private free = new Map<number, number>()
 
@@ -87,6 +90,8 @@ export class LiveTable {
     }
     this.clear = now
     this.landed = now
+    this.turning = Number.NEGATIVE_INFINITY
+    this.turned = now
     this.free.clear()
     this.version++
   }
@@ -122,12 +127,14 @@ export class LiveTable {
     const behind = (this.state.stacks[seat] ?? 0) - put
     const paid = Math.min(amount, behind)
     if (paid <= 0) return
+    // The game calls it all in only when somebody raises. A call for the last chip is one as well.
+    const last = shove || paid === behind
     const act = {
       at: Math.max(now, this.clear, this.free.get(seat) ?? 0),
-      kind: shove ? ('allin' as const) : ('bet' as const),
+      kind: last ? ('allin' as const) : ('bet' as const),
       seat,
       amount: paid,
-      ...(!shove && paid >= behind * WEIGHTY ? { big: true } : {}),
+      ...(!last && paid >= behind * WEIGHTY ? { big: true } : {}),
     }
     const { release } = contact(act)
     this.free.set(seat, release)
@@ -169,7 +176,11 @@ export class LiveTable {
 
   reveal(now: number, seat: number, cards: readonly [string, string]): void {
     if (this.state.faces.shown[seat] !== undefined) return
-    const act = { at: Math.max(now, this.landed), kind: 'reveal' as const, seat }
+    // One player and then the next, close behind: two at once and neither is seen.
+    const at = Math.max(now, this.landed, this.turning + 0.45)
+    const act = { at, kind: 'reveal' as const, seat }
+    this.turning = at
+    this.turned = Math.max(this.turned, contact(act).release + 0.25)
     this.state = {
       ...this.state,
       faces: { ...this.state.faces, shown: { ...this.state.faces.shown, [seat]: cards } },
@@ -182,7 +193,8 @@ export class LiveTable {
     const bySeat = new Map<number, number>()
     for (const { seat, amount } of awards)
       if (amount > 0) bySeat.set(seat, (bySeat.get(seat) ?? 0) + amount)
-    const at = Math.max(now, this.landed)
+    // Nobody cheers with their cards still in their hand.
+    const at = Math.max(now, this.landed, this.turned)
     const inPlay = this.state.stacks.reduce((a, b) => a + b, this.state.pot)
     for (const [seat, amount] of bySeat)
       this.put({ at, kind: 'win', seat, amount, big: amount >= inPlay * BIG })

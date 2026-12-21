@@ -11,8 +11,9 @@ import { type Clock, fetchCast } from './character'
 import { TableFeed } from './feed'
 import { Filming } from './lens'
 import { placeOf } from './live'
+import { RISE } from './motion'
 import { Soundtrack } from './soundtrack'
-import { arrange, HERO, HERO_AT, SEATS } from './stage'
+import { arrange, HERO, HERO_AT, risenAt, SEATS } from './stage'
 import { NightTable } from './table'
 import type { Mood } from './train'
 
@@ -40,7 +41,13 @@ function Plates({
   seatIds,
   seatRefs,
   heroSeat,
-}: Pick<Props, 'seatIds' | 'seatRefs'> & { heroSeat: number | null }) {
+  clock,
+  up,
+}: Pick<Props, 'seatIds' | 'seatRefs'> & {
+  heroSeat: number | null
+  clock: RefObject<Clock>
+  up: (place: number, t: number) => number
+}) {
   const camera = useThree((s) => s.camera)
   const point = useMemo(() => new THREE.Vector3(), [])
   useEffect(() => {
@@ -64,7 +71,12 @@ function Plates({
       }
       // The viewer has no body here; their plate sits on the rail in front of them.
       point
-        .set(place === HERO ? 0 : at.x, place === HERO ? 0.8 : 1.46, place === HERO ? 0.8 : at.z)
+        .set(
+          place === HERO ? 0 : at.x,
+          // It goes up with somebody who stands.
+          place === HERO ? 0.8 : 1.46 + up(place, clock.current.now) * RISE,
+          place === HERO ? 0.8 : at.z,
+        )
         .project(camera)
       // The end players sit half out of the picture, so their plates wait just inside its edge.
       // Somebody the camera has turned right away from has no plate at all.
@@ -125,12 +137,13 @@ function Room({
     () => occupiedSeats.flatMap((seat) => placeOf(seat, heroSeat, seats) ?? []),
     [occupiedSeats, heroSeat, seats],
   )
+  const up = useMemo(() => risenAt([...state.past, ...state.hand]), [state.past, state.hand])
   return (
     <>
       <NightTable state={state} clock={clock} occupied={places} mood={mood} />
       <Filming hand={state.hand} clock={clock} still={still} mood={mood} />
       <Soundtrack hand={state.hand} clock={clock} />
-      <Plates seatIds={seatIds} seatRefs={seatRefs} heroSeat={heroSeat} />
+      <Plates seatIds={seatIds} seatRefs={seatRefs} heroSeat={heroSeat} clock={clock} up={up} />
       {sittableSeats.map((seat) => {
         const at = SEATS[placeOf(seat, heroSeat, seats) ?? -1]
         if (at === undefined || onSit === undefined) return null

@@ -59,6 +59,7 @@ export const STYLISED_CAST: Readonly<Record<StylisedId, CastMember>> = {
       habitEvery: 11,
       blinkEvery: 5.2,
       breath: 5,
+      stance: 'hip',
     },
   },
   ines: {
@@ -85,6 +86,7 @@ export const STYLISED_CAST: Readonly<Record<StylisedId, CastMember>> = {
       habitEvery: 9,
       blinkEvery: 3.8,
       breath: 4.8,
+      stance: 'hip',
     },
   },
   wren: {
@@ -133,6 +135,7 @@ export const STYLISED_CAST: Readonly<Record<StylisedId, CastMember>> = {
       habitEvery: 7.5,
       blinkEvery: 3.4,
       breath: 4.2,
+      stance: 'hip',
     },
   },
   rafa: {
@@ -184,6 +187,7 @@ export const STYLISED_CAST: Readonly<Record<StylisedId, CastMember>> = {
       habitEvery: 10,
       blinkEvery: 4.6,
       breath: 5.2,
+      stance: 'hip',
     },
   },
   albin: {

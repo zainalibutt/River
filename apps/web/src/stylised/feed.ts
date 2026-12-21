@@ -132,7 +132,9 @@ export class TableFeed {
     // Once cards are shown or chips are won there is nothing left for anybody to decide.
     if (hand.some((act) => act.kind === 'reveal' || act.kind === 'win')) return
     const own = hand.filter((act) => 'seat' in act && act.seat === HERO)
-    if (own.at(-1)?.kind === 'turn' || own.some((act) => act.kind === 'fold')) return
+    // Nor for somebody who has folded, or has everything in already.
+    if (own.some((act) => act.kind === 'fold' || act.kind === 'allin')) return
+    if (own.at(-1)?.kind === 'turn') return
     this.live.turn(now, HERO)
   }
 }

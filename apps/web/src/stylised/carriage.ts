@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { FELT, RAIL } from './rig'
-import { SEATS, TABLE } from './stage'
+import { TABLE } from './stage'
 
 /**
  * The Night Train's joinery: every solid thing in the carriage, built from numbers and
@@ -304,9 +304,9 @@ function table(parts: Parts) {
 }
 
 /** A low tub chair: buttoned velvet, a show-wood frame and brass feet. */
-function chair(parts: Parts, x: number, z: number, facing: number) {
+function chair(parts: Parts) {
   const place = (surface: Surface, geometry: THREE.BufferGeometry) =>
-    parts[surface].push(plain(geometry).rotateY(facing).translate(x, 0, z))
+    parts[surface].push(plain(geometry))
   place('velvet', new RoundedBoxGeometry(0.54, 0.12, 0.5, 2, 0.045).translate(0, 0.42, 0.04))
   const back = (radius: number, low: number, high: number, foot: number) => {
     const g = new THREE.CylinderGeometry(
@@ -344,17 +344,30 @@ function chair(parts: Parts, x: number, z: number, facing: number) {
   }
 }
 
+const nothing = (): Parts => ({ wood: [], trim: [], brass: [], velvet: [], leather: [], cloth: [] })
+
+/** One chair at the origin, facing +Z, a piece for each surface it is made of. */
+export function buildChair(): Partial<Record<Surface, THREE.BufferGeometry>> {
+  const parts = nothing()
+  chair(parts)
+  return merge(parts)
+}
+
 export function buildCarriage(): Record<Surface, THREE.BufferGeometry> {
-  const parts: Parts = { wood: [], trim: [], brass: [], velvet: [], leather: [], cloth: [] }
+  const parts = nothing()
   wall(parts, FAR, 1)
   wall(parts, NEAR, -1)
   bulkhead(parts, 1)
   bulkhead(parts, -1)
   ceiling(parts)
   table(parts)
-  for (const seat of SEATS) chair(parts, seat.x, seat.z, seat.facing)
+  return merge(parts)
+}
+
+function merge(parts: Parts): Record<Surface, THREE.BufferGeometry> {
   const merged = {} as Record<Surface, THREE.BufferGeometry>
   for (const [surface, list] of Object.entries(parts) as [Surface, THREE.BufferGeometry[]][]) {
+    if (list.length === 0) continue
     const geometry = mergeGeometries(
       list.map((g) => (surface === 'wood' || surface === 'trim' ? grain(g) : g)),
     )

@@ -5,7 +5,18 @@ import * as THREE from 'three'
 import { Character, type Clock, type Grip } from './character'
 import type { TableState } from './live'
 import { Cards, Chips, type Hands, pushAt } from './pieces'
-import { banter, beatsFor, DEALER, dealerBeats, dealerLooks, HERO, looksFor, SEATS } from './stage'
+import {
+  banter,
+  beatsFor,
+  DEALER,
+  dealerBeats,
+  dealerLooks,
+  HERO,
+  looksFor,
+  risenAt,
+  SEATS,
+  standsFor,
+} from './stage'
 import { type Mood, Train } from './train'
 
 function Player({
@@ -35,6 +46,7 @@ function Player({
   }, [state.past, state.hand])
   const beats = useMemo(() => beatsFor(place, acts), [place, acts])
   const looks = useMemo(() => looksFor(place, acts), [place, acts])
+  const stands = useMemo(() => standsFor(place, acts), [place, acts])
   const push = useMemo(() => (t: number) => pushAt(state.hand, place, t), [state.hand, place])
   if (seat === undefined) return null
   return (
@@ -45,6 +57,7 @@ function Player({
       clock={clock}
       beats={beats}
       looks={looks}
+      stands={stands}
       hand={hand}
       push={push}
       drinkAt={seat.drink}
@@ -81,9 +94,11 @@ export function NightTable({
   mood?: RefObject<Mood> | undefined
 }) {
   const hands = useMemo<Hands>(() => new Map(), [])
+  /** How far each chair has been pushed back by somebody getting out of it. */
+  const back = useMemo(() => risenAt([...state.past, ...state.hand]), [state.past, state.hand])
   return (
     <>
-      <Train clock={clock} mood={mood} />
+      <Train clock={clock} mood={mood} back={back} />
       {occupied.map((place) =>
         place < HERO ? (
           // Somebody still being fetched leaves an empty chair, not an empty room.

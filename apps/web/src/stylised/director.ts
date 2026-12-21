@@ -6,7 +6,8 @@
  * and it never does any of that while the viewer has a decision to make.
  */
 
-import { type Act, contact, fromSeat, HERO, LAYOUT, type Spot } from './stage'
+import { RISE, risen } from './motion'
+import { type Act, contact, fromSeat, HERO, LAYOUT, type Spot, standsFor } from './stage'
 
 export interface Shot {
   at: Spot
@@ -33,6 +34,8 @@ const TABLE_EDGE: Shot = { at: [0.34, 1.34, 1.15], aim: [0.05, 0.84, -0.4], fov:
 /** Low over the felt, the board filling the middle of the picture. */
 const RIVER: Shot = { at: [0.06, 1.12, 0.7], aim: [0, 0.8, -0.04], fov: 34 }
 
+const lift = ([x, y, z]: Spot, up: number): Spot => [x, y + up, z]
+
 const player = (seat: number): Shot => ({
   at: fromSeat(seat, 0.3, 1.27, 1.28),
   aim: fromSeat(seat, -0.03, 1.04, 0.1),
@@ -51,6 +54,8 @@ export interface Cue {
   dim?: number
   /** How long it takes to get there: a held breath is slower than a cut. */
   move?: number
+  /** How far out of their chair whoever it is about has got, 0 to 1: the camera goes up with them. */
+  risen?: (t: number) => number
 }
 
 const MOVE = 1.1
@@ -79,13 +84,33 @@ export function deciding(hand: readonly Act[]): readonly (readonly [from: number
 export function cuesFor(hand: readonly Act[]): Cue[] {
   const cues: Cue[] = []
   const reveals = hand.filter((act) => act.kind === 'reveal')
+  const onFeet = (seat: number) => {
+    const stands = standsFor(seat, hand)
+    return (t: number) => risen(stands, t)
+  }
+  const everybody = [...new Set(hand.flatMap((act) => (act.kind === 'allin' ? [act.seat] : [])))]
+    .filter((seat) => seat !== HERO)
+    .map(onFeet)
+  const anybody = (t: number) => Math.max(0, ...everybody.map((up) => up(t)))
+  // The viewer gets up like anybody else: their own eyes go up, and stay up until it is settled.
+  for (const { up, down } of standsFor(HERO, hand)) {
+    const { at, aim, fov } = chair()
+    cues.push({
+      from: up,
+      to: down,
+      shot: { at: [at[0], at[1] + 0.3, at[2] - 0.12], aim: [aim[0], aim[1] - 0.04, aim[2]], fov },
+      far: 1,
+    })
+  }
   for (const act of hand) {
     if (act.kind === 'board')
       cues.push({ from: act.at - 0.3, to: act.at + 2.2, shot: CARDS, far: 0.42, blur: 0.25 })
     else if (act.kind === 'allin' && act.seat !== HERO)
       cues.push({
         from: contact(act).grip - 0.6,
-        to: contact(act).release + 2,
+        // Long enough to see them get to their feet.
+        to: contact(act).release + 2.9,
+        risen: onFeet(act.seat),
         shot: player(act.seat),
         // The face comes forward over the table with the chips, and stays sharp.
         sharp: fromSeat(act.seat, 0, 1.15, 0.3),
@@ -97,6 +122,7 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
       cues.push({
         from: act.at + 0.1,
         to: act.at + 5.2,
+        risen: onFeet(act.seat),
         shot: player(act.seat),
         far: act.big ? 0.9 : 0.55,
         blur: act.big ? 0.9 : 0.4,
@@ -114,6 +140,8 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
       // Not a moment before: until then somebody may still be choosing.
       from: first.at + 0.05,
       to: (river?.at ?? last.at) + 2.1,
+      // Seen whole, whoever is standing.
+      risen: anybody,
       shot: TABLE_EDGE,
       far: 0.85,
       blur: 0.5,
@@ -168,11 +196,12 @@ export function shotAt(
     const k = ease((t - cue.from) / move) * (1 - ease((t - cue.to) / MOVE))
     if (k <= 0) continue
     const g = k * cue.far
+    const up = cue.risen?.(t) ?? 0
     shot = {
-      at: blend(shot.at, cue.shot.at, g),
-      aim: blend(shot.aim, cue.shot.aim, g),
-      fov: shot.fov + (cue.shot.fov - shot.fov) * g,
-      focus: blend(shot.focus, cue.sharp ?? cue.shot.aim, k),
+      at: blend(shot.at, lift(cue.shot.at, up * 0.2), g),
+      aim: blend(shot.aim, lift(cue.shot.aim, up * 0.32), g),
+      fov: shot.fov + (cue.shot.fov + up * 8 - shot.fov) * g,
+      focus: blend(shot.focus, lift(cue.sharp ?? cue.shot.aim, up * RISE), k),
       blur: shot.blur + ((cue.blur ?? 0) - shot.blur) * k,
       dim: shot.dim + ((cue.dim ?? 0) - shot.dim) * k,
     }

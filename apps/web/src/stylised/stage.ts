@@ -1,7 +1,17 @@
 /** Where everything at the table is, and the demonstration hand the lab plays. */
 
 import { CAST_IDS, STYLISED_CAST, type StylisedId } from './cast'
-import { type Beat, CONTACT, chance, type GestureName, gestureLength, type Look } from './motion'
+import {
+  type Beat,
+  CONTACT,
+  chance,
+  type GestureName,
+  gestureLength,
+  type Look,
+  RISE,
+  risen,
+  type Stand,
+} from './motion'
 import { FELT, RAIL } from './rig'
 
 export interface Seat {
@@ -117,8 +127,8 @@ const CUPS: Readonly<Record<number, Partial<Record<StylisedId, number>>>> = {
   4: { okoro: -0.46 },
   5: { okoro: -0.46, marlowe: -0.3 },
   6: { okoro: -0.46, marlowe: -0.3 },
-  7: { okoro: -0.46, wren: 0.03 },
-  8: { okoro: -0.46, wren: 0.03 },
+  7: { okoro: -0.46, wren: 0.02 },
+  8: { okoro: -0.46, wren: 0.02, noor: -0.24 },
 }
 
 /** The place on the crest of the rail this far to a sitter's left, in their own frame. */
@@ -327,7 +337,18 @@ export function dealerBeats(hand: readonly Act[]): Beat[] {
   for (const act of hand) {
     if ((act.kind === 'bet' || act.kind === 'allin') && act.seat !== HERO) {
       const side = act.seat === beside(1) ? 'yieldL' : act.seat === beside(-1) ? 'yieldR' : null
-      if (side !== null) beats.push({ at: contact(act).grip - 0.45, gesture: side })
+      // For an all-in he keeps out of the way until they are up as well.
+      if (side !== null)
+        for (const wait of act.kind === 'allin' ? [-0.45, 1.3] : [-0.45])
+          beats.push({ at: contact(act).grip + wait, gesture: side })
+    }
+    if (act.kind === 'win' && act.seat !== HERO) {
+      // Two arms out for a pot need the room as well.
+      const side = act.seat === beside(1) ? 'yieldL' : act.seat === beside(-1) ? 'yieldR' : null
+      // And to sit back down first, for whoever has been cheering on their feet.
+      if (side !== null)
+        for (const wait of act.big ? [1.7, 3.3] : [0.3])
+          beats.push({ at: act.at + wait, gesture: side })
     }
     if (act.kind === 'deal') {
       if (act.at - last > 7) beats.push({ at: act.at - 4, gesture: 'shuffle' })
@@ -356,31 +377,74 @@ export function dealerLooks(hand: readonly Act[]): Look[] {
       pitch: -Math.atan2(dy, Math.hypot(dx, dz)) * (180 / Math.PI),
     })
   }
+  const stands = standing(hand)
+  const face = (at: number, whose: number) => toward(at, faceOf(whose, upAt(stands.get(whose), at)))
+  for (const [who, times] of stands) for (const { up } of times) face(up + 0.45, who)
   for (const act of hand) {
-    if (act.kind === 'turn')
-      toward(
-        act.at + 0.15,
-        act.seat === HERO
-          ? [HERO_AT.x, 1.2, HERO_AT.z]
-          : [SEATS[act.seat]?.x ?? 0, 1.15, SEATS[act.seat]?.z ?? 0],
-      )
+    if (act.kind === 'turn') face(act.at + 0.15, act.seat)
     else if (act.kind === 'board') toward(act.at, [0, FELT, 0.02])
     else if (act.kind === 'gather' || act.kind === 'deal') toward(act.at, [0, FELT, -0.3])
-    else if (act.kind === 'win')
-      toward(
-        act.at + 0.2,
-        act.seat === HERO
-          ? [HERO_AT.x, 1.2, HERO_AT.z]
-          : [SEATS[act.seat]?.x ?? 0, 1.15, SEATS[act.seat]?.z ?? 0],
-      )
+    else if (act.kind === 'win') face(act.at + 0.2, act.seat)
   }
-  return looks
+  return looks.sort((a, b) => a.at - b.at)
+}
+
+/**
+ * When somebody is on their feet: from having pushed everything in to knowing how it ended. It
+ * follows from the all-in alone, which everybody has seen, so it says nothing about their cards.
+ */
+export function standsFor(seat: number, hand: readonly Act[]): Stand[] {
+  const stands: Stand[] = []
+  hand.forEach((act, i) => {
+    if (act.kind !== 'allin' || act.seat !== seat) return
+    const up = seat === HERO ? contact(act).release + 0.2 : contact(act).release + 0.3
+    const end = hand.slice(i + 1).find((next) => next.kind === 'win' || next.kind === 'deal')
+    let down = Number.POSITIVE_INFINITY
+    if (end?.kind === 'deal') down = end.at
+    // A winner cheers first, if it was worth cheering, and sits down to take the chips in.
+    else if (end?.kind === 'win') down = end.at + (end.seat !== seat ? 0.9 : end.big ? 1.9 : 0)
+    // The conductor is on the left of everybody on the viewer's left.
+    const room = (SEATS[seat]?.x ?? 0) < DEALER.x ? 'r' : 'l'
+    if (down > up) stands.push({ up, down, room })
+  })
+  return stands
+}
+
+/**
+ * A long reach at a full table goes through the next chair's elbow room, and so does getting up or
+ * sitting down at any, so whoever sits there draws the near arm in for it.
+ */
+function roomFor(seat: number, act: Act): Beat[] {
+  if (act.kind !== 'bet' && act.kind !== 'allin' && act.kind !== 'win') return []
+  if (act.seat === HERO || Math.abs(act.seat - seat) !== 1) return []
+  if (LAYOUT.others <= 6 && act.kind !== 'allin' && !(act.kind === 'win' && act.big)) return []
+  // The conductor sits between the two either side of him and gives way himself. For an all-in or a
+  // pot he gives way far enough that whoever is on his other side has to as well.
+  const [mine, theirs] = [SEATS[seat]?.x ?? 0, SEATS[act.seat]?.x ?? 0]
+  if (act.kind === 'bet' && mine < DEALER.x !== theirs < DEALER.x) return []
+  const left = act.seat > seat
+  // With a drink right in front of them the hands stay put, and only the body goes.
+  const penned = (SEATS[seat]?.drink?.x ?? -1) > -0.1
+  const gesture = penned ? (left ? 'shyL' : 'shyR') : left ? 'yieldL' : 'yieldR'
+  const times =
+    act.kind === 'win'
+      ? act.big
+        ? [act.at + 1.6, act.at + 3.3]
+        : [act.at + 0.3]
+      : act.kind === 'allin'
+        ? [contact(act).grip - 0.45, contact(act).grip + 1.3]
+        : [contact(act).grip - 0.45]
+  return times.map((at) => ({ at, gesture }))
 }
 
 export function beatsFor(seat: number, hand: readonly Act[]): Beat[] {
   const beats: Beat[] = []
   for (const act of hand) {
-    if (!('seat' in act) || act.seat !== seat) continue
+    if (!('seat' in act)) continue
+    if (act.seat !== seat) {
+      beats.push(...roomFor(seat, act))
+      continue
+    }
     if (act.kind === 'mood') beats.push({ at: act.at, gesture: act.gesture })
     else if (act.kind === 'win') {
       beats.push({ at: act.at, gesture: act.big ? 'winBig' : 'win' })
@@ -405,13 +469,43 @@ export function angleTo(seat: number, point: Spot): { yaw: number; pitch: number
   }
 }
 
-const faceOf = (seat: number): Spot =>
-  seat === HERO ? [0, 1.25, HERO_AT.z] : [SEATS[seat]?.x ?? 0, 1.2, SEATS[seat]?.z ?? 0]
+const faceOf = (seat: number, up = 0): Spot =>
+  seat === HERO
+    ? [0, 1.25 + up * RISE, HERO_AT.z]
+    : [SEATS[seat]?.x ?? 0, 1.2 + up * RISE, SEATS[seat]?.z ?? 0]
+
+/** Who has gone all in, and when each of them was on their feet. */
+const standing = (hand: readonly Act[]) =>
+  new Map(
+    hand.flatMap((act) =>
+      act.kind === 'allin' ? [[act.seat, standsFor(act.seat, hand)] as const] : [],
+    ),
+  )
+/** How far out of its chair each place is at a moment, 0 to 1. */
+export function risenAt(hand: readonly Act[]): (place: number, t: number) => number {
+  const stands = standing(hand)
+  return (place, t) => risen(stands.get(place) ?? [], t)
+}
+/** Up, or on the way up, at a moment. */
+const upAt = (stands: readonly Stand[] = [], t: number) =>
+  stands.some(({ up, down }) => t >= up && t < down) ? 1 : 0
 
 /** Everybody watches the action, each a beat later than the last and not always the same part of it. */
 export function looksFor(seat: number, hand: readonly Act[]): Look[] {
   const looks: Look[] = [{ at: -1, ...angleTo(seat, [0, 0.9, 0]) }]
-  const add = (at: number, point: Spot) => looks.push({ at, ...angleTo(seat, point) })
+  const stands = standing(hand)
+  // From where their own eyes are: somebody standing looks down at the cards, and at the seated.
+  const add = (at: number, [x, y, z]: Spot) =>
+    looks.push({ at, ...angleTo(seat, [x, y - upAt(stands.get(seat), at) * RISE, z]) })
+  const face = (at: number, whose: number) => add(at, faceOf(whose, upAt(stands.get(whose), at)))
+  // Somebody gets up, and most of the table looks up with them; and down again after.
+  for (const [who, times] of stands)
+    for (const { up, down } of times) {
+      if (who === seat || chance(seat * 5.1 + 2, Math.round(up * 10)) > 0.8) continue
+      const late = 0.3 + chance(seat * 2.3 + 7, Math.round(up)) * 0.4
+      face(up + late, who)
+      if (Number.isFinite(down)) face(down + late, who)
+    }
   for (const act of hand) {
     const late = 0.12 + ((seat * 37 + Math.floor(act.at * 10)) % 10) * 0.045
     if (act.kind === 'board') add(act.at + late, [0, FELT, 0])
@@ -421,10 +515,10 @@ export function looksFor(seat: number, hand: readonly Act[]): Look[] {
     else if (act.kind === 'reveal') add(act.at + late + 0.4, fromSeat(act.seat, 0, FELT, 0.75))
     else if (act.kind === 'mood') {
       if (act.to === undefined) continue
-      if (act.seat === seat) add(act.at + 0.1, faceOf(act.to))
-      else if (act.to === seat) add(act.at + late * 0.5, faceOf(act.seat))
+      if (act.seat === seat) face(act.at + 0.1, act.to)
+      else if (act.to === seat) face(act.at + late * 0.5, act.seat)
       else if (act.gesture === 'laugh' || act.gesture === 'chat')
-        add(act.at + late + 0.2, faceOf(act.seat))
+        face(act.at + late + 0.2, act.seat)
     } else if (act.seat !== seat) {
       // Nobody at a table all looks at the same thing: some watch the chips, some the player, and
       // now and then somebody looks down at what they are holding instead.
@@ -432,15 +526,15 @@ export function looksFor(seat: number, hand: readonly Act[]): Look[] {
       if (act.kind === 'bet' || act.kind === 'allin') {
         if (mind < 0.6 || act.kind === 'allin')
           add(act.at + late + 0.25, fromSeat(act.seat, PLACE.bet.x, FELT, PLACE.bet.z))
-        if (mind > 0.25) add(contact(act).release + 0.35 + late, faceOf(act.seat))
+        if (mind > 0.25) face(contact(act).release + 0.35 + late, act.seat)
       } else if (act.kind === 'turn' && mind > 0.82)
         add(act.at + late, fromSeat(seat, PLACE.cards.x, FELT, PLACE.cards.z))
-      else if (act.kind !== 'turn' || mind > 0.12) add(act.at + late, faceOf(act.seat))
+      else if (act.kind !== 'turn' || mind > 0.12) face(act.at + late, act.seat)
     } else if (act.kind === 'turn')
       add(act.at, (seat + Math.floor(act.at)) % 2 ? POT : [0, FELT, 0])
     else if (act.kind === 'bet' || act.kind === 'allin')
       // Then to whoever acts next: the chair on the left, and from the last chair, the viewer.
-      add(contact(act).release + 0.3, faceOf(seat + 1 < SEATS.length ? seat + 1 : HERO))
+      face(contact(act).release + 0.3, seat + 1 < SEATS.length ? seat + 1 : HERO)
   }
   return looks.sort((a, b) => a.at - b.at)
 }
@@ -481,8 +575,10 @@ export function banter(acts: readonly Act[]): Act[] {
       const near = (act.seat + (chance(n, 2) < 0.5 ? 1 : PLAYERS - 1)) % PLAYERS
       say(act.at + 2.6, act.seat, near, 'chat', 'listen')
     } else if (act.kind === 'allin') {
-      // Everything in the middle: whoever sits either side of it leans in to see.
-      for (const [i, step] of [1, PLAYERS - 1].entries()) {
+      // Everything in the middle: whoever sits either side of it leans in to see. At a full table
+      // those two are giving way to it, and it is the next pair along who lean.
+      const along = LAYOUT.others > 6 ? 2 : 1
+      for (const [i, step] of [along, PLAYERS - along].entries()) {
         const near = act.seat < PLAYERS ? (act.seat + step) % PLAYERS : i * (PLAYERS - 1)
         const at = act.at + 1.5 + 0.35 * i + 0.4 * chance(n, 7 + i)
         if (near !== act.seat && free(near, at, gestureLength('watch')))

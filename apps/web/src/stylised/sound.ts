@@ -9,7 +9,7 @@
  */
 
 import type { SoundEffect } from '@/lib/table-sound'
-import { type Act, contact, dealOrder, fromSeat, HERO, SEATS, tempo } from './stage'
+import { type Act, contact, dealOrder, fromSeat, HERO, SEATS, standsFor, tempo } from './stage'
 import type { Voice } from './voices'
 
 export interface Hit {
@@ -105,6 +105,13 @@ export function score(hand: readonly Act[]): Hit[] {
         break
     }
   }
+  // A chair going back as somebody gets up, and taking them again.
+  for (const seat of new Set(hand.flatMap((act) => (act.kind === 'allin' ? [act.seat] : []))))
+    for (const { up, down } of standsFor(seat, hand)) {
+      pan = seat === HERO ? 0 : fromSeat(seat, 0, 0, 0)[0] * 0.5
+      add(up + 0.1, 'made:scrape', 0.4, 0.75)
+      if (Number.isFinite(down)) add(down + 0.4, 'made:scrape', 0.3, 0.6)
+    }
   return hits.sort((a, b) => a.at - b.at)
 }
 
