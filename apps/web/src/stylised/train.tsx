@@ -19,6 +19,7 @@ import {
 } from './carriage'
 import type { Clock } from './character'
 import { FELT } from './rig'
+import { Smoke } from './smoke'
 import { HERO_AT, SEATS } from './stage'
 import {
   carpetTexture,
@@ -31,10 +32,10 @@ import {
 
 const velvet = (
   <meshPhysicalMaterial
-    color="#4a1220"
-    roughness={0.85}
-    sheen={0.35}
-    sheenColor="#8c3040"
+    color="#360c17"
+    roughness={0.88}
+    sheen={0.22}
+    sheenColor="#702433"
     sheenRoughness={0.45}
     side={THREE.DoubleSide}
   />
@@ -301,6 +302,11 @@ export function Train({
   const scene = useThree((s) => s.scene)
   useEffect(() => {
     scene.background = new THREE.Color('#05070c')
+    // The far side of the room is seen through all the smoke between.
+    scene.fog = new THREE.Fog('#1f1716', 1.5, 8.5)
+    return () => {
+      scene.fog = null
+    }
   }, [scene])
   return (
     // A lone player at the origin takes the viewer's own place, so the table comes to them.
@@ -348,9 +354,9 @@ export function Train({
         />
       </Environment>
       <group ref={room}>
-        <hemisphereLight args={['#46587f', '#5a3426', 0.42]} />
-        <pointLight position={[0, 1.75, 1.75]} intensity={3.4} decay={1.4} color="#ffe6cc" />
-        <directionalLight position={[-2.2, 2.6, -4]} intensity={1.15} color="#7ea2f0" />
+        <hemisphereLight args={['#33466e', '#3c2118', 0.26]} />
+        <pointLight position={[0, 1.75, 1.75]} intensity={1.15} decay={1.4} color="#ffe6cc" />
+        <directionalLight position={[-2.2, 2.6, -4]} intensity={1.5} color="#7ea2f0" />
         <pointLight position={[-1.95, 1.65, -1.35]} intensity={1.1} color="#ff9a4d" />
         <pointLight position={[1.95, 1.65, -1.35]} intensity={1.1} color="#ff9a4d" />
         <Lamps clock={clock} />
@@ -372,8 +378,9 @@ export function Train({
         shadow-camera-far={4}
       />
       {/* What the felt and the cards throw back up into a face. */}
-      <pointLight position={[0, 0.98, 0.1]} intensity={2} decay={1.3} color="#ffe2c4" />
+      <pointLight position={[0, 0.98, 0.1]} intensity={1.35} decay={1.3} color="#ffe2c4" />
       <Passing clock={clock} />
+      {!bench && <Smoke clock={clock} />}
 
       <Chairs clock={clock} back={back} trim={made.trim} />
       <mesh geometry={parts.wood} receiveShadow>
@@ -401,11 +408,11 @@ export function Train({
         <meshStandardMaterial color="#8c7355" roughness={0.95} side={THREE.DoubleSide} />
       </mesh>
       <mesh geometry={made.top} position={[0, FELT, 0]} receiveShadow>
-        <meshStandardMaterial map={made.felt} roughness={0.96} />
+        <meshStandardMaterial map={made.felt} color="#b5c9bf" roughness={0.96} />
       </mesh>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, (NEAR + FAR) / 2]}>
         <planeGeometry args={[HALF * 2, NEAR - FAR]} />
-        <meshStandardMaterial map={made.carpet} roughness={1} />
+        <meshStandardMaterial map={made.carpet} color="#8d8088" roughness={1} />
       </mesh>
       {[FAR - 0.05, NEAR + 0.05].map((z) => (
         <mesh

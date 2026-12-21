@@ -135,6 +135,40 @@ export const carpetTexture = () =>
     true,
   )
 
+/** Soft noise that repeats on every side, for smoke: four sizes of it laid over each other. */
+export function smokeTexture(): THREE.DataTexture {
+  const SIZE = 256
+  const next = random(41)
+  const out = new Float32Array(SIZE * SIZE)
+  let share = 0.5
+  for (const cells of [5, 11, 23, 47]) {
+    const grid = Array.from({ length: cells * cells }, next)
+    const at = (x: number, y: number) => grid[(y % cells) * cells + (x % cells)] ?? 0
+    for (let y = 0; y < SIZE; y++)
+      for (let x = 0; x < SIZE; x++) {
+        const [u, v] = [(x / SIZE) * cells, (y / SIZE) * cells]
+        const [i, j] = [Math.floor(u), Math.floor(v)]
+        const [a, b] = [u - i, v - j].map((k) => k * k * (3 - 2 * k)) as [number, number]
+        const top = at(i, j) * (1 - a) + at(i + 1, j) * a
+        const low = at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a
+        out[y * SIZE + x] = (out[y * SIZE + x] ?? 0) + share * (top * (1 - b) + low * b)
+      }
+    share /= 2
+  }
+  const bytes = new Uint8Array(SIZE * SIZE * 4)
+  out.forEach((k, i) => {
+    bytes.fill(Math.round(Math.min(1, k / 0.9375) * 255), i * 4, i * 4 + 4)
+  })
+  const texture = new THREE.DataTexture(bytes, SIZE, SIZE)
+  texture.wrapS = THREE.RepeatWrapping
+  texture.wrapT = THREE.RepeatWrapping
+  texture.minFilter = THREE.LinearMipmapLinearFilter
+  texture.magFilter = THREE.LinearFilter
+  texture.generateMipmaps = true
+  texture.needsUpdate = true
+  return texture
+}
+
 export const haloTexture = () =>
   paint(128, 128, (g) => {
     const glow = g.createRadialGradient(64, 64, 0, 64, 64, 64)

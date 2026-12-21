@@ -169,7 +169,7 @@ export class LiveTable {
     if (cards.length <= from) return
     const at = Math.max(now, last ? this.landed - GATHER : this.landed)
     this.state = { ...this.state, faces: { ...this.state.faces, board: [...cards] } }
-    this.landed = Math.max(this.landed, at + 1.1)
+    this.landed = Math.max(this.landed, at + (last ? 1.8 : 1.1))
     this.clear = Math.max(this.clear, at + 0.6)
     this.put({ at, kind: 'board', from, count: cards.length - from })
   }

@@ -15,6 +15,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import type { Clock } from './character'
 import { cuesFor, deciding, shotAt } from './director'
+import { AIR, THROUGH_LENS, VEIL } from './smoke'
 import type { Act } from './stage'
 import type { Mood } from './train'
 
@@ -35,6 +36,17 @@ export function Lens({ lens }: { lens: RefObject<LensState> }) {
     const composer = new EffectComposer(gl, target)
     composer.addPass(new RenderPass(scene, camera))
     const bokeh = new BokehPass(scene, camera, { focus: 1.6, aperture: 0, maxblur: 0.008 })
+    // It draws the room again for its depths, every surface solid: smoke would be a wall.
+    const draw = bokeh.render.bind(bokeh)
+    bokeh.render = (...given: Parameters<typeof draw>) => {
+      const air: THREE.Object3D[] = []
+      scene.traverseVisible((node) => {
+        if (node.name === AIR) air.push(node)
+      })
+      for (const node of air) node.visible = false
+      draw(...given)
+      for (const node of air) node.visible = true
+    }
     composer.addPass(bokeh)
     composer.addPass(new OutputPass())
     return { composer, bokeh }
@@ -83,6 +95,7 @@ export function Lens({ lens }: { lens: RefObject<LensState> }) {
         return
       }
     }
+    VEIL.value = blur < SHARP ? 1 : THROUGH_LENS
     if (blur < SHARP) {
       gl.render(scene, camera)
       return

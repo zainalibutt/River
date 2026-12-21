@@ -127,8 +127,30 @@ const CUPS: Readonly<Record<number, Partial<Record<StylisedId, number>>>> = {
   4: { okoro: -0.46 },
   5: { okoro: -0.46, marlowe: -0.3 },
   6: { okoro: -0.46, marlowe: -0.3 },
-  7: { okoro: -0.46, wren: 0.02 },
-  8: { okoro: -0.46, wren: 0.02, noor: -0.24 },
+  7: { okoro: -0.46 },
+  8: { okoro: -0.46, noor: -0.24 },
+}
+
+/**
+ * Where a cigar has been left burning on the rail: the angle round the table from its right-hand
+ * end, in degrees, the viewer's own side being 180 to 360. No arm comes near either at any size.
+ */
+const ASHES = [238, 322]
+
+/** Every cigar at the table as it is set now: on the crest of the rail, the lit end inward. */
+export function ashAt(): { at: Spot; turn: number }[] {
+  const { rx, rz } = LAYOUT.table
+  const crest = 0.42 - (RAIL.near + RAIL.far) / 2
+  return ASHES.map((degrees) => {
+    const a = (degrees * Math.PI) / 180
+    const [ex, ez] = [Math.cos(a) * rx, -Math.sin(a) * rz]
+    const [nx, nz] = [ex / rx ** 2, ez / rz ** 2]
+    const n = Math.hypot(nx, nz)
+    return {
+      at: [ex + (nx / n) * crest, RAIL.top, ez + (nz / n) * crest],
+      turn: Math.atan2(-nz, nx) + 0.5,
+    }
+  })
 }
 
 /** The place on the crest of the rail this far to a sitter's left, in their own frame. */
@@ -397,7 +419,7 @@ export function standsFor(seat: number, hand: readonly Act[]): Stand[] {
   const stands: Stand[] = []
   hand.forEach((act, i) => {
     if (act.kind !== 'allin' || act.seat !== seat) return
-    const up = seat === HERO ? contact(act).release + 0.2 : contact(act).release + 0.3
+    const up = seat === HERO ? contact(act).release + 0.6 : contact(act).release + 0.9
     const end = hand.slice(i + 1).find((next) => next.kind === 'win' || next.kind === 'deal')
     let down = Number.POSITIVE_INFINITY
     if (end?.kind === 'deal') down = end.at
@@ -432,7 +454,7 @@ function roomFor(seat: number, act: Act): Beat[] {
         ? [act.at + 1.6, act.at + 3.3]
         : [act.at + 0.3]
       : act.kind === 'allin'
-        ? [contact(act).grip - 0.45, contact(act).grip + 1.3]
+        ? [contact(act).grip - 0.45, contact(act).grip + 1.6]
         : [contact(act).grip - 0.45]
   return times.map((at) => ({ at, gesture }))
 }
@@ -571,7 +593,7 @@ export function banter(acts: readonly Act[]): Act[] {
     if ('seat' in act && act.kind !== 'mood')
       busy.set(act.seat, Math.max(busy.get(act.seat) ?? 0, act.at + actLength(act)))
     const n = Math.round(act.at * 10)
-    if (act.kind === 'fold' && act.seat < PLAYERS && chance(n, 1) < 0.45) {
+    if (act.kind === 'fold' && act.seat < PLAYERS && chance(n, 1) < 0.28) {
       const near = (act.seat + (chance(n, 2) < 0.5 ? 1 : PLAYERS - 1)) % PLAYERS
       say(act.at + 2.6, act.seat, near, 'chat', 'listen')
     } else if (act.kind === 'allin') {
@@ -589,8 +611,8 @@ export function banter(acts: readonly Act[]): Act[] {
       const a = (act.seat + 1 + pick(n, 3)) % PLAYERS
       const b = (a + 2) % PLAYERS
       const at = act.at + (act.big ? 3.4 : 2.2)
-      if (a !== act.seat && free(a, at, gestureLength('laugh')))
-        out.push({ at, kind: 'mood', seat: a, gesture: act.big ? 'laugh' : 'scoff', to: act.seat })
+      if (a !== act.seat && free(a, at, gestureLength('scoff')))
+        out.push({ at, kind: 'mood', seat: a, gesture: act.big ? 'nod' : 'scoff', to: act.seat })
       if (act.big && b !== act.seat && free(b, at + 0.3, gestureLength('wince')))
         out.push({ at: at + 0.3, kind: 'mood', seat: b, gesture: 'wince', to: act.seat })
       if (!act.big && chance(n, 4) < 0.6) say(act.at + 5.2, pick(n, 5), pick(n, 6), 'chat', 'laugh')

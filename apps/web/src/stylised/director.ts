@@ -124,7 +124,7 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
       cues.push({
         from: contact(act).grip - 0.6,
         // Long enough to see them get to their feet.
-        to: contact(act).release + 2.9,
+        to: contact(act).release + 3.9,
         risen: onFeet(act.seat),
         beside: beside(act.seat),
         shot: player(act.seat),

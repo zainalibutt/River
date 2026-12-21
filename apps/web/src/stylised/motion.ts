@@ -144,45 +144,46 @@ export const GESTURES: Record<GestureName, Keys> = {
     [3.9, { lean: -3, hp: -2, browUpL: 0.3, tight: 0.4 }],
     [4.9, {}],
   ],
+  // The pot drawn in with both hands and half a smile, as if it had been a matter of time.
   win: [
     [0, {}],
-    [0.35, { ...smile(0.6), ...brows(0.5), hp: -3, part: 0.5, squint: 0.3 }],
-    [0.95, { ...both({ rx: 0.02, ry: 0.02, rz: 0.24, rp: 4, rw: -26, rr: 12, rc: 0.2 }), lean: 13, ...smile(0.8), hp: 5, gp: 8 }],
-    [1.85, { ...both({ rx: 0.05, ry: 0.016, rz: 0.04, rp: 6, rw: -30, rr: 14, rc: 0.3 }), lean: 2, ...smile(0.85), hp: 7, gp: 10, part: 0.6, squint: 0.5 }],
-    [2.4, { ...smile(0.8), lean: -2, hp: -2, hr: 3, part: 0.4, squint: 0.4 }],
-    [3.6, { ...smile(0.4) }],
+    [0.4, { smileR: 0.35, smileL: 0.12, hp: 2, lid: 0.12 }],
+    [1.0, { ...both({ rx: 0.02, ry: 0.02, rz: 0.24, rp: 4, rw: -26, rr: 12, rc: 0.2 }), lean: 12, smileR: 0.4, smileL: 0.18, hp: 5, gp: 8 }],
+    [1.95, { ...both({ rx: 0.05, ry: 0.016, rz: 0.04, rp: 6, rw: -30, rr: 14, rc: 0.3 }), lean: 2, smileR: 0.45, smileL: 0.2, hp: 6, gp: 10 }],
+    [2.6, { smileR: 0.4, smileL: 0.18, lean: -1.5, hp: -1, hr: 2, squint: 0.15 }],
+    [3.8, { smileR: 0.2, smileL: 0.1 }],
     [4.6, {}],
   ],
-  // A held breath, then it lands: up out of the chair back, one fist, and then the chips.
+  // The biggest pot of the night gets a long breath, one look sideways, and a nod to the table.
   winBig: [
     [0, {}],
-    [0.22, { lean: 3, ...brows(0.9), lid: -0.12, hp: -2, open: 0.25, pucker: 0.3 }],
-    [0.6, { rx: -0.15, ry: 0.34, rz: -0.12, rr: 75, rc: 1, rg: 0.5, lean: -8, hp: -11, ...smile(1), ...brows(0.6), shrug: 8, lid: 0.15, open: 0.58, part: 0.75, squint: 0.7 }],
-    [0.82, { rx: -0.13, ry: 0.24, rz: -0.08, rp: 12, rr: 75, rc: 1, rg: 0.5, lean: -2, hp: -3, ...smile(1), shrug: 4, lid: 0.3, open: 0.45, part: 0.9, squint: 0.9 }],
-    [1.04, { rx: -0.15, ry: 0.33, rz: -0.11, rr: 75, rc: 1, rg: 0.5, lean: -6, hp: -8, ...smile(1), shrug: 7, lid: 0.2, open: 0.52, part: 0.8, squint: 0.8 }],
-    [1.7, { rx: -0.04, ry: 0.1, rz: -0.02, rr: 20, rc: 0.5, lean: -3, ...smile(0.95), hp: -2, open: 0.35, part: 0.8, squint: 0.6 }],
-    [2.5, { ...smile(0.9), lean: 2, part: 0.6, squint: 0.4 }],
-    [4.2, { ...smile(0.5), part: 0.2 }],
+    [0.45, { lid: 0.3, hp: 4, lean: -1, shrug: 3, tight: 0.35 }],
+    [0.95, { lid: 0.1, hp: -1, lean: -2.5, shrug: -3, smileR: 0.15, browUpR: 0.2 }],
+    [1.5, { hy: 11, gy: 9, hp: -3, hr: 2, lean: -2.5, shrug: -2, smileR: 0.3, smileL: 0.05, lid: 0.16, browUpR: 0.25 }],
+    [2.6, { hy: 11, gy: 8, hp: -2, hr: 2, lean: -2, smileR: 0.32, smileL: 0.06, lid: 0.16, browUpR: 0.15 }],
+    [3.1, { hy: 2, hp: 7, lid: 0.22, smileR: 0.3, smileL: 0.08 }],
+    [3.6, { hp: -1, smileR: 0.25, smileL: 0.06 }],
+    [4.6, { smileR: 0.15 }],
     [5.4, {}],
   ],
+  // One slow blink, a look at the cards that did it, and nothing else to see.
   lose: [
     [0, {}],
-    [0.3, { lid: 0.25, tight: 0.8, hp: 2, furrow: 0.4 }],
-    [0.9, { lid: 0.75, frown: 0.7, tight: 0.5, hp: 13, lean: 3, shrug: -4, pucker: 0.25 }],
-    [1.5, { lid: 0.6, frown: 0.8, hp: 10, hy: 6, shrug: -5 }],
-    [1.9, { lid: 0.4, frown: 0.7, hp: 6, hy: -6, shrug: -4 }],
-    [2.4, { lid: 0.2, frown: 0.5, hp: 2, hy: 3, lean: -4, shrug: -2 }],
-    [4, {}],
+    [0.35, { lid: 0.3, tight: 0.55, hp: 3 }],
+    [0.9, { lid: 0.6, tight: 0.6, hp: 7, lean: 1.5, shrug: -2 }],
+    [1.6, { lid: 0.2, tight: 0.45, hp: 3, shrug: -3 }],
+    [2.3, { lid: 0.12, tight: 0.3, hp: -1, hy: 3, lean: -3, shrug: -1 }],
+    [3.6, {}],
   ],
-  // Hands to the head, then a nod to the table: beaten, not broken.
+  // Everything gone: both palms flat on the rail, eyes down, and then a nod to whoever has it.
   bust: [
     [0, {}],
-    [0.5, { ...brows(0.9), lid: -0.1, lean: -3, hp: -3, open: 0.55 }],
-    [1.2, { ...both({ rx: 0.1, ry: 0.27, rz: -0.2, rp: 6, rw: 6, rr: 150, rc: 0.22 }), lean: 9, hp: 22, lid: 0.9, frown: 0.8 }],
-    [2.4, { ...both({ rx: 0.1, ry: 0.265, rz: -0.2, rp: 6, rw: 6, rr: 150, rc: 0.22 }), lean: 10, hp: 24, lid: 0.9, frown: 0.8 }],
-    [3.3, { lean: -3, hp: -2, frown: 0.2, tight: 0.6, lid: 0.1 }],
-    [3.7, { hp: 9, tight: 0.5 }],
-    [4.1, { hp: -1, smileL: 0.3, part: 0.2 }],
+    [0.5, { lid: 0.2, lean: -2, hp: -1, tight: 0.5 }],
+    [1.3, { ...both({ rx: 0.01, ry: 0.004, rz: 0.02, rp: 6, rc: 0.04 }), lean: 5, hp: 14, lid: 0.7, tight: 0.7, shrug: -3 }],
+    [2.4, { ...both({ rx: 0.01, ry: 0.004, rz: 0.02, rp: 6, rc: 0.04 }), lean: 5, hp: 13, lid: 0.65, tight: 0.6, shrug: -4 }],
+    [3.2, { lean: -2, hp: -2, tight: 0.5, lid: 0.08 }],
+    [3.6, { hp: 7, tight: 0.35, lid: 0.15 }],
+    [4.0, { hp: -1, smileL: 0.2 }],
     [5, {}],
   ],
   // Chin on a loose fist, elbow staying on the rail.
@@ -220,9 +221,9 @@ export const GESTURES: Record<GestureName, Keys> = {
   ],
   greet: [
     [0, {}],
-    [0.4, { ry: 0.24, rz: -0.12, rp: -6, rw: -8, rc: 0.08, ...smile(0.6), ...brows(0.5), hp: 5, part: 0.5, squint: 0.3 }],
-    [0.8, { ry: 0.25, rz: -0.12, rp: -8, rw: 10, rc: 0.08, ...smile(0.7), hp: -2 }],
-    [1.6, { ...smile(0.4) }],
+    [0.4, { ry: 0.05, rz: 0.03, rp: -10, rc: 0.12, ...smile(0.25), browUpR: 0.25, hp: 6, lid: 0.12 }],
+    [0.8, { ry: 0.05, rz: 0.03, rp: -10, rc: 0.12, ...smile(0.3), hp: -1 }],
+    [1.6, { ...smile(0.2) }],
     [2.4, {}],
   ],
   cuffs: [
@@ -244,18 +245,16 @@ export const GESTURES: Record<GestureName, Keys> = {
     [1.5, { lean: -8, shrug: 2, hr: -10, hp: -3, lid: 0.4 }],
     [2.4, {}],
   ],
-  // Head back, shoulders going, mouth wide; it comes in two waves.
+  // Through the nose, shoulders moving twice: funny, but not worth anybody hearing.
   laugh: [
     [0, {}],
-    [0.18, { ...smile(0.7), part: 0.6, squint: 0.5, hp: -3 }],
-    [0.42, { ...smile(1), open: 0.75, part: 0.9, squint: 0.9, hp: -12, lean: -5, shrug: 6, ...brows(0.35) }],
-    [0.62, { ...smile(1), open: 0.4, part: 0.9, squint: 0.9, hp: -8, lean: -3, shrug: 2 }],
-    [0.84, { ...smile(1), open: 0.7, part: 0.9, squint: 0.9, hp: -11, lean: -5, shrug: 6 }],
-    [1.06, { ...smile(1), open: 0.35, part: 0.9, squint: 0.8, hp: -6, lean: -2, shrug: 2 }],
-    [1.3, { ...smile(0.95), open: 0.55, part: 0.8, squint: 0.8, hp: -7, lean: -3, shrug: 4 }],
-    [1.9, { ...smile(0.8), part: 0.6, squint: 0.5, hp: 2, lean: 2 }],
-    [2.8, { ...smile(0.45), part: 0.2 }],
-    [3.4, {}],
+    [0.2, { ...smile(0.35), hp: -1, lid: 0.1 }],
+    [0.45, { ...smile(0.55), part: 0.35, squint: 0.35, hp: -4, lean: -2, shrug: 2.5 }],
+    [0.68, { ...smile(0.55), part: 0.3, squint: 0.35, hp: -2, lean: -1, shrug: 0.5 }],
+    [0.92, { ...smile(0.55), part: 0.3, squint: 0.35, hp: -3, lean: -1.5, shrug: 2 }],
+    [1.6, { ...smile(0.4), squint: 0.15, hp: 1 }],
+    [2.4, { ...smile(0.2) }],
+    [3, {}],
   ],
   // A remark across the table: the brows go up, the mouth makes a few shapes, a hand turns over.
   chat: [
@@ -345,8 +344,8 @@ export const GESTURES: Record<GestureName, Keys> = {
   shuffle: [],
   wince: [
     [0, {}],
-    [0.18, { squint: 0.8, tight: 0.6, frown: 0.4, furrow: 0.7, hp: -4, lean: -3, smileR: 0.3 }],
-    [0.7, { squint: 0.6, tight: 0.5, frown: 0.3, furrow: 0.5, hp: -2, hy: -5 }],
+    [0.2, { squint: 0.35, tight: 0.5, furrow: 0.3, hp: -1.5, lean: -1 }],
+    [0.8, { squint: 0.2, tight: 0.4, furrow: 0.2, hy: -4 }],
     [1.6, {}],
   ],
 } // biome-ignore format: one key a line reads as a timeline
@@ -621,30 +620,29 @@ export interface Stand {
 }
 
 /** Seconds to get up, and to sit back down. */
-export const GET_UP = 1.3
-export const SIT_DOWN = 1.15
+export const GET_UP = 1.8
+export const SIT_DOWN = 1.6
 /** How far the hips, and all above them, go up. */
 export const RISE = 0.41
 
 /**
  * Getting up, from the moment it starts. The weight goes forward and the feet back before anything
- * leaves the seat; then it all comes off at once, goes a little past upright, and settles.
+ * leaves the seat; then it comes off in one unhurried piece, and settles.
  */
 const UP: Keys = [
   [0, {}],
-  [0.26, { rise: 0.04, lean: -6, hp: 7, shrug: 2 }],
-  [0.4, { rise: 0.12, lean: 2, hp: 3, shrug: 4 }],
-  [0.65, { rise: 0.55, lean: 6, hp: -3, shrug: 3 }],
-  [1.04, { rise: 1, lean: -7, hp: -5, shrug: -3 }],
+  [0.36, { rise: 0.03, lean: -5, hp: 6, shrug: 1 }],
+  [0.58, { rise: 0.12, lean: 2, hp: 3, shrug: 2 }],
+  [0.98, { rise: 0.56, lean: 5, hp: -1, shrug: 1.5 }],
+  [1.52, { rise: 0.99, lean: -3, hp: -2, shrug: -2 }],
   [GET_UP, { rise: 1 }],
 ]
-/** Sitting down again: a hand back for the chair, most of the way in a hurry, and a bounce. */
+/** Sitting down again: a hand back for the chair, and let down into it, not dropped. */
 const DOWN: Keys = [
   [0, { rise: 1 }],
-  [0.2, { rise: 0.96, lean: 7, hp: 4 }],
-  [0.78, { rise: 0.1, lean: -6, hp: 1 }],
-  [0.92, { rise: 0, lean: -2, shrug: -5, hp: 3 }],
-  [1.02, { rise: 0.03, lean: 0, shrug: -2 }],
+  [0.26, { rise: 0.95, lean: 6, hp: 3 }],
+  [1.02, { rise: 0.12, lean: -3, hp: 1 }],
+  [1.26, { rise: 0, lean: -1.5, shrug: -3, hp: 1.5 }],
   [SIT_DOWN, {}],
 ]
 
@@ -664,8 +662,8 @@ function rising(stands: readonly Stand[], t: number): Rising | null {
       lean: at('lean'),
       hp: at('hp'),
       shrug: at('shrug'),
-      plant: ease(since / 0.65) * (1 - ease((after - 0.45) / 0.6)),
-      step: Math.min(1, since / 0.38) * (1 - Math.min(1, Math.max(0, (after - 0.6) / 0.45))),
+      plant: ease(since / 0.95) * (1 - ease((after - 0.6) / 0.8)),
+      step: Math.min(1, since / 0.55) * (1 - Math.min(1, Math.max(0, (after - 0.8) / 0.6))),
     }
   }
   return null
