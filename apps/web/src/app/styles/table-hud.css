@@ -1219,3 +1219,9 @@ button.invite-chip.showing-code {
     transition-duration: 120ms;
   }
 }
+
+/* Something else has the whole stage for a moment: the way in, or the dressing compartment. */
+.river-stage:has([data-takeover]) .hud-layer {
+  opacity: 0;
+  pointer-events: none;
+}

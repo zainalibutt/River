@@ -224,8 +224,17 @@ def person(look: Look) -> tuple[dict, list[Part]]:
             ("frames", frame, "frames", 620, "metal", 0.0014, None), ("lenses", lens, "lenses", 120, "glass", 0.0014, None)):
         if f is not None:
             parts.append(Part(name, colour, on(f), low, high, step * hs, [head], faces, finish=finish, paint=how))
+    drops = face.earrings(look)
+    if drops is not None:
+        parts.append(Part("earrings", "metal", on(drops), low, high, 0.0011 * hs, [head], 300, finish="metal"))
+    if "headscarf" in look.extras:
+        chest_ = Solid("chest", ellipsoid(tuple(j["neck"] + v(0, -0.010, -0.075)), (0.150, 0.100, 0.050)))
+        fall = cut(both(grow(union(blend(body, 0.055), neck.field, k=0.05), 0.024), ellipsoid(tuple(j["neck"] + v(0, -0.020, -0.030)), (0.150, 0.170, 0.118)), k=0.012),
+                   lambda p: p[..., 2] - (nz - 0.125) - 0.0060 * np.sin(p[..., 0] * 70), k=0.004)
+        silk = union(on(face.headscarf(look)), fall, k=0.020)
+        parts.append(Part("scarf", "scarf", silk, (-0.24, -0.26, nz - 0.20), high, 0.0032, [head, neck, chest_, body[0]], 2600, 0.030, "satin"))
     for name, (f, colour, finish) in face.hat(look).items():
-        parts.append(Part(name, colour, on(f), low, high, 0.0020 * hs, [head], {"cap": 420, "band": 300, "peak": 260}.get(name, 420), finish=finish))
+        parts.append(Part(name, colour, on(f), low, high, 0.0020 * hs, [head], ({"cap": 3400} if look.hat == "turban" else {"cap": 420, "band": 300, "peak": 260}).get(name, 420), finish=finish))
 
     # ---- hands, with as much bare arm as the sleeve leaves
     bare = {"rolled": 1, "dress": 2}.get(look.outfit, 0)
@@ -300,8 +309,17 @@ def person(look: Look) -> tuple[dict, list[Part]]:
             # No wider than the shirt is open: under the arms it would come through the jacket.
             bare_chest = union(cut(grow(torso, -0.0075), hem(cz - 0.05), lambda p: -front(p) - 0.03, lambda p: 0.078 - np.abs(p[..., 0])), grow(neck.field, -0.0040), k=0.030)
             add("throat", "skin", bare_chest, 0.0036, body + [neck], 1100, finish="skin")
+        if "roll" in look.extras:       # a roll-neck instead of a collar and tie
+            roll = both(grow(neck.field, 0.0150), lambda p: np.abs(p[..., 2] - (nz + 0.014) + 0.10 * (p[..., 1] - ny)) - 0.026, k=0.014)
+            add("roll", "shirt", union(cut(grow(torso, 0.001), hem(cz - 0.10), lambda p: -front(p) - 0.03, lambda p: 0.074 - np.abs(p[..., 0])), roll, k=0.014), 0.0045, body + [neck], 900)
+        if "lined" in look.extras:      # only what shows: under a close coat the rest would come through it
+            shows = [lambda p: np.maximum(np.abs(p[..., 0]) - 0.070, np.maximum(front(p), cz - 0.115 - p[..., 2])),
+                     lambda p: np.maximum(nz - 0.030 - p[..., 2], np.hypot(p[..., 0], p[..., 1] - j["neck"][1]) - 0.076),
+                     *[lambda p, s=s: distance_to(p, j[f"hand.{s}"]) - 0.085 for s in "lr"]]
+            f = both(f, union(*shows), k=0.002)
+            faces = 900
         add("shirt", "shirt", union(f, *extra), 0.006, whole + [neck], faces)
-        if "open" not in look.extras:
+        if "open" not in look.extras and "roll" not in look.extras:
             add("collar", "shirt", collar, 0.0030, [body[0], neck], 900)
 
     def bracelet(t, r0, r1, half):
@@ -315,7 +333,7 @@ def person(look: Look) -> tuple[dict, list[Part]]:
     o = look.outfit
     if o in ("suit", "waistcoat", "tux"):
         shirt(0.05)
-        if "open" in look.extras or "plain" in look.extras:
+        if {"open", "plain", "roll", "headscarf"} & set(look.extras):
             pass
         elif o == "tux":
             by = ny - 0.077 - 0.057 * max(look.neck - 1, 0) - 0.03 * max(look.girth - 1, 0)      # clear of a thicker neck
@@ -339,6 +357,14 @@ def person(look: Look) -> tuple[dict, list[Part]]:
             add("jacket", "jacket", coat, 0.006, whole, 2400)
             add("lapels", "lapel" if "lapel" in look.colours else "jacket", laid_on(lapel, 0.0155, clad, True), 0.0036, whole, 420, finish="satin" if o == "tux" else "cloth")
             buttons = [ellipsoid((0.006, 0, z), (0.0075, 0.5, 0.0075)) for z in (cz - 0.10, cz - 0.16)]
+            if "scarf" in look.extras:          # white silk, hung and forgotten
+                hung = [(0.034, nz + 0.034), (0.092, nz + 0.030), (0.090, cz - 0.02), (0.078, cz - 0.17), (0.036, cz - 0.17), (0.040, cz - 0.02)]
+                loop = both(grow(neck.field, 0.024), lambda p: np.abs(p[..., 2] - (nz - 0.004) - 0.50 * (p[..., 1] - ny)) - 0.020, lambda p: -(p[..., 1] - ny + 0.030), k=0.008)
+                add("scarf", "scarf", union(laid_on(hung, 0.0205, clad, True), loop, k=0.006), 0.0036, [body[0], body[2], neck], 760, finish="satin")
+            if "flower" in look.extras:
+                at = v(0.072, 0, nz - 0.052)
+                bloom = [ellipsoid((at[0] + np.cos(a) * 0.010, 0, at[2] + np.sin(a) * 0.010), (0.0095, 0.5, 0.0095)) for a in np.linspace(0, 2 * np.pi, 6)[:-1]]
+                add("flower", "accent", both(grow(clad, 0.0235), lambda p: -(clad(p) + 0.006), union(*bloom, k=0.002), front, k=0.004), 0.0028, [body[0]], 260)
             if "square" in look.extras:
                 points = [(0.066, cz + 0.060), (0.074, cz + 0.078), (0.084, cz + 0.066), (0.094, cz + 0.080), (0.104, cz + 0.060)]
                 add("square", "accent", laid_on(points, 0.014, clad), 0.004, [body[0]], 80)
@@ -357,6 +383,17 @@ def person(look: Look) -> tuple[dict, list[Part]]:
             add(f"epaulette.{s}", "accent", board, 0.004, [Solid(f"clavicle.{s}", board)], 220, finish="metal")
         buttons = [ellipsoid((x, 0, z), (0.0070, 0.5, 0.0070)) for x in (-0.050, 0.050) for z in (cz - 0.02, cz - 0.08, cz - 0.14, cz - 0.20)]
         add("buttons", "metal", both(grow(clad, 0.0145), lambda p: -(clad(p) + 0.002), union(*buttons), front), 0.0030, [body[0], body[2]], 260, finish="metal")
+    elif o == "mandarin":          # cut close, a standing collar, fastened across with silk knots
+        coat = sleeves_end(cut(grow(clad, 0.009), hem(0.50), neckhole(0.060), k=0.004), 0.10)
+        stand_up = both(grow(neck.field, 0.0120), lambda p: np.abs(p[..., 2] - (nz + 0.006) - 0.34 * (p[..., 1] - ny)) - 0.020, k=0.003)
+        add("jacket", "jacket", union(coat, cut(stand_up, grow(neck.field, 0.005), k=0.002), k=0.006), 0.006, whole + [neck], 2600, finish="satin")
+        edge = both(grow(neck.field, 0.0138), lambda p: np.abs(p[..., 2] - (nz + 0.025) - 0.34 * (p[..., 1] - ny)) - 0.0026, k=0.002)
+        add("trim", "accent", edge, 0.0028, [neck], 300, finish="metal")
+        line = [(0.000, nz - 0.012), (0.020, nz - 0.040), (0.060, nz - 0.062), (0.092, nz - 0.090), (0.092, nz - 0.097), (0.058, nz - 0.070), (0.017, nz - 0.047), (-0.006, nz - 0.016)]
+        add("piping", "accent", laid_on(line, 0.0125, clad), 0.0030, [body[0]], 220, finish="satin")
+        knots = [ellipsoid((x, 0, z), (0.0110, 0.5, 0.0048)) for x, z in ((0.012, nz - 0.034), (0.050, nz - 0.060), (0.086, nz - 0.088))]
+        add("buttons", "metal", both(grow(clad, 0.0165), lambda p: -(clad(p) + 0.002), union(*knots), front), 0.0030, [body[0]], 200, finish="metal")
+        add("cuffs", "accent", union(*bracelet(0.12, 0.0405, 0.0425, 0.008)), 0.004, arms, 240, finish="satin")
     elif o == "rolled":
         shirt(0.62, 0.004, 2300, bracelet(0.69, 0.047, 0.047, 0.016))
     elif o == "hoodie":

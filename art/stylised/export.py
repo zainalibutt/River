@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import sys
+from dataclasses import replace
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -20,13 +21,14 @@ from glb import Glb, weld, yup
 from head import EXPRESSIONS, EYE, expression
 from look import v
 from person import hand_chain, hand_frame
+from wardrobe import layers
 
 # Smooth skin against faceted cloth and hair is the house style: flesh moves, tailoring is cut.
 FACETED = {"cloth", "hair", "satin", "leather"}
 CLOTH_DETAIL = 0.36
 # What the game may colour on the viewer's own two builds: a number on every vertex that says which it is.
 TINTED = {"avery", "quinn"}
-TINT = {"jacket": 1, "lapel": 2, "hair": 3, "brows": 3, "skin": 4}
+TINT = {"jacket": 1, "lapel": 2, "hair": 3, "brows": 3, "skin": 4, "accent": 5, "scarf": 5}
 
 PARENT = {"pelvis": "root", "spine": "pelvis", "chest": "spine", "neck": "chest", "head": "neck"}
 for s in "lr":
@@ -82,12 +84,18 @@ def facing(points, triangles):
 def export(name: str, folder: str) -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     look = CAST[name]
-    _, info, made = build_person(look, faceted=False, cloth_detail=CLOTH_DETAIL, faceted_finishes=FACETED)
+    # Each thing the viewer's own builds can wear is a piece of its own; anybody else is all one.
+    made, tags, info = [], {}, None
+    for i, (tag, worn, keep) in enumerate(layers(look) if name in TINTED else [("", look, None)]):
+        _, about, some = build_person(replace(worn, name=f"{name}{i}"), faceted=False, cloth_detail=CLOTH_DETAIL, faceted_finishes=FACETED, keep=keep)
+        info = info or about
+        piece = tags.setdefault(tag, len(tags) + 1) if tag else 0
+        made += [(part, ob, piece) for part, ob in some]
     bpy.context.view_layer.update()
     bones = skeleton(look, info)
     graph = bpy.context.evaluated_depsgraph_get()
     groups: dict[str, list] = {"body": [], "face": [], "eyes": [], "glass": []}
-    for part, ob in made:
+    for part, ob, piece in made:
         kind, *rest = ob.name.split(".")[1:]
         points, index, normals = corners(ob.evaluated_get(graph), ob.matrix_world)
         if part is None and kind == "white":    # a wet ball is round all over, whatever its painted rings do
@@ -123,7 +131,7 @@ def export(name: str, folder: str) -> None:
         n = len(index)
         tint = TINT.get(part.colour if part is not None else "skin" if kind == "lid" else "", 0) if name in TINTED else 0
         rough, metal = FINISH[finish]
-        groups[group].append(dict(p=points[index], n=normals, c=colour[index], f=np.tile((rough, metal), (n, 1)), t=np.full((n, 1), tint), o=np.full((n, 1), FACE.index(kind) if kind in FACE else 0),
+        groups[group].append(dict(p=points[index], n=normals, c=colour[index], f=np.tile((rough, metal), (n, 1)), t=np.tile((tint, piece), (n, 1)), o=np.full((n, 1), FACE.index(kind) if kind in FACE else 0),
                                   j=order[index], w=quant[index]))
 
     glb = Glb()
@@ -156,7 +164,7 @@ def export(name: str, folder: str) -> None:
             "JOINTS_0": glb.add(a["j"].astype("u1"), 34962), "WEIGHTS_0": glb.add(a["w"].astype("u1"), 34962, normalised=True)},
             "indices": glb.add(index.astype("u2") if len(first) < 65535 else index, 34963), "material": 1 if group == "glass" else 0}
         if name in TINTED:
-            primitive["attributes"]["TEXCOORD_1"] = glb.add(np.pad(a["t"].astype("u1"), ((0, 0), (0, 3))), 34962, width=2)
+            primitive["attributes"]["TEXCOORD_1"] = glb.add(np.pad(a["t"].astype("u1"), ((0, 0), (0, 2))), 34962, width=2)
         mesh = {"name": group, "primitives": [primitive]}
         if group == "face":
             local = (a["p"] - info["head_origin"]) / info["head_scale"]
@@ -175,7 +183,7 @@ def export(name: str, folder: str) -> None:
         glb.json["meshes"].append(mesh)
         scene.append(glb.node(name=f"{name}_{group}", mesh=len(glb.json["meshes"]) - 1, skin=0))
     glb.json["nodes"][nodes["root"]]["extras"] = {
-        "handFrames": {s: yup(hand_frame(s)).round(6).tolist() for s in "lr"}, "lidShut": look.lid, "handScale": look.hand}
+        "handFrames": {s: yup(hand_frame(s)).round(6).tolist() for s in "lr"}, "lidShut": look.lid, "handScale": look.hand, **({"pieces": tags} if tags else {})}
     glb.json["scenes"][0]["nodes"] = scene
     size = glb.save(os.path.join(folder, f"{name}.glb"))
     print(f"OK {name}: {count} triangles, {size // 1024} KB")

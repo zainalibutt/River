@@ -701,6 +701,11 @@ const STANCES = {
     rx: -0.08, ry: 0.33, rz: -0.16, rp: 6, rw: 0, rr: 78, rc: 0.62, rg: 0.1,
     lx: 0, ly: 0.24, lz: -0.3, lw: -60, lc: 0.35, lean: 5, twist: 5, tilt: 2,
   },
+  /** Before a glass, with nothing to do but look: one hand hanging, the other on a hip. */
+  easy: {
+    rx: -0.05, ry: -0.02, rz: -0.36, rp: 62, rw: 0, rc: 0.3,
+    lx: 0, ly: 0.24, lz: -0.3, lw: -60, lc: 0.35, lean: 1, twist: 4, tilt: -2,
+  },
 } satisfies Record<string, Partial<Pose>> // biome-ignore format: a hand a line
 export type Stance = keyof typeof STANCES
 

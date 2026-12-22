@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { drag, facingTable, follow, letGo, nearer, ROOM, turned } from './around'
@@ -183,7 +184,8 @@ describe('the body', () => {
     for (const id of [...CAST_IDS, 'albin' as const]) {
       const file = readFileSync(new URL(`../../public${STYLISED_CAST[id].asset}`, import.meta.url))
       const buffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)
-      const gltf = await new GLTFLoader().parseAsync(buffer as ArrayBuffer, '')
+      const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+      const gltf = await loader.parseAsync(buffer as ArrayBuffer, '')
       rigs.set(id, createRig(gltf.scene))
     }
   })
@@ -584,11 +586,9 @@ describe('looking round', () => {
             expect(near(turned(chair(), { yaw, pitch, zoom }).at)).toBeGreaterThan(BERTH - 1e-6)
     }
     arrange(6)
-    // Filmed, except where the viewer leans in to their own cards.
+    // Filmed as well, all the way through.
     const cues = cuesFor(DEMO_HAND)
-    const leaning = cues.filter((cue) => cue.asked)
     for (let t = 0; t < DEMO_LENGTH; t += 0.05) {
-      if (leaning.some(({ from, to }) => t > from && t < to + 2)) continue
       expect(near(shotAt(cues, t, false).at), `at ${t.toFixed(2)}`).toBeGreaterThan(BERTH - 0.01)
     }
   })
@@ -1072,12 +1072,28 @@ describe('the carriage for each size of table', () => {
         const next = layout.seats[i + 1]
         if (next !== undefined)
           expect(Math.hypot(seat.x - next.x, seat.z - next.z)).toBeGreaterThan(0.5)
-        // Inside the chair shot at 16:9, with a shoulder to spare.
-        arrange(others)
+        // The whole head is in the viewer's own picture at 16:9, and the hands on the rail.
         const shot = chair()
-        const across = Math.atan2(Math.abs(seat.x) + 0.25, shot.at[2] - seat.z) * (180 / Math.PI)
-        const half = Math.atan(Math.tan((shot.fov * Math.PI) / 360) * (16 / 9)) * (180 / Math.PI)
-        expect(across).toBeLessThan(half)
+        const lens = new THREE.PerspectiveCamera(shot.fov, 16 / 9, 0.1, 20)
+        lens.position.set(...shot.at)
+        lens.lookAt(...shot.aim)
+        lens.updateMatrixWorld()
+        for (const [up, wide, toward] of [
+          [1.24, 0.13, 0],
+          [1.4, 0.05, 0],
+          [0.82, 0.2, 0.36],
+        ] as const)
+          for (const side of [-wide, wide]) {
+            const [c, s] = [Math.cos(seat.facing), Math.sin(seat.facing)]
+            const seen = new THREE.Vector3(
+              seat.x + side * c + toward * s,
+              up,
+              seat.z - side * s + toward * c,
+            ).project(lens)
+            expect(Math.max(Math.abs(seen.x), Math.abs(seen.y)), `${i} of ${others}`).toBeLessThan(
+              1,
+            )
+          }
       }
     }
     arrange(6)

@@ -1594,6 +1594,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
               room={roomId}
               heroSeat={selfSeat?.seat ?? null}
               own={selfSeat?.hole ?? undefined}
+              turn={localTurn}
               onFelt={onFelt}
               handSerial={handsFinished}
               sittableSeats={

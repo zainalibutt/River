@@ -56,8 +56,13 @@ const HAZE_FRAGMENT = /* glsl */ `
     float room = 0.16 * smoothstep(0.8, 2.0, p.y);
     float edge = 1.0 - smoothstep(1.6, 2.25, abs(p.x));
     edge *= smoothstep(0.80, 1.02, p.y);
-    float k = (beam * (0.34 + drift * 0.9) + room * drift) * edge;
-    vec3 warm = mix(vec3(0.30, 0.36, 0.50), vec3(1.0, 0.74, 0.47), clamp(beam * 2.2, 0.0, 1.0));
+    // Moonlight comes in through three windows and down across the carriage, where there is smoke to show it.
+    vec3 back = p + vec3(0.30, 0.62, -1.0) * ((p.z + 1.95) / 1.0);
+    float pane = 1.0 - smoothstep(0.62, 0.86, abs(back.x - clamp(floor(back.x / 2.05 + 0.5), -1.0, 1.0) * 2.05));
+    pane *= smoothstep(0.92, 1.12, back.y) * (1.0 - smoothstep(1.78, 2.02, back.y));
+    float moon = pane * exp(-(p.z + 1.95) * 0.75) * (0.25 + drift);
+    float k = (beam * (0.30 + drift * 0.8) + room * drift) * edge + moon * 1.9;
+    vec3 warm = mix(vec3(0.30, 0.36, 0.50), vec3(1.0, 0.74, 0.47), clamp(beam * 2.2 - moon * 1.2, 0.0, 1.0));
     gl_FragColor = vec4(warm * 0.62, clamp(k * 0.13 * veil, 0.0, 0.5));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>

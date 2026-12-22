@@ -6,6 +6,8 @@ import { type RefObject, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { type Drink, STYLISED_CAST, type StylisedId } from './cast'
+import { drape, HEM } from './drape'
+import { FACE, FACE_LIGHT, LAMP } from './light'
 import {
   type Beat,
   dry,
@@ -39,6 +41,8 @@ function castMaterial(): THREE.MeshStandardMaterial {
     metalness: 1,
   })
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.faceLight = FACE
+    shader.uniforms.faceLamp = LAMP
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -46,7 +50,11 @@ function castMaterial(): THREE.MeshStandardMaterial {
       )
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish = finish;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vFinish;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec2 vFinish;\nuniform float faceLight;\nuniform vec3 faceLamp;',
+      )
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${FACE_LIGHT}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;')
   }
@@ -108,6 +116,8 @@ export interface CharacterProps {
   hand?: Grip | undefined
   /** What the viewer has dressed them in, for a body that can be. */
   worn?: Wardrobe | undefined
+  /** Somebody always on their feet, whose clothes hang as they would standing. */
+  upright?: boolean | undefined
   /** The chips the hands are pushing at a moment, if any. */
   push?: ((t: number) => Push | null) | undefined
 }
@@ -147,6 +157,7 @@ export function Character({
   hand,
   push,
   worn,
+  upright = false,
   manner: own,
   carries,
   lit,
@@ -218,8 +229,25 @@ export function Character({
   )
 
   useEffect(() => {
-    if (worn !== undefined) dress(body, worn)
-  }, [body, worn])
+    if (worn === undefined) return
+    if (!upright) {
+      dress(body, worn)
+      return
+    }
+    const hip = rig.seat
+    dress(body, worn, hip.y + HEM)
+    const hung = drape(body, hip, worn)
+    if (hung === null) return
+    const cloth = new THREE.Mesh(hung, castSurface())
+    cloth.castShadow = true
+    cloth.receiveShadow = true
+    cloth.frustumCulled = false
+    rig.bones.get('pelvis')?.add(cloth)
+    return () => {
+      cloth.removeFromParent()
+      hung.dispose()
+    }
+  }, [body, rig, worn, upright])
 
   const held = useMemo(
     () => ({
@@ -489,7 +517,7 @@ const CLEAR = 0.085
 /** The lower lip in the head bone's own frame, in metres. Measured on every member's pucker shape: within 7 mm of each other. */
 const MOUTH: Readonly<THREE.Vector3> = new THREE.Vector3(0, 0.046, 0.116)
 
-/** Everybody, fetched while the table is still empty. */
-export function fetchCast(): void {
-  for (const member of Object.values(STYLISED_CAST)) useGLTF.preload(member.asset)
+/** Whoever is at the table, and the man who deals to them, fetched while it is still empty. */
+export function fetchCast(who: readonly StylisedId[]): void {
+  for (const id of [...who, 'albin' as const]) useGLTF.preload(STYLISED_CAST[id].asset)
 }

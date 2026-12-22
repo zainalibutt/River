@@ -1,104 +1,49 @@
 'use client'
 
-import { useState, useSyncExternalStore } from 'react'
+import dynamic from 'next/dynamic'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { bandOn, onBand, setBand } from './band'
 import styles from './dressing.module.css'
-import {
-  BUILDS,
-  HAIRS,
-  JACKETS,
-  onWear,
-  PLAIN,
-  SKINS,
-  type Wardrobe,
-  wardrobe,
-  wear,
-} from './wardrobe'
 
-const TONES = ['Fair', 'Light', 'Tan', 'Olive', 'Brown', 'Dark']
-const HAIR_NAMES = ['Black', 'Dark brown', 'Chestnut', 'Blond', 'Auburn', 'Silver']
+const Fitting = dynamic(() => import('./fitting').then((module) => module.Fitting), { ssr: false })
 
-/** What the viewer's own player wears, chosen at the table, and the way back from looking round it. */
-export function Dressing({ turned, onHome }: { turned: boolean; onHome: () => void }) {
+/** The way to the dressing compartment, and the way back from looking round the room. */
+export function Dressing({
+  turned,
+  onHome,
+  called = false,
+  onAway,
+}: {
+  turned: boolean
+  onHome: () => void
+  /** It is the viewer's turn: nobody misses one for a looking-glass. */
+  called?: boolean
+  /** Whether the room is out of sight, and need not be drawn with care. */
+  onAway?: (away: boolean) => void
+}) {
   const [open, setOpen] = useState(false)
-  const worn = useSyncExternalStore(onWear, wardrobe, () => PLAIN)
-  const row = (
-    legend: string,
-    part: Exclude<keyof Wardrobe, 'build'>,
-    choices: readonly { name: string; colour: string }[],
-  ) => (
-    <fieldset>
-      <legend>{legend}</legend>
-      <div className={styles.row}>
-        {choices.map(({ name, colour }, i) => (
-          <button
-            key={name}
-            type="button"
-            className={styles.swatch}
-            style={{ background: colour }}
-            aria-label={name}
-            title={name}
-            aria-pressed={worn[part] === i}
-            onClick={() => wear({ ...worn, [part]: i })}
-          />
-        ))}
-      </div>
-    </fieldset>
-  )
+  const music = useSyncExternalStore(onBand, bandOn, () => true)
+  const done = useCallback(() => setOpen(false), [])
+  useEffect(() => onAway?.(open), [open, onAway])
+  if (open) return <Fitting called={called} onDone={done} />
   return (
     <div className={styles.dressing}>
-      <div className={styles.row}>
-        {turned ? (
-          <button type="button" className={styles.home} onClick={onHome}>
-            Back to my seat
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className={styles.open}
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          {open ? 'Done' : 'Your look'}
+      {turned ? (
+        <button type="button" className={styles.home} onClick={onHome}>
+          Back to my seat
         </button>
-      </div>
-      {open ? (
-        <section className={styles.panel} aria-label="Your look">
-          <fieldset>
-            <legend>Player</legend>
-            <div className={styles.row}>
-              {BUILDS.map((build) => (
-                <button
-                  key={build}
-                  type="button"
-                  className={styles.build}
-                  aria-pressed={worn.build === build}
-                  onClick={() => wear({ ...worn, build })}
-                >
-                  {build === 'avery' ? 'Avery' : 'Quinn'}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          {row(
-            'Jacket',
-            'jacket',
-            JACKETS.map(({ name, jacket }) => ({ name, colour: jacket })),
-          )}
-          {row(
-            'Hair',
-            'hair',
-            HAIRS.map((colour, i) => ({ name: HAIR_NAMES[i] ?? colour, colour })),
-          )}
-          {row(
-            'Skin',
-            'skin',
-            SKINS.map((colour, i) => ({ name: TONES[i] ?? colour, colour })),
-          )}
-          <p className={styles.note}>
-            Drag the room to look round it and scroll to move closer. Double-click to sit back.
-          </p>
-        </section>
       ) : null}
+      <button
+        type="button"
+        className={styles.open}
+        aria-pressed={music}
+        onClick={() => setBand(!music)}
+      >
+        {music ? 'Music on' : 'Music off'}
+      </button>
+      <button type="button" className={styles.open} disabled={called} onClick={() => setOpen(true)}>
+        Your look
+      </button>
     </div>
   )
 }

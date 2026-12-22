@@ -27,12 +27,10 @@ export interface Seat {
 }
 
 /**
- * How the carriage is set for one size of table: the felt, a chair for everybody but the viewer,
- * and the conductor at the middle of the far side.
- *
- * Chairs fill outward from the conductor, the first of each side nearest him, so a short table
- * gathers round the cards instead of leaving the near ends of the rail to the edges of the
- * picture. Nine-handed, the felt is longer and the chairs closer.
+ * How the carriage is set for one size of table. It is always the same table, a full-ring oval with
+ * ten places: the conductor in the middle of the far side, the viewer across from him in the
+ * middle of the near one, and everybody else spread evenly along the rail between them. Nine
+ * players fill it; fewer sit further apart.
  */
 export interface Layout {
   others: number
@@ -40,11 +38,11 @@ export interface Layout {
   seats: readonly Seat[]
 }
 
-/** Who sits where, by how many there are. The order is the chairs', from the viewer's left. */
-const SITTERS: Readonly<Record<number, readonly StylisedId[]>> = {
+/** Who is in the carriage when no table says: the workbench's own hand is written for these. */
+const REGULARS: Readonly<Record<number, readonly StylisedId[]>> = {
   8: ['okoro', 'rafa', 'marlowe', 'ines', 'wren', 'sato', 'noor', 'dolores'],
   7: ['okoro', 'rafa', 'marlowe', 'ines', 'wren', 'sato', 'dolores'],
-  6: CAST_IDS.slice(0, 6),
+  6: ['okoro', 'marlowe', 'ines', 'wren', 'sato', 'dolores'],
   5: ['okoro', 'marlowe', 'ines', 'wren', 'dolores'],
   4: ['okoro', 'marlowe', 'wren', 'dolores'],
   3: ['okoro', 'marlowe', 'wren'],
@@ -53,20 +51,42 @@ const SITTERS: Readonly<Record<number, readonly StylisedId[]>> = {
 }
 
 /**
- * The angles of a side's chairs from the conductor, evenly far apart along the line their hands
- * rest on. Even angles would not do: an oval turns fastest at its ends, and neighbours there
- * would sit with their hands on top of each other's.
+ * Who has turned up at one table: the whole cast in an order of that room's own. A seat is the same
+ * person for everybody who can see it, and two rooms are rarely the same evening.
  */
-function around(table: Layout['table'], chairs: number, last: number): readonly number[] {
+export function companyOf(room: string): readonly StylisedId[] {
+  let seed = 2166136261
+  for (let i = 0; i < room.length; i++) seed = Math.imul(seed ^ room.charCodeAt(i), 16777619)
+  const company: StylisedId[] = [...CAST_IDS]
+  for (let i = company.length - 1; i > 0; i--) {
+    seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x6d2b79f5
+    const j = ((seed ^ (seed >>> 13)) >>> 0) % (i + 1)
+    const [a, b] = [company[i], company[j]]
+    if (a === undefined || b === undefined) continue
+    company[i] = b
+    company[j] = a
+  }
+  return company
+}
+
+const OVAL = { rx: 1.32, rz: 0.95 }
+
+/**
+ * The angles of a side's chairs from the conductor, evenly far apart along the line their hands
+ * rest on, with the viewer's place one more step beyond the last. Even angles would not do: an
+ * oval turns fastest at its ends, and neighbours there would sit with their hands on top of
+ * each other's.
+ */
+function around(table: Layout['table'], chairs: number): readonly number[] {
   const [rx, rz] = [table.rx - 0.1, table.rz - 0.1]
   const run = [0]
-  for (let d = 1; d <= last; d++) {
+  for (let d = 1; d <= 180; d++) {
     const a = ((d - 0.5) * Math.PI) / 180
     run.push((run[d - 1] ?? 0) + Math.hypot(Math.cos(a) * rx, Math.sin(a) * rz))
   }
-  const whole = run[last] ?? 0
+  const whole = run[180] ?? 0
   return Array.from({ length: chairs }, (_, i) => {
-    const want = (whole * (i + 1)) / chairs
+    const want = (whole * (i + 1)) / (chairs + 1)
     const d = Math.max(
       1,
       run.findIndex((far) => far >= want - 1e-9),
@@ -76,20 +96,17 @@ function around(table: Layout['table'], chairs: number, last: number): readonly 
   })
 }
 
-export function layoutFor(count: number): Layout {
+export function layoutFor(count: number, company?: readonly StylisedId[]): Layout {
   const others = Math.max(1, Math.min(HERO, Math.round(count)))
-  const long = others > 6
-  const table = long ? { rx: 1.32, rz: 0.95 } : { rx: 1.12, rz: 0.72 }
-  const places = around(table, long ? 4 : 3, 91)
+  const table = OVAL
   const left = Math.ceil(others / 2)
   const angles = [
-    ...places
-      .slice(0, left)
-      .reverse()
-      .map((a) => 90 + a),
-    ...places.slice(0, others - left).map((a) => 90 - a),
+    ...around(table, left)
+      .map((a) => 90 + a)
+      .reverse(),
+    ...around(table, others - left).map((a) => 90 - a),
   ]
-  const who = SITTERS[others] ?? CAST_IDS
+  const who = company ?? REGULARS[others] ?? CAST_IDS
   const seats: Seat[] = angles.map((degrees, index) => {
     const a = (degrees * Math.PI) / 180
     const [ex, ez] = [Math.cos(a) * table.rx, -Math.sin(a) * table.rz]
@@ -107,36 +124,28 @@ export function layoutFor(count: number): Layout {
       drink: null,
     }
   })
-  for (const seat of seats) {
-    const left = CUPS[others]?.[seat.id]
-    if (left !== undefined) seat.drink = holderAt(seat, table, left)
-  }
+  for (const seat of seats) seat.drink = holderAt(seat, table, -(CUPS[others]?.[seat.index] ?? CUP))
   return { others, table, seats }
 }
 
 /**
- * How far to a player's left their drink is, by how many others sit down; to the right is less than
- * nothing. The chairs meet the oval at different angles, so it is not the same for all, and
- * somebody with no place that every arm at the table keeps clear of, or only one that would look
- * like a neighbour's, has no drink. Found by searching the rail against every arm through a whole
- * hand, ten times a second.
+ * How far to each player's right their drink is, by chair from the viewer's left. An even table has
+ * the same gap between any two people, so everybody has room for one; only at the fullest tables
+ * does it have to be let in more exactly. Found by searching the rail against every arm of every
+ * member of the cast in every chair, through a whole hand.
  */
-const CUPS: Readonly<Record<number, Partial<Record<StylisedId, number>>>> = {
-  1: { marlowe: -0.46 },
-  2: { marlowe: -0.46 },
-  3: { okoro: -0.46 },
-  4: { okoro: -0.46 },
-  5: { okoro: -0.46, marlowe: -0.3 },
-  6: { okoro: -0.46, marlowe: -0.3 },
-  7: { okoro: -0.46 },
-  8: { okoro: -0.46, noor: -0.24 },
+const CUP = 0.4
+const CUPS: Readonly<Record<number, readonly number[]>> = {
+  7: [0.35, 0.38, 0.4, 0.42, 0.4, 0.4, 0.4],
+  8: [0.35, 0.38, 0.4, 0.42, 0.37, 0.39, 0.37, 0.36],
 }
 
 /**
  * Where a cigar has been left burning on the rail: the angle round the table from its right-hand
- * end, in degrees, the viewer's own side being 180 to 360. No arm comes near either at any size.
+ * end, in degrees, the viewer's own side being 180 to 360. These are the two gaps that hold nobody's
+ * drink, by the viewer's right hand and the conductor's, and no arm comes near either at any size.
  */
-const ASHES = [238, 322]
+const ASHES = [286, 106]
 
 /** Every cigar at the table as it is set now: on the crest of the rail, the lit end inward. */
 export function ashAt(): { at: Spot; turn: number }[] {
@@ -190,28 +199,33 @@ export let DEALER = { x: 0, z: -(TABLE.rz + 0.31), facing: 0 }
 export let SHOE: Spot = [-0.05, FELT + 0.045, DEALER.z + 0.66]
 /** Where thrown-in cards end up, and burned ones with them: under his right hand, clear of bets and pot. */
 export let MUCK: Spot = [-0.21, FELT, DEALER.z + 0.63]
-/** The viewer's things lie right of centre: the game's action dial stands in the middle of the near rail. */
-export let HERO_AT = { x: 0.24, z: TABLE.rz + 0.42, facing: Math.PI }
+/** The viewer, straight across from the conductor. */
+export let HERO_AT = { x: 0, z: TABLE.rz + 0.42, facing: Math.PI }
 
-/** Sets the carriage for a table of this many besides the viewer. Returns what it set. */
-export function arrange(others: number): Layout {
-  if (LAYOUT.others === others) return LAYOUT
-  LAYOUT = layoutFor(others)
+/** Sets the carriage for a table of this many besides the viewer, and says who they are. Returns what it set. */
+export function arrange(others: number, company?: readonly StylisedId[]): Layout {
+  const next = layoutFor(others, company)
+  if (
+    LAYOUT.others === next.others &&
+    next.seats.every((seat, i) => seat.id === LAYOUT.seats[i]?.id)
+  )
+    return LAYOUT
+  LAYOUT = next
   TABLE = LAYOUT.table
   SEATS = LAYOUT.seats
   DEALER = { x: 0, z: -(TABLE.rz + 0.31), facing: 0 }
   SHOE = [-0.05, FELT + 0.045, DEALER.z + 0.66]
   MUCK = [-0.21, FELT, DEALER.z + 0.63]
-  HERO_AT = { x: 0.24, z: TABLE.rz + 0.42, facing: Math.PI }
+  HERO_AT = { x: 0, z: TABLE.rz + 0.42, facing: Math.PI }
   return LAYOUT
 }
 
-/** The order the cards go round in, from the conductor's left: the far right chair, the viewer, then from the viewer's left. */
+/** The order the cards go round in: from the conductor's left, past the viewer, and back to his right. */
 export function dealOrder(place: number): number {
-  const last = SEATS.length - 1
-  if (place === last) return 0
-  if (place === HERO) return 1
-  return place + 2
+  const right = SEATS.length - Math.ceil(SEATS.length / 2)
+  if (place === HERO) return right
+  const left = SEATS.length - right
+  return place >= left ? place - left : right + 1 + place
 }
 
 export type Spot = readonly [x: number, y: number, z: number]

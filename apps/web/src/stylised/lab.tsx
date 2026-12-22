@@ -3,16 +3,20 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { Arrival } from './arrival'
 import { EVERYONE, STYLISED_CAST, type StylisedId } from './cast'
 import { Character, type Clock } from './character'
 import { Dressing } from './dressing'
 import { EngineTable } from './engine-table'
+import { Fitting } from './fitting'
 import { Filming } from './lens'
+import { PRINTED } from './light'
 import { LiveTable, type TableState } from './live'
 import { GESTURES, type GestureName, gestureLength } from './motion'
 import { Soundtrack } from './soundtrack'
 import {
   arrange,
+  companyOf,
   DEMO_BOARD,
   DEMO_HAND,
   DEMO_LENGTH,
@@ -32,14 +36,12 @@ import { Train } from './train'
  * ?mode=table|solo|engine&seats=6|7|9&t=12.5&view=seat&who=wren&gesture=bet&paused=1&clean=1
  */
 
-/** ?seats=9 sets the carriage for a nine-seat table; the written hand still plays six of them. */
-arrange(
-  Number(
-    (typeof window === 'undefined'
-      ? null
-      : new URLSearchParams(window.location.search).get('seats')) ?? 7,
-  ) - 1,
-)
+/** ?seats=9 sets the carriage for a nine-seat table, ?room= picks the company; the written hand still plays six of them. */
+{
+  const query = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search)
+  const room = query.get('room')
+  arrange(Number(query.get('seats') ?? 7) - 1, room === null ? undefined : companyOf(room))
+}
 
 type Shot = { at: [number, number, number]; aim: [number, number, number]; fov: number }
 const SEAT_SHOTS: Record<string, Shot> = {}
@@ -238,6 +240,7 @@ export function StylisedLab() {
   }, [])
 
   const solo = mode === 'solo'
+  const fitting = query.get('mode') === 'fitting' && mode !== 'table'
   // ?stand=1 : up at once, and down again at ten seconds.
   const soloStands = useMemo(
     () =>
@@ -277,6 +280,12 @@ export function StylisedLab() {
       {label}
     </button>
   )
+  if (fitting)
+    return (
+      <main style={{ position: 'fixed', inset: 0 }}>
+        <Fitting called={false} onDone={() => setMode('table')} />
+      </main>
+    )
   return (
     <main style={{ position: 'fixed', inset: 0, background: '#07080b' }}>
       <Canvas
@@ -285,17 +294,17 @@ export function StylisedLab() {
         gl={{
           antialias: true,
           powerPreference: 'high-performance',
-          toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 0.94,
+          ...PRINTED,
         }}
         onCreated={(state) => Object.assign(window, { riverScene: state })}
       >
         <Rail clock={clock} playing={playing} speed={speed} length={length} />
-        {solo || view !== 'live' ? <Aim shot={shot} /> : null}
+        {solo || (view !== 'live' && view !== 'arrival') ? <Aim shot={shot} /> : null}
+        {view === 'arrival' ? <Arrival at={() => clock.current.now} /> : null}
         {mode === 'table' && view === 'live' ? (
           <>
             <Filming hand={DEMO_HAND} clock={clock} still={still} mood={MOOD} />
-            <Soundtrack hand={DEMO_HAND} clock={clock} />
+            <Soundtrack hand={DEMO_HAND} clock={clock} mood={MOOD} />
           </>
         ) : null}
         <Gauge onMeter={onMeter} />

@@ -172,8 +172,11 @@ class TableSound {
     return { context: this.context, master: this.master }
   }
 
-  /** Play an effect, a touch varied in pitch so a run of the same one does not machine-gun. */
-  play(effect: SoundEffect, volume = 1): void {
+  /**
+   * Play an effect, a touch varied in pitch so a run of the same one does not machine-gun. A room with
+   * walls of its own may have it sent `through` them; whatever that is still ends at the master.
+   */
+  play(effect: SoundEffect, volume = 1, through?: AudioNode): void {
     const context = this.context
     const buffer = this.buffers.get(effect)
     if (context === null || this.master === null || this.isMuted()) return
@@ -192,7 +195,7 @@ class TableSound {
     const gain = context.createGain()
     gain.gain.value = LEVEL[effect] * Math.max(0, Math.min(1, volume))
     source.connect(gain)
-    gain.connect(this.master)
+    gain.connect(through ?? this.master)
     source.start()
   }
 }

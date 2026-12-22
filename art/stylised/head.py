@@ -424,6 +424,60 @@ def hair(look: Look) -> Field | None:
                 for i, t in enumerate(np.linspace(0, 2 * np.pi * 1.9, 22))]
         wisps = [strand(curve(on_head(x, 34, 0.008), on_head(x * 1.3, 18, 0.016), on_head(x * 1.4, -6, 0.004)), 0.0050, 0.0016) for x in (-0.050, 0.048)]
         return union(cut(cap(0.0060), face, ears, above(-0.034), k=0.005), *locks, strand(coil, 0.0165, 0.0120), *wisps, k=0.0035)
+    if style == "afro":             # a full round of it, cut to a shape and worn like a crown
+        rng = np.random.default_rng(5)
+        blobs = []
+        for i in range(120):
+            z = 1 - 1.42 * (i + 0.5) / 120
+            a, ring, big = i * 2.39996, np.sqrt(max(0, 1 - z * z)), rng.uniform(0.018, 0.024)
+            blobs.append(ellipsoid((np.cos(a) * ring * 0.112, 0.026 + np.sin(a) * ring * 0.112, 0.050 + z * 0.104), (big, big, big)))
+        round_ = union(ellipsoid((0, 0.026, 0.050), (0.118, 0.118, 0.110)), *blobs, k=0.007)
+        opening = union(ellipsoid((0, -0.120, -0.022), (0.072 * w, 0.090, 0.088)), box((0, -0.130, -0.080), (0.074, 0.110, 0.074), 0.02), k=0.012)
+        return cut(round_, opening, mirrored(ellipsoid((0.086, -0.004, -0.024), (0.034, 0.030, 0.036))), above(-0.046), k=0.006)
+    if style == "hightop":          # faded at the sides and squared off on top, by somebody who takes care over it
+        top = both(box((0, 0.014, 0.094), (0.073 * w, 0.082, 0.048), 0.026), plane((0, 0, 0.136), (0, -0.12, 1)), k=0.008)
+        return union(cut(cap(0.0048), face, ears, above(-0.030), k=0.005), cut(top, box((0, -0.122, 0.020), (0.09, 0.05, 0.036), 0.008), k=0.004), k=0.008)
+    if style == "chignon":          # drawn back smooth and pinned low
+        knot = v(0.0, 0.112, -0.012)
+        locks = []
+        for i, x in enumerate(np.linspace(-0.060, 0.060, 11)):
+            start = 38 + 20 * (abs(x) / 0.060) ** 1.4
+            path = [on_head(x * (1 - 0.72 * smooth((a - 100) / 90)), a, 0.0045 + 0.007 * np.exp(-(((a - start - 24) / 30) ** 2))) for a in np.linspace(start, 188, 10)]
+            locks.append(strand(path + [knot + v(x * 0.2, -0.010, 0)], 0.0098, 0.0070))
+        coil = [knot + v(np.cos(t) * (0.024 - 0.0009 * i), 0.004 + 0.0012 * i, np.sin(t) * (0.024 - 0.0009 * i)) for i, t in enumerate(np.linspace(0, 2 * np.pi * 1.8, 20))]
+        return union(cut(cap(0.0056), face, ears, above(-0.040), k=0.005), *locks, strand(coil, 0.0165, 0.0125), k=0.0035)
+    if style == "waves":            # set in waves off a side parting, down past the jaw
+        locks = []
+        for side in (1, -1):
+            for i, y in enumerate(np.linspace(-0.046, 0.094, 8)):
+                fore = 1 - i / 7
+                root = v(0.022, y * 0.80 + 0.006, 0.126 - 7.6 * (y - 0.012) ** 2)
+                path = [root]
+                for k, z in enumerate(np.linspace(0.098, -0.098 - 0.012 * fore, 11)):
+                    roll = np.sin(k * 1.35 + 0.5 * side) * 0.0085
+                    out = 0.050 + 0.058 * np.sqrt(np.clip((0.128 - z) / 0.10, 0, 1)) + 0.010 * smooth((-z - 0.02) / 0.06)
+                    out *= 1 - 0.55 * smooth((y - 0.045) / 0.06)
+                    path.append(v(side * (out + roll), y * (1 + 0.10 * smooth(-z / 0.08)) - 0.004 + roll * 0.8 * fore, z))
+                locks.append(strand(path, 0.0165, 0.0125))
+        for t in (0.0, 0.5, 1.0):
+            locks.append(strand(curve(on_head(0.022, 64 + 12 * t, 0.012), on_head(-0.026, 46 + 14 * t, 0.034), v(-0.076, -0.052 + 0.012 * t, 0.030 - 0.012 * t)), 0.0145, 0.0080))
+        back = cut(cap(0.014), ellipsoid((0, -0.100, -0.016), (0.062, 0.080, 0.100)), above(-0.070, 0.1), k=0.006)
+        return union(back, *locks, k=0.0045)
+    if style == "blunt":            # a straight fall to the jaw and a fringe cut with a ruler
+        bell = union(grow(scalp, 0.013), box((0, 0.024, -0.020), (0.090 * w, 0.078, 0.066), 0.034), k=0.030)
+        window = both(box((0, -0.120, -0.062), (0.060 * w, 0.104, 0.092), 0.006), plane((0, 0, 0.026), (0, 0, 1)), k=0.002)
+        fringe = [strand([on_head(x * 0.9, 74, 0.010), on_head(x, 46, 0.015), on_head(x, 24, 0.0135) * v(1, 1, 0) + v(0, 0, 0.030)], 0.0110, 0.0092) for x in np.linspace(-0.052, 0.052, 8)]
+        sides = [strand([v(s * 0.078 * w, y, 0.050), v(s * 0.092 * w, y, 0.0), v(s * 0.090 * w, y - 0.004, -0.076)], 0.0105, 0.0100) for s in (1, -1) for y in np.linspace(-0.052, 0.080, 8)]
+        return cut(union(cut(bell, window, k=0.002), *fringe, *sides, k=0.003), above(-0.080, 0.0), k=0.002)
+    if style == "swept":            # an old man's hair and proud of having it: long, white, off the brow in one gust
+        locks = []
+        for i, x in enumerate(np.linspace(-0.062, 0.062, 10)):
+            start = 46 + 10 * np.cos(x / 0.062 * 2.6)
+            path = [on_head(x * (1 + 0.16 * smooth((a - 90) / 60)), a, 0.006 + 0.021 * np.exp(-(((a - start - 30) / 34) ** 2)) + 0.003 * np.sin(i * 2.1) + 0.008 * smooth((a - 150) / 50))
+                    for a in np.linspace(start, 206, 12)]
+            locks.append(strand(path, 0.0125, 0.0055))
+        wings = [strand(curve(v(s * 0.078, -0.012, 0.030), v(s * 0.104, 0.030, 0.026), v(s * 0.088, 0.082, -0.006 - d)), 0.0125, 0.0040) for s in (1, -1) for d in (0, 0.026)]
+        return union(cut(cap(0.0050), face, ears, above(-0.046), k=0.005), *locks, *wings, k=0.0035)
     if style == "fringe":           # what shows under a cap
         return cut(cap(0.0085), face, ears, plane((0, 0, 0.040), (0, 0.15, -1)), above(-0.042), k=0.004)
     raise ValueError(f"no such hair: {style}")
@@ -447,7 +501,14 @@ def beard(look: Look, mouth: Mouth) -> Field | None:
 
     mask = cut(box((0, -0.052, -0.092 * fl), (0.071 * look.wide, 0.074, 0.058), 0.020), lips_clear,
                mirrored(ellipsoid((0.040, -0.105, -0.026), (0.026, 0.05, 0.030))), box((0, -0.12, -0.020), (0.03, 0.05, 0.026), 0.01), k=0.005)
-    depth = 0.0050 if look.beard == "short" else 0.0090
+    if look.beard == "goatee":      # kept to the chin, and to a point
+        tip = v(0, front_of(base, 0.0, -0.092 * fl) + 0.004, -0.092 * fl)
+        chin = union(ellipsoid(tuple(tip), (0.021, 0.016, 0.021)), ellipsoid(tuple(tip + v(0, 0.004, -0.018)), (0.011, 0.011, 0.016)), k=0.010)
+        z = -0.0475 * fl
+        y = front_of(base, 0.008, z)
+        upper = mirrored(strand(curve(v(0.002, y, z), v(0.022, y - 0.002, z - 0.004), v(0.033, y + 0.010, z - 0.018)), 0.0052, 0.0022))
+        return union(cut(chin, lips_clear, k=0.003), upper, k=0.002)
+    depth = {"short": 0.0050, "full": 0.0130}.get(look.beard, 0.0090)
 
     def full(p):
         # Longer toward the chin, so it has a shape of its own.
@@ -479,6 +540,10 @@ def glasses(look: Look) -> tuple[Field | None, Field | None]:
     def slab(t):
         return lambda p: np.abs(p[..., 1] - y) - t
 
+    if look.glasses == "monocle":   # held in by the brow, and by force of habit
+        at = (0.0335, y + 0.002, 0.0010)
+        rim = cut(disc(at, 0.0270, 0.0028), disc(at, 0.0236, 0.01), k=0.001)
+        return union(rim, ellipsoid((0.0600, y + 0.003, -0.006), (0.0040, 0.0030, 0.0040)), k=0.001), disc(at, 0.0242, 0.0010)
     if look.glasses == "round":
         def ring(r, t):
             return mirrored(disc((0.0335, y, 0.0015), r, t))
@@ -487,7 +552,7 @@ def glasses(look: Look) -> tuple[Field | None, Field | None]:
         shape = prism([(0.0075, 0.016), (0.0640, 0.026), (0.0600, -0.008), (0.0480, -0.0215), (0.0220, -0.0225), (0.0095, -0.010)], 1, mirror=True)
         rim, lens = cut(both(grow(shape, 0.0036), slab(0.0030)), shape, k=0.001), both(grow(shape, 0.0004), slab(0.0010))
     bridge = capsule((-0.008, y - 0.001, 0.009), (0.008, y - 0.001, 0.009), 0.0024)
-    arms = mirrored(capsule((0.0610, y + 0.002, 0.008), (0.0800 * (0.55 + 0.45 * look.wide), 0.012, 0.012), 0.0024))
+    arms = mirrored(capsule((0.0610, y + 0.002, 0.008), (0.0800 * (0.55 + 0.45 * look.wide), 0.012, 0.012) if "headscarf" not in look.extras else (0.0640, -0.070, 0.008), 0.0024))
     return union(rim, bridge, arms), lens
 
 
@@ -495,6 +560,23 @@ def hat(look: Look) -> dict[str, tuple[Field, str, str]]:
     """The pieces of a hat, each with the colour and the finish it takes."""
     if not look.hat:
         return {}
+    if look.hat == "turban":        # wound, not worn: every turn crosses the last at the middle of the brow
+        scalp = bare(look)
+        base = union(grow(scalp, 0.016), ellipsoid((0, 0.024, 0.066), (0.095 * look.wide, 0.110, 0.062)), k=0.02)
+        turns = []
+        for s in (1, -1):
+            for i in range(8):
+                path = []
+                for t in np.linspace(-1, 1, 17):
+                    a = t * np.pi * 0.98
+                    # Highest where it crosses in front, on alternate sides, and low behind the ears.
+                    rise = 0.030 + 0.0118 * i + 0.024 * np.cos(a) * (1 - i / 9) - 0.030 * s * np.sin(a) * (1 - i / 9)
+                    wide = 1.02 - 0.034 * i ** 1.45 / 2.2
+                    path.append(v(np.sin(a) * 0.097 * look.wide * wide, 0.018 - np.cos(a) * 0.111 * wide, rise))
+                turns.append(strand(path, 0.0100, 0.0100))
+        wound = cut(union(base, *turns, k=0.0012), ellipsoid((0, -0.110, -0.030), (0.080, 0.070, 0.068)), above(-0.012, 0.16), k=0.004)
+        ears = mirrored(ellipsoid((0.086, 0.006, -0.026), (0.034, 0.028, 0.034)))
+        return {"cap": (cut(wound, ears, k=0.004), "scarf", "cloth")}
     if look.hat != "kepi":
         raise ValueError(f"no such hat: {look.hat}")
 
@@ -682,3 +764,28 @@ def expression(name: str, part: str, p: np.ndarray, look: Look, mouth: Mouth) ->
             out[:, 1] -= close * 0.0065
             out[:, 2] += close * np.where(lower, -0.0016, 0.0016)
     return out
+
+
+def earrings(look: Look) -> Field | None:
+    """A drop from each lobe, long enough to catch the lamp."""
+    if "earrings" not in look.extras:
+        return None
+    x, z = 0.0800 * (0.55 + 0.45 * look.wide), -0.034 * look.ear
+    drop = [ellipsoid((x, 0.004, z), (0.0040, 0.0040, 0.0040)), capsule((x, 0.004, z), (x + 0.001, 0.004, z - 0.018), 0.0014),
+            ellipsoid((x + 0.001, 0.004, z - 0.026), (0.0052, 0.0052, 0.0100))]
+    return mirrored(union(*drop, k=0.001))
+
+
+def headscarf(look: Look) -> Field:
+    """Silk, close round the face and gathered under the chin; the rest of it lies on the shoulders."""
+    scalp, fl = bare(look), look.long
+
+    def folds(p):
+        a = np.arctan2(p[..., 0], p[..., 2] + 0.02)
+        return 0.0022 * np.sin(a * 9 + p[..., 1] * 60) * smooth((p[..., 1] + 0.07) / 0.05)
+
+    hood = union(grow(scalp, 0.017), ellipsoid((0, 0.030, 0.020), (0.098 * look.wide, 0.104, 0.106)), capsule((0, 0.012, -0.050), (0, 0.004, -0.150), 0.084, 0.074), k=0.022)
+    open_ = ellipsoid((0, -0.120, -0.026 * fl), (0.0625 * look.wide, 0.085, 0.082 * fl))
+    hem = strand([v(np.sin(a) * 0.0640 * look.wide, -0.066 + 0.018 * (1 - np.cos(a)) * 0.5 + 0.012 * abs(np.sin(a)), -0.026 * fl + np.cos(a) * 0.0840 * fl) for a in np.linspace(-np.pi, np.pi, 26)], 0.0070, 0.0070)
+    f = union(cut(hood, open_, k=0.006), hem, k=0.004)
+    return lambda p: f(p) + folds(p)

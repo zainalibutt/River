@@ -1,0 +1,262 @@
+.fitting {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  background: #0b0708;
+  color: #eadfcb;
+  animation: enter 0.5s ease-out;
+}
+.fitting button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.fitting button:focus-visible {
+  outline: 2px solid #e9c27d;
+  outline-offset: 3px;
+}
+.glass {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.glass:active {
+  cursor: grabbing;
+}
+.shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent 56%, rgb(10 6 7 / 82%) 78%, rgb(10 6 7 / 94%)),
+    linear-gradient(0deg, rgb(10 6 7 / 46%), transparent 22%);
+}
+.panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 540px;
+  padding: 84px 72px 64px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+.panel header p {
+  margin: 0 0 10px;
+  font-size: 13px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: #d9b275;
+}
+.panel h2 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  font-size: 38px;
+  line-height: 1.12;
+}
+.who,
+.rails {
+  display: flex;
+  gap: 28px;
+}
+.who button,
+.rails button {
+  border: 0;
+  padding: 8px 0;
+  background: none;
+  color: #a4957d;
+  border-bottom: 1px solid transparent;
+}
+.who button {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 28px;
+}
+.rails {
+  border-bottom: 1px solid rgb(234 223 203 / 16%);
+}
+.rails button {
+  font-size: 18px;
+  letter-spacing: 0.03em;
+  margin-bottom: -1px;
+}
+.who button:hover,
+.rails button:hover {
+  color: #eadfcb;
+}
+.who button[aria-pressed="true"],
+.rails button[aria-selected="true"] {
+  color: #f6ead2;
+  border-bottom-color: #e0b25c;
+}
+.choices {
+  display: grid;
+  gap: 28px;
+  align-content: start;
+  flex: 1;
+}
+.choices fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.choices legend {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 14px;
+  font-size: 16px;
+  color: #b9a88c;
+}
+.choices legend span {
+  color: #eadfcb;
+}
+.names {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 24px;
+}
+.names button {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid rgb(234 223 203 / 12%);
+  background: none;
+  text-align: left;
+  font-size: 20px;
+  color: #b3a48b;
+}
+.names button:hover {
+  color: #f6ead2;
+}
+.names button[aria-pressed="true"] {
+  color: #f6ead2;
+  border-bottom-color: #e0b25c;
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.tone,
+.cloth {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: var(--tone);
+  box-shadow: 0 0 0 1px rgb(234 223 203 / 24%);
+}
+.tone {
+  border-radius: 50%;
+}
+/* A cutting from the bolt: a weave across it and a pinked edge. */
+.cloth {
+  height: 54px;
+  background:
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 7%) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(-45deg, rgb(0 0 0 / 14%) 0 1px, transparent 1px 3px),
+    linear-gradient(155deg, rgb(255 255 255 / 16%), transparent 55%), var(--tone);
+  box-shadow: none;
+  clip-path: polygon(
+    0 6%,
+    7% 0,
+    14% 6%,
+    21% 0,
+    28% 6%,
+    35% 0,
+    42% 6%,
+    50% 0,
+    58% 6%,
+    65% 0,
+    72% 6%,
+    79% 0,
+    86% 6%,
+    93% 0,
+    100% 6%,
+    100% 94%,
+    93% 100%,
+    86% 94%,
+    79% 100%,
+    72% 94%,
+    65% 100%,
+    58% 94%,
+    50% 100%,
+    42% 94%,
+    35% 100%,
+    28% 94%,
+    21% 100%,
+    14% 94%,
+    7% 100%,
+    0 94%
+  );
+  opacity: 0.82;
+}
+.cloth:hover,
+.cloth[aria-pressed="true"] {
+  opacity: 1;
+}
+.cloth[aria-pressed="true"] {
+  transform: translateY(-7px);
+}
+.tone[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 3px #0b0708,
+    0 0 0 5px #e0b25c;
+}
+.note {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #9d8f78;
+}
+.panel footer {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+}
+.panel footer button {
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 18px;
+  color: #b9a88c;
+  white-space: nowrap;
+}
+.panel footer button:hover {
+  color: #f6ead2;
+}
+.panel footer .keep {
+  padding: 0 26px;
+  border-radius: 3px;
+  background: #d9ab58;
+  color: #1a1009;
+  font-weight: 600;
+}
+.panel footer .keep:hover {
+  background: #ecc174;
+  color: #1a1009;
+}
+.hint {
+  position: absolute;
+  left: 64px;
+  bottom: 40px;
+  margin: 0;
+  font-size: 16px;
+  color: #a4957d;
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fitting {
+    animation: none;
+  }
+}

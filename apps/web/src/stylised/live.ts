@@ -164,17 +164,17 @@ export class LiveTable {
   /** When a seat can next do something with its hands. The viewer's cards go down before anything else is picked up. */
   private ready(now: number, seat: number): number {
     if (seat === HERO) {
-      const look = this.state.hand.findLast((act) => act.kind === 'look')
+      // They have made up their mind without the look they were about to take.
+      const hand = this.state.hand.filter((act) => act.kind !== 'look' || act.at <= now)
+      if (hand.length < this.state.hand.length) {
+        this.state = { ...this.state, hand }
+        this.version++
+      }
+      const look = hand.findLast((act) => act.kind === 'look')
       if (look?.kind === 'look' && look.until + LIFTED.down > now) {
-        if (look.at > now) {
-          // They have made up their mind without looking.
-          this.state = { ...this.state, hand: this.state.hand.filter((act) => act !== look) }
-          this.version++
-        } else {
-          const until = Math.min(look.until, Math.max(now, look.at + LIFTED.up))
-          if (until < look.until) this.lower(look, until)
-          this.free.set(HERO, Math.max(this.free.get(HERO) ?? 0, until + LIFTED.down + 0.05))
-        }
+        const until = Math.min(look.until, Math.max(now, look.at + LIFTED.up))
+        if (until < look.until) this.lower(look, until)
+        this.free.set(HERO, Math.max(this.free.get(HERO) ?? 0, until + LIFTED.down + 0.05))
       }
     }
     return Math.max(now, this.clear, this.free.get(seat) ?? 0)

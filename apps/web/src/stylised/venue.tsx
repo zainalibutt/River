@@ -2,21 +2,23 @@
 
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import type { Card } from '@river/engine'
-import { type RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { type RefObject, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { HoleSeat, SeatChips } from '@/components/river-venue-scene'
 import type { AnimationCue } from '@/lib/animation'
 import type { ChipMoment } from '@/lib/chip-flow'
+import { ArrivalShot, Arriving, firstArrival } from './arriving'
 import { type Clock, fetchCast } from './character'
 import { boardUp } from './dealing'
 import { Dressing } from './dressing'
 import { TableFeed } from './feed'
 import { Filming, type View } from './lens'
+import { PRINTED } from './light'
 import { placeOf } from './live'
 import { RISE } from './motion'
 import { FELT } from './rig'
 import { Soundtrack } from './soundtrack'
-import { arrange, HERO, HERO_AT, risenAt, SEATS } from './stage'
+import { arrange, companyOf, HERO, HERO_AT, risenAt, SEATS } from './stage'
 import { NightTable } from './table'
 import type { Mood } from './train'
 
@@ -37,6 +39,8 @@ interface Props {
   heldPeeks?: readonly number[] | undefined
   /** The viewer's own two, which only the viewer's client is ever sent. */
   own?: readonly Card[] | undefined
+  /** Whether the table is waiting for the viewer. */
+  turn?: boolean | undefined
   chipMoments?: readonly ChipMoment[] | undefined
   board?: readonly Card[] | undefined
   seatChips?: readonly SeatChips[] | undefined
@@ -44,6 +48,8 @@ interface Props {
   sittableSeats?: readonly number[] | undefined
   onSit?: ((seat: number) => void) | undefined
   onFelt?: ((felt: FeltNews) => void) | undefined
+  /** Which table this is, which decides who has turned up at it. */
+  room?: string | undefined
 }
 
 const NONE: readonly number[] = []
@@ -194,7 +200,7 @@ function Room({
     <>
       <NightTable state={state} clock={clock} occupied={places} mood={mood} />
       <Filming hand={state.hand} clock={clock} still={still} mood={mood} view={view} />
-      <Soundtrack hand={state.hand} clock={clock} />
+      <Soundtrack hand={state.hand} clock={clock} mood={mood} />
       <Plates seatIds={seatIds} seatRefs={seatRefs} heroSeat={heroSeat} clock={clock} up={up} />
       {sittableSeats.map((seat) => {
         const at = SEATS[placeOf(seat, heroSeat, seats) ?? -1]
@@ -215,11 +221,32 @@ function Room({
 export function NightTrainVenue(props: Props) {
   const [still, setStill] = useState(false)
   const [turned, setTurned] = useState(false)
+  // Somebody at the glass cannot see the table: it goes on, but is drawn no larger than it need be.
+  const [away, setAway] = useState(false)
+  const [way, setWay] = useState<'none' | 'loading' | 'in'>(() =>
+    firstArrival() ? 'loading' : 'none',
+  )
+  const arrived = useCallback(() => setWay('none'), [])
+  // Nobody misses a hand for a view: once they have cards, they are in their chair.
+  const dealt = (props.own?.length ?? 0) > 0
+  useEffect(() => {
+    if (dealt) arrived()
+  }, [dealt, arrived])
   const view = useRef<View>({ turned: false, home: () => {}, changed: setTurned })
   // The carriage is set for this many at the table, and built again if that changes.
   const others = Math.max(1, props.seatIds.length - 1)
-  arrange(others)
-  useEffect(fetchCast, [])
+  const room = props.room ?? ''
+  const hero = props.heroSeat ?? null
+  const who = useMemo(() => {
+    const [company, seats] = [companyOf(room), others + 1]
+    // The people are the seats', and the chairs count from the viewer's own.
+    return Array.from(
+      { length: others },
+      (_, place) => company[hero === null ? place : (hero + 1 + place) % seats] ?? 'sato',
+    )
+  }, [room, hero, others])
+  arrange(others, who)
+  useEffect(() => fetchCast(who), [who])
   useEffect(() => {
     const query = window.matchMedia('(prefers-reduced-motion: reduce)')
     const read = () => setStill(query.matches)
@@ -230,26 +257,35 @@ export function NightTrainVenue(props: Props) {
   return (
     <>
       <Canvas
-        className="river-venue"
+        className="river-venue over-shoulder"
         // The stage around it is scaled to the window; its own layout size is the one to fill.
         resize={{ offsetSize: true }}
         shadows
-        dpr={[1, 1.5]}
+        dpr={away ? 0.1 : [1, 1.5]}
         gl={{
           antialias: true,
           powerPreference: 'high-performance',
-          toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 0.94,
+          ...PRINTED,
         }}
         onCreated={(state) => {
           if (process.env.NODE_ENV !== 'production') Object.assign(window, { riverScene: state })
         }}
       >
         <Suspense fallback={null}>
-          <Room key={others} {...props} still={still} view={view} />
+          <Room key={who.join()} {...props} still={still} view={view} />
+          {way === 'none' ? null : <ArrivalShot onStart={() => setWay('in')} onDone={arrived} />}
         </Suspense>
       </Canvas>
-      <Dressing turned={turned} onHome={() => view.current.home()} />
+      {way === 'none' ? (
+        <Dressing
+          turned={turned}
+          onHome={() => view.current.home()}
+          called={props.turn ?? false}
+          onAway={setAway}
+        />
+      ) : (
+        <Arriving started={way === 'in'} onDone={arrived} />
+      )}
     </>
   )
 }

@@ -11,7 +11,7 @@ import { TABLE } from './stage'
 
 export const HALF = 3.15
 export const FAR = -1.95
-export const NEAR = 2.35
+export const NEAR = 3.1
 export const SILL = 0.98
 export const HEAD = 1.98
 /** The bar along the right-hand end: how far along the wall, its top, its shelves and its cornice. */
@@ -30,7 +30,7 @@ type Surface = 'wood' | 'trim' | 'brass' | 'velvet' | 'leather' | 'cloth'
 type Parts = Record<Surface, THREE.BufferGeometry[]>
 
 /** Lay the grain along a part's longest side, at one scale everywhere. */
-function grain(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+export function grain(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
   geometry.computeBoundingBox()
   const size = (geometry.boundingBox as THREE.Box3).getSize(new THREE.Vector3())
   const along = size.y > size.x && size.y > size.z ? 'y' : size.z > size.x ? 'z' : 'x'
@@ -48,7 +48,7 @@ function grain(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
 export const plain = (geometry: THREE.BufferGeometry) =>
   geometry.index === null ? geometry : geometry.toNonIndexed()
 
-function block(
+export function block(
   w: number,
   h: number,
   d: number,

@@ -13,6 +13,11 @@
   transform: translateX(-50%);
 }
 
+/* Seen over their own shoulder, the player has their cards where the menu would be. */
+.river-stage:has(.over-shoulder) .action-menu {
+  left: 42%;
+}
+
 .action-menu.ghosted {
   opacity: 0.6;
   transition: opacity 140ms var(--ease-out);

@@ -26,7 +26,7 @@ import {
 /** Every gesture of his starts this long before the act it belongs to. */
 export const LEAD = 0.35
 /** How long a pitched card is in the air, and how long it slides once it is down. */
-export const FLIGHT = 0.42
+export const FLIGHT = 0.45
 
 /** Seconds from one pitched card to the next: brisk, and never so fast at a full table that it blurs. */
 export const pitchEvery = (): number => Math.min(0.19, 2.8 / (2 * (SEATS.length + 1)))

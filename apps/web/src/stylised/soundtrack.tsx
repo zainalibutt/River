@@ -3,15 +3,32 @@
 import { useFrame } from '@react-three/fiber'
 import { type RefObject, useEffect, useMemo, useRef } from 'react'
 import { tableSound } from '@/lib/table-sound'
+import { OUTSIDE, room } from './acoustics'
+import { startBand } from './band'
 import type { Clock } from './character'
 import { due, type Hit, score, startTrain } from './sound'
 import type { Act } from './stage'
+import type { Mood } from './train'
 import { sound, type Voice } from './voices'
 
 const made = (effect: Hit['effect']): effect is `made:${Voice}` => effect.startsWith('made:')
 
-/** Plays the hand's sounds as the clock passes them, and keeps the train running underneath. */
-export function Soundtrack({ hand, clock }: { hand: readonly Act[]; clock: RefObject<Clock> }) {
+/** How loud the record is: under everything, and lower still while a big hand is played out. */
+const RECORD = 0.3
+
+/**
+ * Plays the hand's sounds as the clock passes them, in the room they are made in, and keeps the train
+ * running and the record turning underneath.
+ */
+export function Soundtrack({
+  hand,
+  clock,
+  mood,
+}: {
+  hand: readonly Act[]
+  clock: RefObject<Clock>
+  mood?: RefObject<Mood> | undefined
+}) {
   const hits = useMemo(() => score(hand), [hand])
   const last = useRef<number | null>(null)
   const stop = useRef<(() => void) | null>(null)
@@ -34,22 +51,32 @@ export function Soundtrack({ hand, clock }: { hand: readonly Act[]; clock: RefOb
     const now = clock.current.now
     if (stop.current === null) {
       const out = tableSound.output()
-      if (out !== null)
-        stop.current = startTrain(
-          out.context,
-          out.master,
-          1,
-          () => tableSound.isMuted() || document.visibilityState === 'hidden',
-        )
+      if (out !== null) {
+        const quiet = () => tableSound.isMuted() || document.visibilityState === 'hidden'
+        const stops = [
+          startTrain(out.context, out.master, 1, quiet),
+          startBand(
+            out.context,
+            out.master,
+            quiet,
+            () => RECORD * (1 - 0.65 * (mood?.current.dim ?? 0)) * (1 - 0.85 * OUTSIDE.value),
+          ),
+        ]
+        stop.current = () => {
+          for (const end of stops) end()
+        }
+      }
     }
     const from = last.current ?? now
     last.current = now
     const out = tableSound.output()
     const heard = out !== null && out.context.state === 'running' && !tableSound.isMuted()
     for (const hit of due(hits, from, now)) {
-      if (!made(hit.effect)) tableSound.play(hit.effect, hit.volume)
-      else if (heard)
-        sound(out.context, out.master, hit.effect.slice(5) as Voice, out.context.currentTime, {
+      if (!heard) continue
+      const { near } = room(out.context, out.master)
+      if (!made(hit.effect)) tableSound.play(hit.effect, hit.volume, near)
+      else
+        sound(out.context, near, hit.effect.slice(5) as Voice, out.context.currentTime, {
           volume: hit.volume,
           pan: hit.pan,
           length: hit.length,

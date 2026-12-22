@@ -53,13 +53,15 @@ def decimate(ob, faces: int):
             bpy.ops.object.modifier_apply(modifier=m.name)
 
 
-def build_person(look: Look, detail: float = 1.0, faceted: bool = False, at=(0, 0, 0), turn=0.0, cloth_detail=None, faceted_finishes=()):
-    """`faceted_finishes` names the finishes cut into flat planes, at `cloth_detail`, whatever the rest does."""
+def build_person(look: Look, detail: float = 1.0, faceted: bool = False, at=(0, 0, 0), turn=0.0, cloth_detail=None, faceted_finishes=(), keep=None):
+    """`faceted_finishes` names the finishes cut into flat planes, at `cloth_detail`, whatever the rest does. `keep` says which parts to make."""
     info, parts = person(look)
     root = bpy.data.objects.new(look.name, None)
     bpy.context.scene.collection.objects.link(root)
     made = []
     for part in parts:
+        if keep is not None and not keep(part.name):
+            continue
         try:
             points, quads = surface(part.field, part.low, part.high, part.step)
         except ValueError as error:
@@ -72,7 +74,8 @@ def build_person(look: Look, detail: float = 1.0, faceted: bool = False, at=(0, 
         ob.data.polygons.foreach_set("use_smooth", [not flat] * len(ob.data.polygons))
         ob.parent = root
         made.append((part, ob))
-    made += [(None, ob) for ob in eyes(look, info, root, faceted)]
+    if keep is None or keep("head"):
+        made += [(None, ob) for ob in eyes(look, info, root, faceted)]
     root.location, root.rotation_euler = at, (0, 0, turn)
     return root, info, made
 

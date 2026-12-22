@@ -39,9 +39,9 @@ export const ROOM = {
   right: 2.4,
   bar: 1.8,
   back: -1.72,
-  front: 2.2,
+  front: 2.85,
   low: 0.95,
-  high: 2.2,
+  high: 2.3,
 }
 const [FLAT, STEEP] = [0.06, 1.2]
 /** Pixels dragged, as an angle. */

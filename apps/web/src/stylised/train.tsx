@@ -19,6 +19,7 @@ import {
   SILL,
 } from './carriage'
 import type { Clock } from './character'
+import { FACE, LAMP } from './light'
 import { FELT } from './rig'
 import { Smoke } from './smoke'
 import { HERO, HERO_AT, SEATS } from './stage'
@@ -248,6 +249,8 @@ function useDimmer(mood: RefObject<Mood> | undefined) {
       light.intensity = light.userData.base * (1 - 0.62 * dim)
     })
     scene.environmentIntensity = 1 - 0.5 * dim
+    FACE.value = 1 - 0.25 * dim
+    LAMP.value.set(0, 1.42, 0)
   })
   return room
 }
@@ -305,7 +308,7 @@ export function Train({
   useEffect(() => {
     scene.background = new THREE.Color('#05070c')
     // The far side of the room is seen through all the smoke between.
-    scene.fog = new THREE.Fog('#1f1716', 1.5, 8.5)
+    scene.fog = new THREE.Fog('#241a1b', 2.2, 11)
     return () => {
       scene.fog = null
     }
@@ -356,10 +359,12 @@ export function Train({
         />
       </Environment>
       <group ref={room}>
-        <hemisphereLight args={['#33466e', '#3c2118', 0.26]} />
-        <pointLight position={[0, 1.75, 1.75]} intensity={1.4} decay={1.4} color="#ffe6cc" />
-        <directionalLight position={[-2.2, 2.6, -4]} intensity={1.5} color="#7ea2f0" />
-        <pointLight position={[-1.95, 1.65, -1.35]} intensity={1.1} color="#ff9a4d" />
+        <hemisphereLight args={['#3a4f7c', '#4a2a1c', 0.36]} />
+        <pointLight position={[0, 1.9, 2.5]} intensity={0.9} decay={1.4} color="#ffe6cc" />
+        <directionalLight position={[-2.2, 2.6, -4]} intensity={2.1} color="#7ea2f0" />
+        <pointLight position={[-2.5, 1.75, -1.2]} intensity={2.6} color="#ff9a4d" />
+        <pointLight position={[-2.4, 1.75, 2.1]} intensity={2.2} color="#ff9a4d" />
+        <pointLight position={[2.4, 1.75, 2.1]} intensity={2.2} color="#ff9a4d" />
         <pointLight position={[2.72, 2.0, -1.05]} intensity={1.5} color="#ffa04f" />
         <Lamps clock={clock} />
       </group>
@@ -420,6 +425,7 @@ export function Train({
       {[FAR - 0.05, NEAR + 0.05].map((z) => (
         <mesh
           key={z}
+          userData={{ pane: z > 0 ? 'near' : 'far' }}
           material={made.country}
           position={[0, (SILL + HEAD) / 2, z]}
           rotation-y={z > 0 ? Math.PI : 0}

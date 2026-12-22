@@ -8,7 +8,6 @@
 
 import { STREET, streetOf } from './dealing'
 import { RISE, risen } from './motion'
-import { FELT } from './rig'
 import {
   type Act,
   contact,
@@ -16,8 +15,6 @@ import {
   fromSeat,
   HERO,
   HERO_AT,
-  LAYOUT,
-  PLACE,
   SEATS,
   type Spot,
   standsFor,
@@ -40,20 +37,13 @@ export interface Frame extends Shot {
 }
 
 /** Behind the viewer's own player and over their left shoulder. */
-const SHORT_CHAIR: Shot = { at: [-0.42, 1.77, 2.06], aim: [-0.02, 0.87, -0.24], fov: 54 }
-const LONG_CHAIR: Shot = { at: [-0.42, 1.88, 2.18], aim: [-0.01, 0.83, -0.36], fov: 59 }
-/** The viewer's own view, as the carriage is set now. */
-export const chair = (): Shot => (LAYOUT.others > 6 ? LONG_CHAIR : SHORT_CHAIR)
+const HOME: Shot = { at: [-0.34, 2.12, 2.2], aim: [0, 0.8, -0.2], fov: 58 }
+/** The viewer's own view of the whole table. */
+export const chair = (): Shot => HOME
 const CARDS: Shot = { at: [0, 1.42, 0.95], aim: [0, 0.78, -0.06], fov: 44 }
 const TABLE_EDGE: Shot = { at: [0.1, 1.44, 0.98], aim: [0.02, 0.82, -0.4], fov: 52 }
 /** Low over the felt, the board filling the middle of the picture. */
 const RIVER: Shot = { at: [0.06, 1.12, 0.7], aim: [0, 0.8, -0.04], fov: 34 }
-
-/** Leaning in past their own ear, to what only they can see. */
-const ownCards = (): Shot => {
-  const [x, , z] = fromSeat(HERO, PLACE.cards.x, FELT, PLACE.cards.z)
-  return { at: [x - 0.21, 1.3, z + 0.52], aim: [x + 0.005, 0.81, z - 0.01], fov: 34 }
-}
 
 const lift = ([x, y, z]: Spot, up: number): Spot => [x, y + up, z]
 
@@ -77,10 +67,10 @@ export interface Cue {
   move?: number
   /** How far out of their chair whoever it is about has got, 0 to 1: the camera goes up with them. */
   risen?: (t: number) => number
-  /** Asked for by the viewer themselves, so it may come while they decide. */
-  asked?: boolean
   /** The same for whoever else is in the picture: it makes room for them, and stays sharp on its own. */
   beside?: (t: number) => number
+  /** The tops of the heads of everybody who has gone all in, as high as they have got. */
+  heads?: (t: number) => readonly Spot[]
 }
 
 const MOVE = 1.1
@@ -121,6 +111,8 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
   const standers = [
     ...new Set(hand.flatMap((act) => (act.kind === 'allin' ? [act.seat] : []))),
   ].filter((seat) => seat !== HERO)
+  const crowd = standers.map((seat) => ({ up: onFeet(seat), at: fromSeat(seat, 0, 0, 0) }))
+  const heads = (t: number) => crowd.map(({ up, at }): Spot => [at[0], CROWN + up(t) * RISE, at[2]])
   const nextBoard = (t: number) => hand.find((act) => act.kind === 'board' && act.at > t)
   const everybody = standers.map(onFeet)
   const anybody = (t: number) => Math.max(0, ...everybody.map((up) => up(t)))
@@ -145,9 +137,7 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
     })
   }
   for (const act of hand) {
-    if (act.kind === 'look')
-      cues.push({ from: act.at, to: act.until, shot: ownCards(), far: 1, move: 0.6, asked: true })
-    else if (act.kind === 'board')
+    if (act.kind === 'board')
       cues.push({
         from: act.at - 0.3,
         to: act.at + STREET[streetOf(act.from)].done + 0.9,
@@ -221,16 +211,15 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
       // From behind the viewer on their feet, a shot of the table is taken from further round them.
       const { at } = cue.shot
       const behind = [CARDS, TABLE_EDGE, RIVER].includes(cue.shot)
-      if (!behind || !up.some((s) => cue.from >= s.up && cue.from < s.down)) return cue
+      if (!behind || !up.some((s) => cue.from >= s.up && cue.from < s.down))
+        return { ...cue, heads }
       return {
         ...cue,
+        heads,
         shot: { ...cue.shot, at: [at[0] - ASIDE * 1.5, at[1] + 0.2, at[2]] as Spot },
       }
     })
-    .filter(
-      (cue) =>
-        cue.asked === true || busy.every(([from, to]) => cue.to + MOVE < from || cue.from > to),
-    )
+    .filter((cue) => busy.every(([from, to]) => cue.to + MOVE < from || cue.from > to))
     .sort((a, b) => a.from - b.from)
 }
 
@@ -248,18 +237,129 @@ const blend = (a: Spot, b: Spot, k: number): Spot => [
  * The camera at a moment. With `still`, it is the chair and nothing else, whatever happens.
  * During `calm` spans (the viewer deciding) even the carriage's sway is held off.
  */
+/** The top of a seated head, above the floor, hair and all. */
+const CROWN = 1.35
+/** How much of the half-height of the picture a head may use, and how far the picture gives way for one. */
+const [ROOF, NOD, WIDEN] = [0.9, 0.2, 14]
+
+/** How far, as an angle, the highest of the heads in the picture is over the top of it. */
+function over(shot: Frame, heads: readonly Spot[]): number {
+  const to = shot.aim.map((value, i) => value - (shot.at[i] ?? 0))
+  const [dx = 0, dy = 0, dz = 0] = to
+  const flat = Math.max(0.01, Math.hypot(dx, dz))
+  const pitch = Math.atan2(dy, flat)
+  const half = (shot.fov * Math.PI) / 360
+  let most = 0
+  for (const head of heads) {
+    const [x, y, z] = [head[0] - shot.at[0], head[1] - shot.at[1], head[2] - shot.at[2]]
+    const ahead = (x * dx + z * dz) / flat
+    const side = Math.abs(x * dz - z * dx) / flat
+    if (ahead < 0.4) continue
+    // Let go gradually as it leaves by the side.
+    const seen = 1 - ease((side / ahead / Math.tan(half) / WIDE - 0.95) / 0.45)
+    const above = Math.atan2(y, ahead) - pitch
+    most = Math.max(most, seen * (above - Math.atan(ROOF * Math.tan(half))))
+  }
+  return most
+}
+const WIDE = 16 / 9
+
+/** Looks up by that much, as far as is comfortable, and opens the lens for the rest. */
+function givingWay(shot: Frame, by: number): Frame {
+  if (by <= 0) return shot
+  const [dx, dy, dz] = [0, 1, 2].map((i) => (shot.aim[i] ?? 0) - (shot.at[i] ?? 0)) as Spot3
+  const flat = Math.hypot(dx, dz)
+  const nod = NOD * Math.tanh((by * 0.7) / NOD)
+  const open = Math.min(WIDEN, ((by - nod) * 360) / Math.PI)
+  const y = shot.at[1] + flat * Math.tan(Math.atan2(dy, flat) + nod)
+  return { ...shot, aim: [shot.aim[0], y, shot.aim[2]], fov: shot.fov + open }
+}
+type Spot3 = [number, number, number]
+
 /** How near a head the camera may come on its way past, and how high above the floor the middle of a seated one is. */
 export const BERTH = 0.35
 const HEADS = 1.24
 
 /** Over the top of anybody it would otherwise go through, by as much as it has to and no more. */
-export function overHeads([x, y, z]: Spot, w = 1): Spot {
+export function overHeads([x, y, z]: Spot): Spot {
   let up = y
   for (const head of [...SEATS, HERO_AT, DEALER]) {
     const off = Math.hypot(x - head.x, z - head.z)
     if (off < BERTH) up = Math.max(up, HEADS + Math.sqrt(BERTH ** 2 - off ** 2))
   }
-  return [x, y + (up - y) * w, z]
+  return [x, up, z]
+}
+
+/**
+ * Part of the way from one shot to another, turning as a camera on a stand would. The point it looks at
+ * does not travel in a straight line: from one side of the table to the other that would take it through
+ * the lens. Bearings are from the conductor, so it always goes round by way of him and never over the
+ * viewer's own head.
+ */
+function turnTo(from: Shot, to: Shot, k: number): Shot {
+  const look = ({ at, aim }: Shot) => {
+    const [x, y, z] = [aim[0] - at[0], aim[1] - at[1], aim[2] - at[2]]
+    return [Math.atan2(x, -z), Math.atan2(y, Math.hypot(x, z)), Math.hypot(x, y, z)] as Spot3
+  }
+  const [turn, tip, far] = blend(look(from), look(to), k)
+  const at = blend(from.at, to.at, k)
+  const flat = far * Math.cos(tip)
+  return {
+    at,
+    aim: [
+      at[0] + flat * Math.sin(turn),
+      at[1] + far * Math.sin(tip),
+      at[2] - flat * Math.cos(turn),
+    ],
+    fov: from.fov + (to.fov - from.fov) * k,
+  }
+}
+
+/** What the cues come to at a moment, and how far they are from the chair altogether. */
+function filmed(cues: readonly Cue[], t: number): { shot: Frame; away: number } {
+  const CHAIR = chair()
+  let shot: Frame = { ...CHAIR, focus: CHAIR.aim, blur: 0, dim: 0 }
+  let away = 0
+  for (const cue of cues) {
+    const move = cue.move ?? MOVE
+    const k = ease((t - cue.from) / move) * (1 - ease((t - cue.to) / MOVE))
+    if (k <= 0) continue
+    away = Math.max(away, k)
+    const own = cue.risen?.(t) ?? 0
+    const up = Math.max(own, cue.beside?.(t) ?? 0)
+    // Where this cue would have the camera if it were the only one, and then the way there.
+    const at = blend(CHAIR.at, lift(cue.shot.at, up * 0.2), cue.far)
+    const aim = blend(CHAIR.aim, lift(cue.shot.aim, up * 0.42), cue.far)
+    const fov = CHAIR.fov + (cue.shot.fov + up * 10 - CHAIR.fov) * cue.far
+    shot = {
+      ...turnTo(shot, { at, aim, fov }, k),
+      focus: blend(shot.focus, lift(cue.sharp ?? cue.shot.aim, own * RISE), k),
+      blur: shot.blur + ((cue.blur ?? 0) - shot.blur) * k,
+      dim: shot.dim + ((cue.dim ?? 0) - shot.dim) * k,
+    }
+  }
+  return { shot, away }
+}
+
+/** Half as long as the camera takes to make up its mind about a head, in seconds. */
+const MIND = 0.36
+/**
+ * Room for whoever has got up: if a head that is in the picture from side to side goes out of the top of
+ * it, the camera gives way. It is told what is coming and takes the middle of it, because a head can come
+ * into a swinging picture between one frame and the next.
+ */
+function roomAbove(cues: readonly Cue[], t: number): number {
+  const heads = cues[0]?.heads
+  if (heads === undefined || heads(t + MIND).length === 0) return 0
+  let [sum, weight] = [0, 0]
+  for (let i = -6; i <= 6; i++) {
+    const w = 1 + Math.cos((i / 7) * Math.PI)
+    const then = t + (i / 6) * MIND
+    const { shot, away } = filmed(cues, then)
+    weight += w
+    if (away > 0) sum += w * away * Math.min(0.6, over(shot, heads(then)))
+  }
+  return sum / weight
 }
 
 export function shotAt(
@@ -270,33 +370,14 @@ export function shotAt(
 ): Frame {
   const CHAIR = chair()
   if (still) return { ...CHAIR, focus: CHAIR.aim, blur: 0, dim: 0 }
-  let shot: Frame = { ...CHAIR, focus: CHAIR.aim, blur: 0, dim: 0 }
-  // Past the viewer's own ear is where they asked it to go.
-  let asked = 0
-  for (const cue of cues) {
-    const move = cue.move ?? MOVE
-    const k = ease((t - cue.from) / move) * (1 - ease((t - cue.to) / MOVE))
-    if (k <= 0) continue
-    const g = k * cue.far
-    if (cue.asked === true) asked = Math.max(asked, k)
-    const own = cue.risen?.(t) ?? 0
-    const up = Math.max(own, cue.beside?.(t) ?? 0)
-    shot = {
-      at: blend(shot.at, lift(cue.shot.at, up * 0.2), g),
-      aim: blend(shot.aim, lift(cue.shot.aim, up * 0.42), g),
-      fov: shot.fov + (cue.shot.fov + up * 10 - shot.fov) * g,
-      focus: blend(shot.focus, lift(cue.sharp ?? cue.shot.aim, own * RISE), k),
-      blur: shot.blur + ((cue.blur ?? 0) - shot.blur) * k,
-      dim: shot.dim + ((cue.dim ?? 0) - shot.dim) * k,
-    }
-  }
+  const shot = givingWay(filmed(cues, t).shot, roomAbove(cues, t))
   // The carriage moves under the chair: a few millimetres, and never a shake. While the viewer
   // decides it settles out over half a second and comes back the same way.
   const sway = calm.reduce(
     (k, [from, to]) => k * (1 - ease((t - from + 0.5) / 0.5) * (1 - ease((t - to) / 0.5))),
     1,
   )
-  const at = overHeads(shot.at, 1 - asked)
+  const at = overHeads(shot.at)
   return {
     ...shot,
     at: [

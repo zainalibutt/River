@@ -28,7 +28,7 @@ import {
 } from './motion'
 
 import { HeldSmoke } from './smoke'
-import type { Wardrobe } from './wardrobe'
+import { OWN as VIEWERS, type Wardrobe } from './wardrobe'
 
 interface Shape {
   /** Radius and height up one side, in centimetres. */
@@ -151,7 +151,7 @@ export const PATRONS: readonly Patron[] = [
     facing: 0.12,
     to: -4,
     manner: { ...idle, seed: 21, size: 0.8, posture: { smileR: 0.12, smileL: 0.1, tilt: 2 }, blinkEvery: 3.7, breath: 4.6, stance: 'smoker' },
-    worn: { build: 'quinn', jacket: 3, hair: 0, skin: 1 },
+    worn: { ...VIEWERS.quinn, jacket: 3, hair: 0, skin: 1 },
     carries: 'cigar',
     talk: mirroredKeys(GESTURES.chat),
     has: BAR_DRAW,
@@ -162,7 +162,7 @@ export const PATRONS: readonly Patron[] = [
     facing: Math.PI - 0.1,
     to: 6,
     manner: { ...idle, seed: 22, size: 0.75, posture: { smileL: 0.1, tilt: -2 }, blinkEvery: 4.4, breath: 5.1, stance: 'drinker' },
-    worn: { build: 'avery', jacket: 4, hair: 5, skin: 3 },
+    worn: { ...VIEWERS.avery, cut: 'slick', jacket: 4, hair: 5, skin: 3 },
     carries: 'tumbler',
     talk: mirroredKeys(GESTURES.chat),
     has: BAR_SIP,
@@ -235,6 +235,7 @@ function Patrons({ clock }: { clock: RefObject<Clock> }) {
         stands={STANDING}
         manner={who.manner}
         worn={who.worn}
+        upright
         carries={who.carries}
         lit={who.carries === 'cigar' ? lit : undefined}
       />

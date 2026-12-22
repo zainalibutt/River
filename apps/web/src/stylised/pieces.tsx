@@ -5,10 +5,10 @@ import type { Card } from '@river/engine'
 import { denominations } from '@river/engine'
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { cardFaceTexture } from '@/lib/card-faces'
 import type { Clock, Grip } from './character'
 import { fullness, handful, PLAQUES } from './chips'
 import { boarded, burnedAt, type Dealt, deckTop, pitched, pitchedAt } from './dealing'
+import { drawBack, drawBlank, drawFace, FACE } from './deck'
 import type { TableState } from './live'
 import { LIFTED } from './motion'
 import { FELT, type Push } from './rig'
@@ -409,50 +409,42 @@ function cardGeometry(): THREE.BufferGeometry {
 }
 
 /** River's card back: wine, with a fine brass lattice and a framed border. */
-function backTexture(): THREE.Texture {
+/** One side of a card, printed. */
+function printed(draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const canvas = document.createElement('canvas')
-  canvas.width = 256
-  canvas.height = 358
+  canvas.width = FACE.w
+  canvas.height = FACE.h
   const g = canvas.getContext('2d')
-  if (g !== null) {
-    g.fillStyle = '#f3ead9'
-    g.fillRect(0, 0, 256, 358)
-    g.fillStyle = '#5c1522'
-    g.fillRect(16, 16, 224, 326)
-    g.save()
-    g.beginPath()
-    g.rect(28, 28, 200, 302)
-    g.clip()
-    g.strokeStyle = '#a9743f'
-    g.lineWidth = 2.5
-    for (let i = -20; i < 40; i++) {
-      for (const way of [1, -1]) {
-        g.beginPath()
-        g.moveTo(i * 25, 0)
-        g.lineTo(i * 25 + way * 358, 358)
-        g.stroke()
-      }
-    }
-    g.restore()
-    g.strokeStyle = '#d6a860'
-    g.lineWidth = 4
-    g.strokeRect(27, 27, 202, 304)
-    g.fillStyle = '#5c1522'
-    g.beginPath()
-    g.arc(128, 179, 40, 0, Math.PI * 2)
-    g.fill()
-    g.stroke()
-    g.fillStyle = '#e8c27d'
-    g.font = '600 52px Georgia, serif'
-    g.textAlign = 'center'
-    g.textBaseline = 'middle'
-    g.fillText('R', 129, 182)
-  }
+  if (g !== null) draw(g)
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 8
+  texture.anisotropy = 16
   return texture
 }
+
+let woven: THREE.CanvasTexture | null = null
+/** The weave pressed into good card stock, which breaks up the lamp's reflection. */
+function linen(): THREE.CanvasTexture {
+  if (woven !== null) return woven
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 64
+  const g = canvas.getContext('2d')
+  if (g !== null) {
+    g.fillStyle = '#808080'
+    g.fillRect(0, 0, 64, 64)
+    for (let y = 0; y < 8; y++)
+      for (let x = 0; x < 8; x++) {
+        g.fillStyle = (x + y) % 2 ? '#a8a8a8' : '#585858'
+        g.fillRect(x * 8 + 1, y * 8 + 1, 6, 6)
+      }
+  }
+  woven = new THREE.CanvasTexture(canvas)
+  woven.wrapS = woven.wrapT = THREE.RepeatWrapping
+  woven.repeat.set(14, 20)
+  woven.anisotropy = 8
+  return woven
+}
+const STOCK = { roughness: 0.46, envMapIntensity: 0.3, bumpScale: 0.25 }
 
 /** For drawing only: a ten is written out, as the rest of the game writes it. */
 const parse = (code: string): Card =>
@@ -580,11 +572,11 @@ function boardAt(hand: readonly Act[], i: number, t: number): CardState | null {
 
 /** The viewer's own two, in the shade of their own hands: enough light of their own to be read there. */
 const read = new Map<string, THREE.MeshStandardMaterial>()
-function ownFace(code: string | undefined, back: THREE.Material): THREE.Material {
-  if (code === undefined) return back
+function ownFace(code: string | undefined, blank: THREE.Material): THREE.Material {
+  if (code === undefined) return blank
   let made = read.get(code)
   if (made === undefined) {
-    made = (faceOf(code, back) as THREE.MeshStandardMaterial).clone()
+    made = (faceOf(code, blank) as THREE.MeshStandardMaterial).clone()
     made.emissive = new THREE.Color('#fff1dc')
     made.emissiveMap = made.map
     made.emissiveIntensity = 0.42
@@ -600,10 +592,10 @@ function faceOf(code: string | undefined, back: THREE.Material): THREE.Material 
   const made =
     faces.get(code) ??
     new THREE.MeshStandardMaterial({
-      map: cardFaceTexture(parse(code)),
-      color: '#b9b4ac',
-      roughness: 0.6,
-      envMapIntensity: 0.25,
+      ...STOCK,
+      map: printed((g) => drawFace(g, parse(code))),
+      bumpMap: linen(),
+      color: '#c4bfb6',
     })
   faces.set(code, made)
   return made
@@ -622,19 +614,18 @@ export function Cards({
   latest.current = state
   const group = useRef<THREE.Group>(null)
   const geometry = useMemo(cardGeometry, [])
-  // The faces have a rank at one end only, and the viewer lifts the end nearest them.
-  const ours = useMemo(() => {
-    const turned = geometry.clone()
-    const uv = turned.getAttribute('uv')
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, 1 - uv.getX(i), 1 - uv.getY(i))
-    return turned
-  }, [geometry])
   const made = useMemo(() => {
     const back = new THREE.MeshStandardMaterial({
-      map: backTexture(),
-      color: '#c9c4bd',
-      roughness: 0.55,
-      envMapIntensity: 0.35,
+      ...STOCK,
+      map: printed(drawBack),
+      bumpMap: linen(),
+      color: '#d2cdc5',
+    })
+    const blank = new THREE.MeshStandardMaterial({
+      ...STOCK,
+      map: printed(drawBlank),
+      bumpMap: linen(),
+      color: '#c4bfb6',
     })
     const edge = new THREE.MeshStandardMaterial({ color: '#efe7d8', roughness: 0.7 })
     const cards: {
@@ -646,9 +637,8 @@ export function Cards({
       state: (t: number) => CardState | null,
       face: () => string | undefined,
       scale: number,
-      shape = geometry,
     ) => {
-      const mesh = new THREE.Mesh(shape, [back, back, edge])
+      const mesh = new THREE.Mesh(geometry, [back, back, edge])
       mesh.castShadow = true
       mesh.receiveShadow = true
       mesh.scale.setScalar(scale)
@@ -667,7 +657,6 @@ export function Cards({
             (seat === HERO ? latest.current.faces.own : undefined)?.[1 - which] ??
             latest.current.faces.shown[seat]?.[which],
           seat === HERO ? 1.5 : 1.2,
-          seat === HERO ? ours : geometry,
         )
     for (let i = 0; i < 5; i++)
       add(
@@ -681,17 +670,18 @@ export function Cards({
         () => undefined,
         1.2,
       )
-    return { cards, back, edge }
-  }, [geometry, ours])
+    return { cards, back, blank, edge }
+  }, [geometry])
   useEffect(
     () => () => {
       geometry.dispose()
-      ours.dispose()
-      made.back.map?.dispose()
-      made.back.dispose()
+      for (const side of [made.back, made.blank]) {
+        side.map?.dispose()
+        side.dispose()
+      }
       made.edge.dispose()
     },
-    [geometry, ours, made],
+    [geometry, made],
   )
   useLayoutEffect(() => {
     const parent = group.current
@@ -733,12 +723,14 @@ export function Cards({
       mesh.quaternion.setFromAxisAngle(up, s.yaw)
       mesh.quaternion.multiply(q.setFromAxisAngle(long, Math.PI * s.flip))
       const materials = mesh.material as THREE.Material[]
-      // A face is only ever put on a card the table has been shown.
-      materials[1] = !s.shown
-        ? made.back
-        : (s.raised ?? 0) > 0
-          ? ownFace(face(), made.back)
-          : faceOf(face(), made.back)
+      // A face is only ever put on a card this screen has been shown. Somebody checking theirs
+      // lifts plain stock: what is on it never reached this machine, and nor does a guess at it.
+      materials[1] =
+        (s.raised ?? 0) > 0
+          ? ownFace(s.shown ? face() : undefined, made.blank)
+          : s.shown
+            ? faceOf(face(), made.back)
+            : made.back
       if (mesh.morphTargetInfluences) {
         mesh.morphTargetInfluences[0] = s.peel
         mesh.morphTargetInfluences[1] = s.raised ?? 0

@@ -6,7 +6,17 @@
  * A recording has one length; a push has whatever length the arm gave it.
  */
 
-export type Voice = 'click' | 'slide' | 'rattle' | 'settle' | 'knock' | 'land' | 'whisk' | 'scrape'
+export type Voice =
+  | 'click'
+  | 'slide'
+  | 'rattle'
+  | 'settle'
+  | 'knock'
+  | 'land'
+  | 'whisk'
+  | 'scrape'
+  | 'flick'
+  | 'glide'
 
 export interface Sounding {
   volume: number
@@ -88,12 +98,21 @@ export function sound(
     source.start(when)
     source.stop(when + fall + 0.02)
   }
-  /** Two clay chips meeting: a tick, and two short notes that do not agree with each other. */
+  /**
+   * Two clay chips meeting: a tick, the notes of a small thick disc, which do not agree with each
+   * other, and under them the dull weight of it. No two chips are quite the same.
+   */
   const clay = (when: number, n: number, hard: number) => {
-    const pitch = 2500 + 1300 * wander(seed, n)
-    burst(when, 3600 + 900 * wander(seed + 1, n), 1.2, 0.5 * hard, 0.018)
-    ring(when, pitch, 0.13 * hard, 0.04)
-    ring(when, pitch * 1.47, 0.07 * hard, 0.026)
+    const size = 0.86 + 0.3 * wander(seed, n)
+    burst(when, 4300 + 1500 * wander(seed + 1, n), 0.9, 0.42 * hard, 0.011, 0.0006)
+    for (const [mode, share, falls] of [
+      [1980, 0.1, 0.05],
+      [3240, 0.12, 0.036],
+      [4710, 0.07, 0.026],
+      [6900, 0.03, 0.015],
+    ] as const)
+      ring(when, mode * size, share * hard * (0.7 + 0.6 * wander(seed + mode, n)), falls)
+    ring(when, 330 * size, 0.1 * hard, 0.03, 0.8)
   }
 
   let last = length
@@ -150,10 +169,33 @@ export function sound(
       last = 0.15
       break
     case 'land':
-      ring(at, 165, 0.2, 0.05, 0.8)
-      burst(at, 2100, 0.8, 0.4, 0.032)
-      last = 0.1
+      // A card on cloth: the flat of it, the air going out from under, and the felt taking it.
+      ring(at, 150, 0.2, 0.06, 0.75)
+      burst(at, 2100, 0.8, 0.34, 0.026)
+      burst(at + 0.004, 5200, 0.7, 0.1, 0.05)
+      burst(at + 0.012, 700, 0.8, 0.12, 0.06)
+      last = 0.14
       break
+    case 'flick': {
+      // Off the pack under a thumb: the edge catches, lets go, and springs flat.
+      burst(at, 3100, 1.4, 0.24, 0.02, 0.012)
+      burst(at + 0.022, 5600, 0.8, 0.5, 0.014, 0.0006)
+      ring(at + 0.022, 880, 0.05, 0.02, 0.7)
+      burst(at + 0.036, 2500, 1, 0.2, 0.03)
+      last = 0.12
+      break
+    }
+    case 'glide': {
+      // Low over the felt, turning as it goes.
+      const { band } = burst(at, 3400, 0.8, 0.16, length * 0.7, length * 0.3)
+      band.frequency.setValueAtTime(4600, at)
+      band.frequency.linearRampToValueAtTime(2300, at + length)
+      const flutter = burst(at, 1500, 2.4, 0.07, length * 0.6, length * 0.35)
+      flutter.band.frequency.setValueAtTime(1900, at)
+      flutter.band.frequency.linearRampToValueAtTime(1200, at + length)
+      last = length * 1.1
+      break
+    }
     case 'whisk': {
       const { band } = burst(at, 1400, 1.1, 0.4, length, length * 0.35)
       band.frequency.setValueAtTime(1300, at)
