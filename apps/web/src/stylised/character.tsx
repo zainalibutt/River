@@ -73,6 +73,35 @@ function castMaterial(): THREE.MeshStandardMaterial {
   return material
 }
 
+/**
+ * Which way each point of an eye faces as part of a ball. The iris is modelled flat, and would otherwise
+ * catch the lamp all at once or not at all.
+ */
+function roundEyes(mesh: THREE.SkinnedMesh) {
+  if (mesh.geometry.getAttribute('orb') !== undefined) return
+  const { bones, boneInverses } = mesh.skeleton
+  const middles = bones.flatMap((bone, i) => {
+    const inverse = boneInverses[i]
+    if (!/^eye_[lr]$/.test(bone.name) || inverse === undefined) return []
+    const rest = inverse.clone().invert().premultiply(mesh.bindMatrixInverse)
+    return [new THREE.Vector3().setFromMatrixPosition(rest)]
+  })
+  const at = mesh.geometry.getAttribute('position')
+  const orb = new Float32Array(at.count * 3)
+  const point = new THREE.Vector3()
+  for (let i = 0; i < at.count; i++) {
+    point.fromBufferAttribute(at, i)
+    const middle = middles.reduce<THREE.Vector3 | null>(
+      (best, one) =>
+        best === null || one.distanceToSquared(point) < best.distanceToSquared(point) ? one : best,
+      null,
+    )
+    if (middle !== null) point.sub(middle)
+    point.normalize().toArray(orb, i * 3)
+  }
+  mesh.geometry.setAttribute('orb', new THREE.BufferAttribute(orb, 3))
+}
+
 /** Eyes take no shadow from the lids and brow round them, and give back a little light of their own: a set-in eye is otherwise a dark one. */
 function eyeMaterial(): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
@@ -81,13 +110,43 @@ function eyeMaterial(): THREE.MeshStandardMaterial {
     metalness: 0,
   })
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.faceLight = FACE
+    shader.uniforms.faceLamp = LAMP
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 orb;\nvarying vec3 vOrb;')
+      .replace(
+        '#include <skinnormal_vertex>',
+        `#include <skinnormal_vertex>
+        vec3 ball = orb;
+        #ifdef USE_SKINNING
+          ball = ( skinMatrix * vec4( ball, 0.0 ) ).xyz;
+        #endif
+        vOrb = normalMatrix * ball;`,
+      )
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <common>',
+      '#include <common>\nvarying vec3 vOrb;\nuniform float faceLight;\nuniform vec3 faceLamp;',
+    )
     // The white of an eye is not white: warmer and quieter than a shirt, or it is all anybody sees.
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>
       float white = smoothstep(0.35, 0.7, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));
       diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.745, 0.68), white);
-      totalEmissiveRadiance += diffuseColor.rgb * 0.24;`,
+      vec3 up = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz;
+      vec3 look = normalize( vViewPosition );
+      vec3 ball = normalize( vOrb );
+      float high = dot( ball, up );
+      // The lid and its lashes keep the lamp off the top of the eye, softly.
+      diffuseColor.rgb *= 1.0 - 0.45 * smoothstep( 0.08, 0.5, high );
+      totalEmissiveRadiance += diffuseColor.rgb * 0.24;
+      // The lamp itself, where it would be seen in a wet ball: it stays with the lamp when the eye turns.
+      vec3 lamp = normalize( ( viewMatrix * vec4( faceLamp, 1.0 ) ).xyz + vViewPosition );
+      float seen = dot( ball, normalize( lamp + look ) );
+      float glint = smoothstep( 0.988, 0.993, seen ) + 0.025 * smoothstep( 0.90, 0.99, seen );
+      // And the wet line along the lower lid.
+      float wet = smoothstep( -0.16, -0.36, high ) * ( 0.35 + 0.65 * smoothstep( 0.5, 0.95, seen ) );
+      totalEmissiveRadiance += ( vec3( 1.0, 0.9, 0.76 ) * glint * 0.95 + vec3( 0.9, 0.8, 0.72 ) * wet * 0.16 ) * faceLight;`,
     )
   }
   material.customProgramCacheKey = () => 'river-eyes'
@@ -198,6 +257,7 @@ export function Character({
       if (DRESSED in mesh.geometry.attributes) mesh.geometry = mesh.geometry.clone()
       if (mesh.name.endsWith('_eyes')) {
         eyes ??= eyeMaterial()
+        roundEyes(mesh)
         mesh.material = eyes
         mesh.frustumCulled = false
         return
@@ -383,6 +443,9 @@ export function Character({
 
   useFrame(() => {
     const pose = poseAt(manner, beats, looks, clock.current.now, stands)
+    const [aside, down] = fixing(manner.seed, clock.current.now)
+    pose.gy += aside
+    pose.gp += down
     if (carries !== undefined) {
       pose.drum = 0
       pose.hold = 1
@@ -550,6 +613,25 @@ export function Character({
 }
 
 const UP = THREE.Object3D.DEFAULT_UP
+
+/**
+ * Eyes that look at something are not painted on: every second or so they settle a hair's breadth from
+ * where they were, in a twentieth of a second, and are quite still in between. In degrees.
+ */
+export function fixing(seed: number, t: number): readonly [aside: number, down: number] {
+  const luck = (n: number, k: number) => {
+    const x = Math.sin(n * 12.9898 + k * 78.233 + seed * 37.719) * 43758.5453
+    return x - Math.floor(x)
+  }
+  const every = 0.95 + (seed % 7) * 0.06
+  const n = Math.floor(t / every)
+  const k = THREE.MathUtils.smoothstep(t - (n + 0.55 * luck(n, 3)) * every, 0, 0.05)
+  const from = (i: number, way: number) => (luck(i, way) - 0.5) * (way === 1 ? 2.2 : 1.3)
+  return [
+    THREE.MathUtils.lerp(from(n - 1, 1), from(n, 1), k),
+    THREE.MathUtils.lerp(from(n - 1, 2), from(n, 2), k),
+  ]
+}
 const FORWARD = new THREE.Vector3(0, 0, 1)
 /** From the middle of the palm down to the top of what it passes over. */
 const PALM = 0.014

@@ -42,8 +42,8 @@ const HOME: Shot = { at: [-0.34, 2.12, 2.2], aim: [0, 0.8, -0.2], fov: 58 }
 export const chair = (): Shot => HOME
 const CARDS: Shot = { at: [0, 1.42, 0.95], aim: [0, 0.78, -0.06], fov: 44 }
 const TABLE_EDGE: Shot = { at: [0.1, 1.44, 0.98], aim: [0.02, 0.82, -0.4], fov: 52 }
-/** Low over the felt, the board filling the middle of the picture. */
-const RIVER: Shot = { at: [0.06, 1.12, 0.7], aim: [0, 0.8, -0.04], fov: 34 }
+/** A hand's height over the felt: the last card turns in front of the man who turns it. */
+const RIVER: Shot = { at: [0.36, 0.99, 0.52], aim: [0.05, 0.83, -0.24], fov: 38 }
 
 const lift = ([x, y, z]: Spot, up: number): Spot => [x, y + up, z]
 
@@ -52,6 +52,62 @@ const player = (seat: number): Shot => ({
   aim: fromSeat(seat, -0.03, 1.11, 0.1),
   fov: 40,
 })
+
+/** Whoever has taken a big pot, from below their own eyes and across what they have won. */
+const champion = (seat: number): Shot => ({
+  at: fromSeat(seat, 0.44, 1.13, 1.44),
+  aim: fromSeat(seat, -0.02, 1.08, 0.12),
+  fov: 37,
+})
+
+/**
+ * Two people and nobody else, for the whole hand: both of them in one picture, from the side of the
+ * table their faces are on, and nearer the one who asked than the one who answered.
+ */
+function between(a: number, b: number): Shot {
+  const [one, two] = [fromSeat(a, 0, 1.12, 0.1), fromSeat(b, 0, 1.12, 0.1)]
+  const mid = blend(one, two, 0.5)
+  const half = Math.hypot(two[0] - one[0], two[2] - one[2]) / 2
+  const along = [(two[0] - one[0]) / (2 * half), (two[2] - one[2]) / (2 * half)] as const
+  // Towards the middle of the table, and the viewer's side of it for two who sit across from each other.
+  const side = along[1] * -mid[0] - along[0] * (0.35 - mid[2]) >= 0 ? 1 : -1
+  const wide = (half + 0.3) / 0.74
+  const off = Math.min(1.9, Math.max(1.1, wide))
+  const at: Spot = [
+    mid[0] + along[1] * side * off - along[0] * half * 0.35,
+    1.18 + 0.1 * off,
+    mid[2] - along[0] * side * off - along[1] * half * 0.35,
+  ]
+  return { at, aim: mid, fov: 45 + Math.min(12, Math.max(0, wide - off) * 14) }
+}
+
+/** The end of the betting between two people with everything in, neither of them the viewer. */
+function standOff(hand: readonly Act[]): { a: number; b: number; from: number; to: number } | null {
+  const inIt = new Set<number>()
+  const all = new Set<number>()
+  let board = false
+  for (const act of hand) {
+    if (act.kind === 'board') board = true
+    if (act.kind === 'fold') inIt.delete(act.seat)
+    if (act.kind === 'check') inIt.add(act.seat)
+    if (act.kind !== 'bet' && act.kind !== 'allin') continue
+    inIt.add(act.seat)
+    // Before the first cards are down there may be somebody who has not been asked yet.
+    const other = [...inIt].find((seat) => seat !== act.seat)
+    if (board && inIt.size === 2 && other !== undefined && all.has(other) && !inIt.has(HERO)) {
+      const from = contact(act).release + 0.1
+      const next = hand.find(
+        (later) =>
+          later.at > act.at &&
+          (later.kind === 'reveal' || later.kind === 'board' || later.kind === 'win'),
+      )
+      if (next !== undefined && next.at <= from) return null
+      return { a: other, b: act.seat, from, to: Math.min(from + 5, next?.at ?? Infinity) }
+    }
+    if (act.kind === 'allin') all.add(act.seat)
+  }
+  return null
+}
 
 export interface Cue {
   from: number
@@ -65,6 +121,14 @@ export interface Cue {
   dim?: number
   /** How long it takes to get there: a held breath is slower than a cut. */
   move?: number
+  /** And to go home again. */
+  back?: number
+  /** How much nearer it goes once it is there, as a share of the way: a push that never quite stops. */
+  creep?: number
+  /** The picture is made for people on their feet already, and does not open for them. */
+  framed?: boolean
+  /** What is kept sharp when that changes: from one face to another. */
+  rack?: (t: number) => Spot
   /** How far out of their chair whoever it is about has got, 0 to 1: the camera goes up with them. */
   risen?: (t: number) => number
   /** The same for whoever else is in the picture: it makes room for them, and stays sharp on its own. */
@@ -74,6 +138,8 @@ export interface Cue {
 }
 
 const MOVE = 1.1
+/** And to be home when the viewer is asked for a decision in the middle of a shot. */
+export const HOMEWARD = 0.7
 /** Anybody this close to whoever a shot is about is in the picture with them, in metres. */
 /** How far round it goes for the viewer who has got to their feet in front of it. */
 const ASIDE = 0.34
@@ -137,9 +203,11 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
     })
   }
   for (const act of hand) {
-    if (act.kind === 'board')
+    // Cards still to come with the hands face up belong to the showdown, below.
+    if (act.kind === 'board' && (reveals[0]?.at ?? Infinity) > act.at)
       cues.push({
-        from: act.at - 0.3,
+        // Not before: at a real table nobody has been told of it yet.
+        from: act.at,
         to: act.at + STREET[streetOf(act.from)].done + 0.9,
         shot: CARDS,
         far: 0.42,
@@ -148,8 +216,9 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
     else if (act.kind === 'allin' && act.seat !== HERO)
       cues.push({
         from: contact(act).grip - 0.6,
-        // Long enough to see them get to their feet, unless there are cards to watch.
-        to: Math.min(contact(act).release + 3.9, (nextBoard(act.at)?.at ?? Infinity) - 0.6),
+        // Long enough to see them get to their feet, unless there are cards to watch. Not a moment
+        // before those: at a real table nobody has been told of them yet.
+        to: Math.min(contact(act).release + 3.9, nextBoard(act.at)?.at ?? Infinity),
         risen: onFeet(act.seat),
         beside: beside(act.seat),
         shot: player(act.seat),
@@ -158,30 +227,66 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
         far: 0.8,
         blur: 0.75,
         dim: 0.35,
+        creep: 0.16,
       })
     else if (act.kind === 'win' && act.seat !== HERO)
       cues.push({
         from: act.at + 0.1,
-        to: act.at + 5.2,
+        to: act.at + (act.big ? 4.8 : 5.2),
         risen: onFeet(act.seat),
         beside: beside(act.seat),
-        shot: player(act.seat),
-        far: act.big ? 0.9 : 0.55,
+        shot: act.big ? champion(act.seat) : player(act.seat),
+        // Up or down, whoever has won leans over it.
+        sharp: fromSeat(act.seat, 0, 1.15, 0.22),
+        far: act.big ? 0.94 : 0.55,
         blur: act.big ? 0.9 : 0.4,
         dim: act.big ? 0.45 : 0.1,
+        creep: act.big ? 0.3 : 0,
+        move: act.big ? 1.5 : MOVE,
+        back: act.big ? 1.5 : MOVE,
       })
     else if (act.kind === 'win' && act.big)
       // The viewer's own big pot: the room goes quiet around them, the camera stays in their chair.
       cues.push({ from: act.at + 0.1, to: act.at + 4, shot: chair(), far: 1, dim: 0.4, blur: 0.3 })
   }
+  const pair = standOff(hand)
+  if (pair !== null) {
+    const { a, b, from, to } = pair
+    const [one, two] = [onFeet(a), onFeet(b)]
+    const face = (seat: number, up: number) => fromSeat(seat, 0, 1.2 + up * RISE, 0.1)
+    cues.push({
+      from,
+      to,
+      shot: between(a, b),
+      far: 0.94,
+      blur: 0.7,
+      dim: 0.45,
+      creep: 0.1,
+      framed: true,
+      risen: (t) => Math.max(one(t), two(t)),
+      // The one who answered, then the one who asked: whose move it was, and who is waiting.
+      rack: (t) => blend(face(b, two(t)), face(a, one(t)), ease((t - from - 1.7) / 0.7)),
+    })
+  }
   const [first, last] = [reveals[0], reveals.at(-1)]
   if (first !== undefined && last !== undefined) {
     // One move for the whole showdown, held through the river if it is still to come.
     const river = hand.findLast((act) => act.kind === 'board' && act.at > last.at)
+    const boards = hand.filter((act) => act.kind === 'board')
+    const down = (at: number) =>
+      Math.max(0, ...boards.map((act) => (act.at <= at ? act.from + act.count : 0)))
+    const settled = hand.find((act) => act.kind === 'win')?.at ?? Infinity
+    // Hands shown over an unfinished board: the rest of it is certain to come, only not when.
+    const waiting = down(Infinity) < 5 && settled > last.at
     cues.push({
       // Not a moment before: until then somebody may still be choosing.
       from: first.at + 0.05,
-      to: river === undefined ? last.at + 2.1 : river.at + STREET.river.done + 0.9,
+      to: waiting
+        ? Math.min(settled, Math.max(last.at, river?.at ?? 0) + 30)
+        : river === undefined
+          ? // Another hand may still be shown, and it is not over until somebody is paid.
+            Math.max(last.at + 2.1, settled === Infinity ? last.at + 12 : settled)
+          : river.at + STREET.river.done + 0.9,
       // Seen whole, whoever is standing.
       risen: anybody,
       shot: TABLE_EDGE,
@@ -189,15 +294,18 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
       blur: 0.5,
       dim: 0.3,
     })
-    const cards = hand.filter((act) => act.kind === 'board')
-    const end = cards.at(-1)
-    if (end !== undefined && end.at > last.at && cards.length >= 3) {
+    const fourth = boards.find((act) => act.from + act.count === 4)
+    const end = boards.find((act) => act.from + act.count === 5)
+    if (fourth !== undefined && settled > last.at && (end === undefined || end.at > last.at)) {
+      const from = Math.max(first.at + 2, fourth.at + STREET.turn.done + 0.4)
       // Cards still to come with everybody's hand face up: the room holds its breath for the last.
       cues.push({
-        from: Math.max(first.at + 1.2, end.at - 2.6),
-        to: end.at + STREET.river.done - 0.2,
+        // Known from the moment the fourth card is down, so it never has to hurry for the fifth.
+        from,
+        to: end === undefined ? Math.min(settled, from + 30) : end.at + STREET.river.done + 0.9,
         shot: RIVER,
-        far: 0.75,
+        far: 0.96,
+        creep: 0.1,
         blur: 1,
         dim: 0.6,
         move: 2.4,
@@ -206,21 +314,28 @@ export function cuesFor(hand: readonly Act[]): Cue[] {
   }
   const busy = deciding(hand)
   const up = standsFor(HERO, hand)
-  return cues
-    .map((cue) => {
-      // From behind the viewer on their feet, a shot of the table is taken from further round them.
-      const { at } = cue.shot
-      const behind = [CARDS, TABLE_EDGE, RIVER].includes(cue.shot)
-      if (!behind || !up.some((s) => cue.from >= s.up && cue.from < s.down))
-        return { ...cue, heads }
-      return {
-        ...cue,
-        heads,
-        shot: { ...cue.shot, at: [at[0] - ASIDE * 1.5, at[1] + 0.2, at[2]] as Spot },
-      }
-    })
-    .filter((cue) => busy.every(([from, to]) => cue.to + MOVE < from || cue.from > to))
-    .sort((a, b) => a.from - b.from)
+  return (
+    cues
+      .map((cue) => {
+        // From behind the viewer on their feet, a shot of the table is taken from further round them.
+        const { at } = cue.shot
+        const behind = [CARDS, TABLE_EDGE, RIVER].includes(cue.shot)
+        if (!behind || !up.some((s) => cue.from >= s.up && cue.from < s.down))
+          return { ...cue, heads }
+        return {
+          ...cue,
+          heads,
+          shot: { ...cue.shot, at: [at[0] - ASIDE * 1.5, at[1] + 0.2, at[2]] as Spot },
+        }
+      })
+      .filter((cue) => busy.every(([from, to]) => cue.from < from || cue.from > to))
+      // One that was running when the turn came goes home from wherever it had got to.
+      .map((cue) => {
+        const asked = busy.find(([from]) => cue.from < from && cue.to >= from)
+        return asked === undefined ? cue : { ...cue, to: asked[0], back: HOMEWARD }
+      })
+      .sort((a, b) => a.from - b.from)
+  )
 }
 
 const ease = (x: number) => {
@@ -315,6 +430,9 @@ function turnTo(from: Shot, to: Shot, k: number): Shot {
   }
 }
 
+/** Seconds the focus is behind the camera, and how long a push takes to be most of the way in. */
+const [PULL, CREEPS] = [0.35, 3.2]
+
 /** What the cues come to at a moment, and how far they are from the chair altogether. */
 function filmed(cues: readonly Cue[], t: number): { shot: Frame; away: number } {
   const CHAIR = chair()
@@ -322,18 +440,22 @@ function filmed(cues: readonly Cue[], t: number): { shot: Frame; away: number } 
   let away = 0
   for (const cue of cues) {
     const move = cue.move ?? MOVE
-    const k = ease((t - cue.from) / move) * (1 - ease((t - cue.to) / MOVE))
+    const k = ease((t - cue.from) / move) * (1 - ease((t - cue.to) / (cue.back ?? MOVE)))
     if (k <= 0) continue
     away = Math.max(away, k)
+    // The focus is pulled by hand: it finds its mark a little after the camera has.
+    const found = Math.min(k, ease((t - cue.from - PULL) / move))
+    const gone = (cue.creep ?? 0) * (1 - Math.exp(-Math.max(0, t - cue.from) / CREEPS))
     const own = cue.risen?.(t) ?? 0
     const up = Math.max(own, cue.beside?.(t) ?? 0)
     // Where this cue would have the camera if it were the only one, and then the way there.
-    const at = blend(CHAIR.at, lift(cue.shot.at, up * 0.2), cue.far)
-    const aim = blend(CHAIR.aim, lift(cue.shot.aim, up * 0.42), cue.far)
-    const fov = CHAIR.fov + (cue.shot.fov + up * 10 - CHAIR.fov) * cue.far
+    const there = lift(cue.shot.aim, up * 0.42)
+    const at = blend(CHAIR.at, blend(lift(cue.shot.at, up * 0.2), there, gone), cue.far)
+    const aim = blend(CHAIR.aim, there, cue.far)
+    const fov = CHAIR.fov + (cue.shot.fov + (cue.framed ? 0 : up * 10) - CHAIR.fov) * cue.far
     shot = {
       ...turnTo(shot, { at, aim, fov }, k),
-      focus: blend(shot.focus, lift(cue.sharp ?? cue.shot.aim, own * RISE), k),
+      focus: blend(shot.focus, cue.rack?.(t) ?? lift(cue.sharp ?? cue.shot.aim, own * RISE), found),
       blur: shot.blur + ((cue.blur ?? 0) - shot.blur) * k,
       dim: shot.dim + ((cue.dim ?? 0) - shot.dim) * k,
     }
@@ -370,19 +492,20 @@ export function shotAt(
 ): Frame {
   const CHAIR = chair()
   if (still) return { ...CHAIR, focus: CHAIR.aim, blur: 0, dim: 0 }
-  const shot = givingWay(filmed(cues, t).shot, roomAbove(cues, t))
-  // The carriage moves under the chair: a few millimetres, and never a shake. While the viewer
-  // decides it settles out over half a second and comes back the same way.
-  const sway = calm.reduce(
-    (k, [from, to]) => k * (1 - ease((t - from + 0.5) / 0.5) * (1 - ease((t - to) / 0.5))),
+  // It looks a moment ahead for heads, so none of that while the viewer decides.
+  const free = calm.reduce(
+    (k, [from, to]) => k * (1 - ease((t - from) / HOMEWARD) * (1 - ease((t - to) / HOMEWARD))),
     1,
   )
+  const shot = givingWay(filmed(cues, t).shot, free === 0 ? 0 : roomAbove(cues, t) * free)
+  // The carriage moves under the chair: a few millimetres, and never a shake. While the viewer
+  // decides it settles out, and comes back the same way.
   const at = overHeads(shot.at)
   return {
     ...shot,
     at: [
-      at[0] + Math.sin(t * 0.7) * 0.004 * sway,
-      at[1] + Math.sin(t * 1.9) * 0.0015 * sway,
+      at[0] + Math.sin(t * 0.7) * 0.004 * free,
+      at[1] + Math.sin(t * 1.9) * 0.0015 * free,
       at[2],
     ],
   }

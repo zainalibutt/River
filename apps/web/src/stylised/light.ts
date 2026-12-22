@@ -64,5 +64,10 @@ export const FACE_LIGHT = /* glsl */ `
   float cool = clamp( dot( normal, glass ) * 0.8 + 0.2, 0.0, 1.0 );
   float warm = clamp( dot( normal, lamp ) * 0.8 + 0.2, 0.0, 1.0 ) * clamp( -dot( lamp, eye ) + 0.25, 0.0, 1.0 );
   lift += edge * ( vec3( 0.34, 0.52, 0.95 ) * cool * 0.34 + vec3( 1.0, 0.66, 0.34 ) * warm * near * 1.5 );
+  // And the wall lamps behind and above whoever is being looked at: a thread of amber along the hair and
+  // the shoulders, wherever they sit. Less of it on skin, which has the big lamp.
+  vec3 wall = normalize( vec3( 0.5, 0.0, -0.45 ) + ( viewMatrix * vec4( 0.0, 0.8, 0.0, 0.0 ) ).xyz );
+  float thread = pow( 1.0 - clamp( dot( normal, eye ), 0.0, 1.0 ), 4.4 ) * smoothstep( 0.05, 0.75, dot( normal, wall ) );
+  lift += vec3( 1.0, 0.60, 0.27 ) * thread * mix( 0.42, 0.22, skin );
   totalEmissiveRadiance += lift * faceLight;
 }`

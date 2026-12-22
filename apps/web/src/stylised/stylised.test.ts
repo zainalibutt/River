@@ -8,7 +8,7 @@ import { PATRONS, talkAt } from './bar'
 import { CAST_IDS, STYLISED_CAST, type StylisedId } from './cast'
 import { handful, TALLEST } from './chips'
 import { dealerBeats, STREET, servedAt } from './dealing'
-import { BERTH, chair, cuesFor, deciding, shotAt } from './director'
+import { BERTH, chair, cuesFor, deciding, HOMEWARD, shotAt } from './director'
 import { EngineTable } from './engine-table'
 import { TableFeed, type TableNews } from './feed'
 import { LiveTable, placeOf } from './live'
@@ -507,12 +507,13 @@ describe('the body', () => {
 })
 
 describe('the camera', () => {
+  // A shot that was running when the turn came has HOMEWARD seconds to get back; from then on, nothing moves.
   it('stays in the chair while the viewer is deciding', () => {
     const cues = cuesFor(DEMO_HAND)
     const spans = deciding(DEMO_HAND)
     expect(spans.length).toBeGreaterThan(0)
     for (const [from, to] of spans)
-      for (let t = from; t <= to; t += 0.1)
+      for (let t = from + HOMEWARD; t <= to; t += 0.1)
         expect(
           Math.hypot(...shotAt(cues, t, false).at.map((v, i) => v - (chair().at[i] ?? 0))),
         ).toBeLessThan(0.006)
@@ -529,8 +530,8 @@ describe('the camera', () => {
     const calm = deciding(DEMO_HAND)
     for (const [from, to] of calm) {
       const end = Math.min(to, DEMO_LENGTH)
-      const first = shotAt(cues, from, false, calm)
-      for (let t = from; t <= end; t += 0.1)
+      const first = shotAt(cues, from + HOMEWARD, false, calm)
+      for (let t = from + HOMEWARD; t <= end; t += 0.1)
         expect(shotAt(cues, t, false, calm).at).toEqual(first.at)
     }
   })
@@ -538,7 +539,7 @@ describe('the camera', () => {
   it('keeps the lens sharp and the lights up while the viewer is deciding', () => {
     const cues = cuesFor(DEMO_HAND)
     for (const [from, to] of deciding(DEMO_HAND))
-      for (let t = from; t <= Math.min(to, DEMO_LENGTH); t += 0.1) {
+      for (let t = from + HOMEWARD; t <= Math.min(to, DEMO_LENGTH); t += 0.1) {
         const shot = shotAt(cues, t, false)
         expect(shot.blur).toBeLessThan(0.001)
         expect(shot.dim).toBeLessThan(0.001)
