@@ -91,10 +91,22 @@ const mix = (a: Spot, b: Spot, k: number, lift = 0): Spot => [
   a[2] + (b[2] - a[2]) * k,
 ]
 
+/** How long a card that has just come down takes to lie quite flat. */
+const SPRING = 0.3
+/** The give in a card that has just come down: up in the middle, and less each time. */
+const sprung = (since: number) =>
+  since <= 0 || since >= SPRING + FLIGHT * 0.28
+    ? 0
+    : 0.3 * Math.abs(Math.sin(since * 21)) * (1 - since / (SPRING + FLIGHT * 0.28)) ** 2
+
 export interface Dealt {
   at: Spot
   yaw: number
   flip: number
+  /** How far it is sprung, its middle above its ends; under nothing, the other way. */
+  bow?: number
+  /** How far it leans, in radians about the room's own two level axes. */
+  tip?: readonly [number, number]
   /** In his fingers: how far along, and where the card would be without them. */
   held?: { k: number; middle: Spot }
 }
@@ -103,11 +115,19 @@ export interface Dealt {
 export function pitched(home: Spot, facing: number, since: number): Dealt {
   const k = slid(since / FLIGHT)
   const [from, to] = [deck(), home]
+  const far = Math.max(0.01, Math.hypot(to[0] - from[0], to[2] - from[2]))
+  // It rides on the air with its leading edge up, and lies down as that runs out from under it.
+  const air = Math.sin(Math.PI * Math.min(1, k * 1.04) ** 1.5)
+  const nose = 0.2 * air
   return {
-    at: mix(from, to, k, 0.03 * (1 - k)),
+    at: mix(from, to, k, 0.03 * (1 - k) + 0.022 * air),
     // Two turns in the air, dying away with the slide.
     yaw: facing + (1 - k) * -9,
     flip: 0,
+    ...(k < 1 || since < FLIGHT + SPRING ? { bow: 0.8 * air + sprung(since - FLIGHT * 0.72) } : {}),
+    ...(nose > 0.001
+      ? { tip: [(-nose * (to[2] - from[2])) / far, (nose * (to[0] - from[0])) / far] }
+      : {}),
   }
 }
 
@@ -137,16 +157,30 @@ export function boarded(act: Extract<Act, { kind: 'board' }>, i: number, t: numb
       at: pile,
       yaw: n * 0.02 * (1 - flip),
       flip,
+      // Bent a little by the fingers that turn it, and it snaps flat.
+      ...(flip > 0 && flip < 1 ? { bow: 0.7 * Math.sin(Math.PI * flip) } : {}),
       ...(since > s.turn && since < s.turned
         ? { held: { k: (since - s.turn) / (s.turned - s.turn), middle: pile } }
         : {}),
     }
   const home = BOARD[i] ?? pile
   const k = slid(out)
+  const air = Math.sin(Math.PI * k)
+  const [, y, z] = mix(pile, [home[0], FELT + 0.0008, home[2]], k, 0.05)
+  // The pot stands between him and the first of them: those come down past it, and then across.
+  const past = pile[0] - home[0]
+  const across = past > 0.15 ? ease(out) ** (past > 0.3 ? 1.4 : 1.1) : k
+  const settling = sprung((out - 0.8) * s.glide)
   return {
-    at: mix(pile, [home[0], FELT + 0.0008, home[2]], k, 0.05),
-    yaw: Math.sin(Math.PI * k) * (home[0] - pile[0]) * 1.1,
+    at: [pile[0] + (home[0] - pile[0]) * across, y, z],
+    yaw: air * (home[0] - pile[0]) * 1.1,
     flip,
+    // Its far edge up as it glides, so the lamp runs down its face as it comes to lie flat.
+    ...(k < 1
+      ? { tip: [-0.3 * air, 0.22 * air * (home[0] - pile[0])], bow: 0.55 * air + settling }
+      : settling > 0
+        ? { bow: settling }
+        : {}),
   }
 }
 

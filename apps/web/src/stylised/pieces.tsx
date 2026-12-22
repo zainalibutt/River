@@ -6,9 +6,10 @@ import { denominations } from '@river/engine'
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { Clock, Grip } from './character'
-import { fullness, handful, PLAQUES } from './chips'
+import { PLAQUES } from './chips'
 import { boarded, burnedAt, type Dealt, deckTop, pitched, pitchedAt } from './dealing'
 import { drawBack, drawBlank, drawFace, FACE } from './deck'
+import { columnsFor, discsAt, driven, HEIGHT, RADIUS, settledAt, smooth } from './heaps'
 import type { TableState } from './live'
 import { LIFTED } from './motion'
 import { FELT, type Push } from './rig'
@@ -48,14 +49,6 @@ export interface Pile {
   rest?: 'stack' | 'bet'
 }
 
-const smooth = (x: number) => {
-  const c = Math.max(0, Math.min(1, x))
-  return c * c * (3 - 2 * c)
-}
-
-/** How far along pushed chips are: away sooner than they are brought to rest. */
-const driven = (t: number, grip: number, release: number) =>
-  smooth(Math.max(0, Math.min(1, (t - grip) / Math.max(1e-6, release - grip))) ** 0.85)
 /** How far a hand has come down behind them, by how far along they are: it comes over the stack they leave. */
 const lowered = (k: number) => smooth((k - 0.1) / 0.32)
 
@@ -145,10 +138,6 @@ export function pushAt(hand: readonly Act[], seat: number, t: number): Push | nu
   return null
 }
 
-// A third over life size: the chips are the score, and have to read from the chair.
-const RADIUS = 0.027
-const HEIGHT = 0.0056
-const PITCH = RADIUS * 2 + 0.0015
 const MAX = 1600
 /** How long the hand takes to come to the chips, and to come away from them. */
 const LEAD = 0.26
@@ -160,12 +149,6 @@ const COAST = 0.12
 const WRIST = 0.06
 /** From the bones of a palm to the chips it is flat against. */
 const BEHIND = 0.016
-
-/** Where column `c` of `n` stands, laid `wide` across: across the seat, and out from it. */
-function slot(c: number, n: number, wide: number): [number, number] {
-  const across = (c % wide) * PITCH - ((Math.min(wide, n) - 1) * PITCH) / 2
-  return [across, Math.floor(c / wide) * PITCH]
-}
 
 /** A chip with a bevelled edge and six inlays, as one small geometry with its values baked in. */
 function chipGeometry(): THREE.BufferGeometry {
@@ -201,6 +184,14 @@ export function Chips({
   hands?: Hands
 }) {
   const mesh = useRef<THREE.InstancedMesh>(null)
+  const drawn = useRef<{
+    over: number
+    chips: THREE.InstancedMesh
+    hand: readonly Act[]
+    stacks: readonly number[]
+    pot: number
+    seats: typeof SEATS
+  } | null>(null)
   const geometry = useMemo(chipGeometry, [])
   useEffect(() => () => geometry.dispose(), [geometry])
   const colours = useMemo(
@@ -214,6 +205,8 @@ export function Chips({
     () => ({
       m: new THREE.Matrix4(),
       q: new THREE.Quaternion(),
+      lean: new THREE.Quaternion(),
+      axis: new THREE.Vector3(),
       p: new THREE.Vector3(),
       one: new THREE.Vector3(1, 1, 1),
       up: new THREE.Vector3(0, 1, 0),
@@ -224,20 +217,24 @@ export function Chips({
   useFrame(() => {
     const chips = mesh.current
     if (chips === null) return
-    let n = 0
     const now = clock.current.now
-    const piles = pilesAt(state.hand, state.stacks, now, state.pot)
-    const inPlay = piles.reduce((total, pile) => total + pile.amount, 0)
-    const laid = piles.map((pile) => handful(pile.amount, fullness(pile.amount, inPlay)))
-    const height = (columns: readonly { count: number }[]) =>
-      columns.reduce((top, column) => Math.max(top, column.count), 0) * HEIGHT
-    // How tall each seat's stack and bet stand, for chips taken off the one and put on the other.
-    const stood = new Map<string, number>()
-    piles.forEach((pile, i) => {
-      if (pile.rest !== undefined) stood.set(`${pile.rest}${pile.facing}`, height(laid[i] ?? []))
-    })
-    const stack = (seat: number) => stood.get(`stack${seat}`) ?? 0
-    const bet = (seat: number) => stood.get(`bet${seat}`) ?? 0
+    // How tall a seat's stack stands, for a hand that has to pass over it. Only asked while one does.
+    let tall: Map<number, number> | null = null
+    const stack = (seat: number): number => {
+      if (tall === null) {
+        tall = new Map()
+        const piles = pilesAt(state.hand, state.stacks, now, state.pot)
+        const inPlay = piles.reduce((total, pile) => total + pile.amount, 0)
+        for (const pile of piles)
+          if (pile.rest === 'stack')
+            tall.set(
+              pile.facing,
+              columnsFor(pile.amount, inPlay).reduce((top, { count }) => Math.max(top, count), 0) *
+                HEIGHT,
+            )
+      }
+      return tall.get(seat) ?? 0
+    }
     if (hands !== undefined) {
       for (const grip of hands.values()) grip.under = 0
       // The hand passes over what is left of the stack, and comes down behind the chips as they
@@ -261,42 +258,36 @@ export function Chips({
         grip.under = Math.max(grip.under, clear)
       }
     }
-    piles.forEach((pile, p) => {
-      const columns = laid[p] ?? []
-      let loose = 0
-      // Stacks stand five across, in one row if they can; what is pushed in is gathered to four.
-      let wide = pile.rest === 'stack' ? 0 : 1
-      if (pile.carry !== undefined) {
-        // Out of the front of the stack and along the felt, and up onto whatever is there already.
-        const { seat, k } = pile.carry
-        pile.at = [pile.at[0], pile.at[1] + bet(seat) * smooth((k - 0.6) / 0.35), pile.at[2]]
-        loose = Math.sin(Math.PI * k)
-        wide = smooth(k / 0.6)
+    // Chips lie still for most of a hand. They are laid out again only while one moves, or when what
+    // is on the table, or how long it has been there, is not what was drawn last.
+    const over = settledAt(state.hand, now)
+    const last = drawn.current
+    if (
+      over !== null &&
+      last !== null &&
+      last.over === over &&
+      last.chips === chips &&
+      last.hand === state.hand &&
+      last.stacks === state.stacks &&
+      last.pot === state.pot &&
+      last.seats === SEATS
+    )
+      return
+    const { hand, stacks, pot } = state
+    drawn.current = over === null ? null : { over, chips, hand, stacks, pot, seats: SEATS }
+    let n = 0
+    for (const disc of discsAt(hand, stacks, now, pot)) {
+      if (n >= MAX) break
+      scratch.p.set(disc.x, disc.y, disc.z)
+      scratch.q.setFromAxisAngle(scratch.up, disc.spin)
+      if (disc.tilt !== 0) {
+        scratch.axis.set(Math.sin(disc.way), 0, Math.cos(disc.way))
+        scratch.q.premultiply(scratch.lean.setFromAxisAngle(scratch.axis, disc.tilt))
       }
-      columns.forEach((column, c) => {
-        // Columns stand in rows, close enough to be one player's stack. Pushed, they part a little.
-        const [a5, o5] = slot(c, columns.length, 5)
-        const [a4, o4] = slot(c, columns.length, 4)
-        const across = (a5 + (a4 - a5) * wide) * (1 + 0.09 * loose)
-        const out =
-          (o5 + (o4 - o5) * wide) * (1 + 0.12 * loose) +
-          loose * 0.007 * Math.abs(Math.sin(c * 5.3 + 1))
-        const [bx, , bz] = fromSeat(pile.facing, 0, 0, 0)
-        const [ox, , oz] = fromSeat(pile.facing, across, 0, out)
-        for (let i = 0; i < column.count && n < MAX; i++) {
-          const wobble = Math.sin(i * 12.9 + c * 78.2 + pile.facing * 37.7)
-          scratch.p.set(
-            pile.at[0] + ox - bx + wobble * (0.0008 + 0.0016 * loose),
-            pile.at[1] + 0.0006 + i * HEIGHT,
-            pile.at[2] + oz - bz + Math.cos(i * 4.1 + c) * 0.0008,
-          )
-          scratch.q.setFromAxisAngle(scratch.up, wobble * 3)
-          chips.setMatrixAt(n, scratch.m.compose(scratch.p, scratch.q, scratch.one))
-          chips.setColorAt(n, colours.get(column.value) ?? scratch.grey)
-          n++
-        }
-      })
-    })
+      chips.setMatrixAt(n, scratch.m.compose(scratch.p, scratch.q, scratch.one))
+      chips.setColorAt(n, colours.get(disc.value) ?? scratch.grey)
+      n++
+    }
     chips.count = n
     chips.instanceMatrix.needsUpdate = true
     if (chips.instanceColor !== null) chips.instanceColor.needsUpdate = true
@@ -392,13 +383,21 @@ function cardGeometry(): THREE.BufferGeometry {
     stood[i + 1] = radius * (1 - Math.cos(a)) + past * Math.sin(a) + y * Math.cos(a)
     stood[i + 2] = hinge + radius * Math.sin(a) + past * Math.cos(a) - y * Math.sin(a)
   }
+  // Sprung: the ends stay where they are and the middle stands off the felt.
+  const bowed = position.slice()
+  for (let i = 0; i < bowed.length; i += 3) {
+    const along = (2 * (position[i + 2] ?? 0)) / l
+    bowed[i + 1] = (position[i + 1] ?? 0) + (1 - along * along) * 0.009
+    bowed[i + 2] = (position[i + 2] ?? 0) * 0.985
+  }
   geometry.morphAttributes.position = [
     new THREE.Float32BufferAttribute(bent, 3),
     new THREE.Float32BufferAttribute(stood, 3),
+    new THREE.Float32BufferAttribute(bowed, 3),
   ]
   geometry.computeVertexNormals()
   // Lit as it now stands, not as it lay.
-  geometry.morphAttributes.normal = [bent, stood].map((shape) => {
+  geometry.morphAttributes.normal = [bent, stood, bowed].map((shape) => {
     const as = new THREE.BufferGeometry()
     as.setAttribute('position', new THREE.Float32BufferAttribute(shape, 3))
     as.setIndex(index)
@@ -456,6 +455,9 @@ interface CardState {
   /** Half turns about the long edge: 0 face down, 1 face up. */
   flip: number
   peel: number
+  /** How far it is sprung, and how far it leans, as somebody dealt it. */
+  bow?: number | undefined
+  tip?: readonly [number, number] | undefined
   /** The viewer's own, stood up on their far edge for the viewer alone to read. */
   raised?: number
   shown: boolean
@@ -514,7 +516,8 @@ export function holeAt(
       const under = hand.filter((other) => other.kind === 'fold' && other.at < act.at).length
       const off = fromSeat(seat, 0.02, FELT + 0.004, 0.75)
       const carried = between(t, grip, release)
-      const slide = 1 - (1 - Math.min(1, Math.max(0, (t - release) / 0.55))) ** 3
+      // Slowed by the felt alone, and the second a little sooner than the first: they part as they go.
+      const slide = 1 - (1 - Math.min(1, Math.max(0, (t - release) / (which ? 0.5 : 0.58)))) ** 2
       const pile: Spot = [
         MUCK[0] + ((seat * 7 + which * 3) % 5) * 0.008,
         // On the cards thrown in before them, not at a height their chair number gives them.
@@ -530,6 +533,11 @@ export function holeAt(
           middle: mix(fromSeat(seat, PLACE.cards.x, FELT, PLACE.cards.z), off, carried),
         }
       state.yaw += slide * (2.2 + seat * 0.3 + which)
+      if (t >= grip && slide < 1)
+        state.bow =
+          0.6 *
+          Math.sin((Math.PI / 2) * Math.min(1, (t - grip) / (release - grip))) *
+          (1 - slide) ** 1.5
     } else if (act.kind === 'reveal') {
       const { grip, release } = contact(act)
       if (t <= grip) continue
@@ -717,10 +725,16 @@ export function Cards({
         s.at[0],
         s.at[1] +
           Math.sin(Math.PI * s.flip) * CARD.w * 0.5 * mesh.scale.x +
-          s.flip * CARD.t * mesh.scale.x,
+          s.flip * CARD.t * mesh.scale.x +
+          // Leaning, it stands on its lower edge; face up and sprung, on its middle's ends.
+          (Math.abs(s.tip?.[0] ?? 0) * CARD.l + Math.abs(s.tip?.[1] ?? 0) * CARD.w) *
+            0.55 *
+            mesh.scale.x,
         s.at[2],
       )
       mesh.quaternion.setFromAxisAngle(up, s.yaw)
+      if (s.tip !== undefined)
+        mesh.quaternion.premultiply(q.setFromEuler(LEAN.set(s.tip[0], 0, s.tip[1])))
       mesh.quaternion.multiply(q.setFromAxisAngle(long, Math.PI * s.flip))
       const materials = mesh.material as THREE.Material[]
       // A face is only ever put on a card this screen has been shown. Somebody checking theirs
@@ -734,6 +748,9 @@ export function Cards({
       if (mesh.morphTargetInfluences) {
         mesh.morphTargetInfluences[0] = s.peel
         mesh.morphTargetInfluences[1] = s.raised ?? 0
+        // Sprung upward whichever side is up.
+        const over = s.flip > 0.5
+        mesh.morphTargetInfluences[2] = over ? -(s.bow ?? 0) : (s.bow ?? 0)
       }
     }
   })
@@ -789,5 +806,6 @@ function Deck({
   )
 }
 const HELD = new THREE.Vector3()
+const LEAN = new THREE.Euler()
 /** A deck's thickness. */
 const DECK = 0.02
