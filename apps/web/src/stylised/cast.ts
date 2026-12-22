@@ -22,7 +22,8 @@ export const CAST_IDS = [
 export const EVERYONE = [...CAST_IDS, 'albin', 'avery', 'quinn'] as const
 export type StylisedId = (typeof EVERYONE)[number]
 
-export type Drink = 'tumbler' | 'martini' | 'tea' | 'mug' | 'cup' | 'espresso' | 'flute'
+/** What somebody has by them. A cigar lies in a dish where the glass would stand, and is taken up the same way. */
+export type Drink = 'tumbler' | 'martini' | 'tea' | 'mug' | 'cup' | 'espresso' | 'flute' | 'cigar'
 
 export interface CastMember {
   name: string
@@ -150,14 +151,14 @@ export const STYLISED_CAST: Readonly<Record<StylisedId, CastMember>> = {
     name: 'Dolores',
     role: 'The eccentric',
     asset: asset('dolores'),
-    drink: 'flute',
+    drink: 'cigar',
     manner: {
       seed: 6,
       tempo: 1.02,
       size: 0.84,
       posture: { lean: 0, tilt: -2, hr: -4, browUpR: 0.25, frown: 0.08, lw: -4 },
       attitudes: ['folded', 'clasped', 'chin'],
-      habits: ['glasses', 'sip', 'drum', 'cuffs', 'sip'],
+      habits: ['glasses', 'draw', 'drum', 'cuffs', 'draw'],
       habitEvery: 9.8,
       blinkEvery: 3.4,
       breath: 4.2,
@@ -319,14 +320,14 @@ export const STYLISED_CAST: Readonly<Record<StylisedId, CastMember>> = {
     name: 'Anton',
     role: 'The ambassador',
     asset: asset('anton'),
-    drink: 'espresso',
+    drink: 'cigar',
     manner: {
       seed: 16,
       tempo: 0.87,
       size: 0.52,
       posture: { lean: 1, hp: -1, tilt: -2, browUpL: 0.18, tight: 0.08, rx: 0.03, lc: 0.1 },
       attitudes: ['back', 'aslant', 'chin'],
-      habits: ['cuffs', 'sip', 'think', 'nod'],
+      habits: ['cuffs', 'draw', 'think', 'nod'],
       habitEvery: 15.2,
       blinkEvery: 5.3,
       breath: 5,

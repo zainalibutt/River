@@ -411,7 +411,8 @@ export function standsFor(seat: number, hand: readonly Act[]): Stand[] {
     else if (end?.kind === 'win') down = end.at + (end.seat !== seat ? 0.9 : end.big ? 1.9 : 0)
     // The conductor is on the left of everybody on the viewer's left.
     const room = (SEATS[seat]?.x ?? 0) < DEALER.x ? 'r' : 'l'
-    if (down > up) stands.push({ up, down, room })
+    const beaten = end?.kind === 'win' && end.seat !== seat
+    if (down > up) stands.push({ up, down, room, beaten })
   })
   return stands
 }

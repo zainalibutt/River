@@ -143,6 +143,8 @@ export const HOLD: Readonly<Record<Drink, Hold>> = {
   mug: { grip: 0.041, radius: 0.037, rim: 0.084, lip: 0.037, tip: 1.05, foot: 0.037 },
   cup: { grip: -0.012, radius: 0.012, rim: 0.046, lip: 0.033, tip: 0.95, foot: 0.026 },
   espresso: { grip: -0.006, radius: 0.014, rim: 0.056, lip: 0.029, tip: 0.95, foot: 0.031 },
+  // The dish it lies in, for whatever has to keep clear of it: the fingers find the cigar themselves.
+  cigar: { grip: 0, radius: 0.008, rim: 0.03, lip: 0.045, tip: 0, foot: 0.047 },
 }
 /** What a cup stands on: it stays on the felt when the cup is lifted. */
 export const SAUCER = 'saucer'
@@ -171,6 +173,26 @@ export function makeHolder(kind: Drink): THREE.Mesh {
   holder.name = 'holder'
   holder.receiveShadow = true
   return holder
+}
+
+/** The section of the brass dish a cigar is left in, in metres. */
+export const DISH: readonly THREE.Vector2[] = (
+  [
+    [0, 0.004],
+    [0.032, 0.004],
+    [0.04, 0.016],
+    [0.046, 0.018],
+    [0.047, 0.014],
+    [0.038, 0],
+    [0, 0],
+  ] as const
+).map(([x, y]) => new THREE.Vector2(x, y))
+export function makeDish(): THREE.Mesh {
+  const dish = new THREE.Mesh(new THREE.LatheGeometry([...DISH], 28), gilt)
+  dish.name = 'dish'
+  dish.castShadow = true
+  dish.receiveShadow = true
+  return dish
 }
 
 /** A cigar along +Z, its lit end forward and the end for the mouth this far behind its middle. */

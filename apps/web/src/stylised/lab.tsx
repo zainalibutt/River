@@ -241,12 +241,19 @@ export function StylisedLab() {
 
   const solo = mode === 'solo'
   const fitting = query.get('mode') === 'fitting' && mode !== 'table'
-  // ?stand=1 : up at once, and down again at ten seconds.
+  // ?stand=1 : up at once, and down again at ten seconds; &beaten=1, having lost.
   const soloStands = useMemo(
     () =>
       query.get('stand') === null
         ? []
-        : [{ up: 0, down: 10, room: query.get('stand') === 'r' ? ('r' as const) : ('l' as const) }],
+        : [
+            {
+              up: 0,
+              down: 10,
+              room: query.get('stand') === 'r' ? ('r' as const) : ('l' as const),
+              beaten: query.get('beaten') !== null,
+            },
+          ],
     [query],
   )
   const soloBeats = useMemo(() => (gesture === '' ? [] : [{ at: 0.4, gesture }]), [gesture])

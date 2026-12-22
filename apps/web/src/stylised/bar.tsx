@@ -135,7 +135,7 @@ interface Patron {
   to: number
   manner: Manner
   worn: Wardrobe
-  carries: Drink | 'cigar'
+  carries: Drink
   /** What the free hand does while its owner talks. */
   talk: Keys
   /** What the full hand is for. */

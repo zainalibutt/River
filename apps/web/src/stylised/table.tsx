@@ -2,10 +2,13 @@
 
 import { type RefObject, Suspense, useEffect, useMemo, useSyncExternalStore } from 'react'
 import * as THREE from 'three'
-import { Character, type Clock, type Grip } from './character'
+import { STYLISED_CAST } from './cast'
+import { Character, type Clock, type Grip, type Lit } from './character'
 import { dealerBeats } from './dealing'
 import type { TableState } from './live'
+import { breathedOut } from './motion'
 import { Cards, Chips, CONDUCTOR, type Hands, pushAt } from './pieces'
+import { HeldSmoke } from './smoke'
 import {
   banter,
   beatsFor,
@@ -54,21 +57,36 @@ function Player({
   const looks = useMemo(() => looksFor(place, acts), [place, acts])
   const stands = useMemo(() => standsFor(place, acts), [place, acts])
   const push = useMemo(() => (t: number) => pushAt(state.hand, place, t), [state.hand, place])
+  const manner = STYLISED_CAST[seat?.id ?? 'sato'].manner
+  const smokes = place !== HERO && seat !== undefined && STYLISED_CAST[seat.id].drink === 'cigar'
+  const lit = useMemo<Lit>(() => ({ at: new THREE.Vector3(), mouth: new THREE.Vector3() }), [])
   if (seat === undefined) return null
+  const burning = smokes && seat.drink !== null
   return (
-    <Character
-      id={seat.id}
-      position={[seat.x, 0, seat.z]}
-      facing={seat.facing}
-      clock={clock}
-      beats={beats}
-      looks={looks}
-      stands={stands}
-      hand={hand}
-      push={push}
-      drinkAt={seat.drink}
-      worn={place === HERO ? worn : undefined}
-    />
+    <>
+      <Character
+        id={seat.id}
+        position={[seat.x, 0, seat.z]}
+        facing={seat.facing}
+        clock={clock}
+        beats={beats}
+        looks={looks}
+        stands={stands}
+        hand={hand}
+        push={push}
+        drinkAt={seat.drink}
+        worn={place === HERO ? worn : undefined}
+        lit={burning ? lit : undefined}
+      />
+      {burning ? (
+        <HeldSmoke
+          lit={lit}
+          clock={clock}
+          facing={seat.facing + 0.5}
+          since={(t) => breathedOut(manner, beats, stands, t)}
+        />
+      ) : null}
+    </>
   )
 }
 

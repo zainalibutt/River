@@ -18,7 +18,18 @@ import {
   SIP_AT,
   type Stand,
 } from './motion'
-import { CIGAR, HOLD, makeCigar, makeDrink, makeHolder, SAUCER, SHARED, settle, TIP } from './props'
+import {
+  CIGAR,
+  HOLD,
+  makeCigar,
+  makeDish,
+  makeDrink,
+  makeHolder,
+  SAUCER,
+  SHARED,
+  settle,
+  TIP,
+} from './props'
 import { applyPose, brace, createRig, FELT, type Push, palmOf, RAIL } from './rig'
 import { dress, type Wardrobe } from './wardrobe'
 
@@ -112,7 +123,7 @@ export interface CharacterProps {
   /** How they move, if not as the person they are drawn as. */
   manner?: Manner | undefined
   /** What never leaves their right hand, for somebody with no table to put it on. */
-  carries?: Drink | 'cigar' | undefined
+  carries?: Drink | undefined
   lit?: Lit | undefined
   /** Where their drink stands, in their own frame; null for nothing to drink. */
   drinkAt?: { x: number; z: number } | null
@@ -169,8 +180,8 @@ export function Character({
 }: CharacterProps) {
   const member = STYLISED_CAST[id]
   const drinkAt = place ?? BY_HAND
-  const poured = carries === 'cigar' ? undefined : carries
-  const drinks = poured ?? (place === null ? undefined : member.drink)
+  const drinks = carries ?? (place === null ? undefined : member.drink)
+  const smokes = drinks === 'cigar'
   const away = own !== undefined
   const manner = useMemo(
     () => own ?? (drinks === undefined ? dry(member.manner) : member.manner),
@@ -203,13 +214,14 @@ export function Character({
     const rig = createRig(body)
     const head = rig.bones.get('head') ?? null
     const mouth = MOUTH
-    const drink = drinks === undefined ? null : makeDrink(drinks)
+    const drink = drinks === undefined || smokes ? null : makeDrink(drinks)
     // A saucer stays where it stands; only the cup goes to the mouth.
     const saucer = drink?.getObjectByName(SAUCER) ?? null
     if (saucer !== null) drink?.remove(saucer)
-    const holder = drinks === undefined || poured !== undefined ? null : makeHolder(drinks)
+    const stands = drinks !== undefined && carries === undefined
+    const holder = !stands ? null : smokes ? makeDish() : makeHolder(drinks)
     return { body, rig, drink, saucer, holder, head, mouth }
-  }, [scene, drinks, poured, away])
+  }, [scene, drinks, smokes, carries, away])
   useEffect(
     () => () => {
       // The geometry is the cache's; the skeleton, and the texture its bones are sent in, are ours.
@@ -299,12 +311,12 @@ export function Character({
   }
 
   const cigar = useMemo(() => {
-    if (carries !== 'cigar') return null
+    if (!smokes) return null
     const [first, middle] = [body.getObjectByName('index2_r'), body.getObjectByName('middle2_r')]
     if (first === undefined || middle === undefined) return null
     const made = makeCigar()
     return { made, first, middle, glow: made.getObjectByName(CIGAR.glow) as THREE.Mesh }
-  }, [body, carries])
+  }, [body, smokes])
   useEffect(
     () => () =>
       cigar?.made.traverse((node) => {
@@ -316,6 +328,16 @@ export function Character({
       }),
     [cigar],
   )
+  /** Where a drink or a dish stands: on the rail, by the chair. */
+  const standing = () => {
+    const [c, d] = [Math.cos(facing), Math.sin(facing)]
+    return held.rest.set(
+      position[0] + drinkAt.x * c + drinkAt.z * d,
+      STAND,
+      position[2] - drinkAt.x * d + drinkAt.z * c,
+    )
+  }
+
   /** Between the first two fingers, across them, the mouth's end on the palm's side. */
   const smoke = () => {
     if (cigar === null) return
@@ -331,6 +353,20 @@ export function Character({
     held.back.addScaledVector(held.along, 0.35).normalize()
     made.quaternion.setFromUnitVectors(FORWARD, held.back)
     made.position.addScaledVector(held.back, 0.012)
+    // Kept there while the hand does something else, it is pushed up through the fingers by the felt.
+    const under = FELT + 0.004 - (made.position.y - held.back.y * CIGAR.mouth)
+    if (under > 0 && held.back.y > 0.3)
+      made.position.addScaledVector(held.back, under / held.back.y)
+  }
+
+  /** In its dish: across the lip, the lit end down in the brass and away from them, the other out for the hand. */
+  const laid = () => {
+    const [c, d] = [Math.cos(facing), Math.sin(facing)]
+    held.along.set(-LAID.out * c + LAID.in * d, -LAID.down, LAID.out * d + LAID.in * c).normalize()
+    held.tilt.setFromUnitVectors(FORWARD, held.along)
+    return standing()
+      .addScaledVector(held.along.setY(0), -LAID.back)
+      .setY(STAND + LAID.high)
   }
 
   const fingers = useMemo(() => {
@@ -349,7 +385,7 @@ export function Character({
     const pose = poseAt(manner, beats, looks, clock.current.now, stands)
     if (carries !== undefined) {
       pose.drum = 0
-      if (poured !== undefined) pose.hold = 1
+      pose.hold = 1
     }
     if (pose.reach > 0) {
       pose.rx += (drinkAt.x - SIP_AT.x) * pose.reach
@@ -357,16 +393,10 @@ export function Character({
     }
     applyPose(rig, pose)
     const out = Math.max(pose.hold, THREE.MathUtils.smoothstep(pose.reach, 0, 1))
-    if (drink !== null && poured === undefined && out > 0 && pose.tip < 0.3) {
+    if (drink !== null && carries === undefined && out > 0 && pose.tip < 0.3) {
       // While it is on the felt the hand goes to the glass where it stands, wherever the chair has
       // put it, and is there before the fingers close: the gesture's own reach only brings the arm near.
-      const c = Math.cos(facing)
-      const d = Math.sin(facing)
-      held.rest.set(
-        position[0] + drinkAt.x * c + drinkAt.z * d,
-        STAND,
-        position[2] - drinkAt.x * d + drinkAt.z * c,
-      )
+      standing()
       const share = Math.min(1, out) * (1 - Math.max(0, pose.tip) / 0.3)
       for (let pass = 0; pass < 2; pass++) {
         grasp(pose)
@@ -417,6 +447,19 @@ export function Character({
       }
     }
     if (cigar !== null) {
+      // The fingers go to it where it lies, and take it back there.
+      const near = carries === undefined ? THREE.MathUtils.smoothstep(pose.reach, 0, 1) : 0
+      for (let pass = 0; near > 0 && pass < 3; pass++) {
+        smoke()
+        held.rim
+          .subVectors(laid(), cigar.made.position)
+          .multiplyScalar(near)
+          .applyQuaternion(body.getWorldQuaternion(held.turn).invert())
+        pose.rx += held.rim.x
+        pose.ry += held.rim.y
+        pose.rz += held.rim.z
+        applyPose(rig, pose)
+      }
       smoke()
       held.lips.copy(MOUTH)
       head?.localToWorld(held.lips)
@@ -434,7 +477,13 @@ export function Character({
         applyPose(rig, pose)
         smoke()
       }
-      const drawn = THREE.MathUtils.smoothstep(pose.tip, 0.9, 1)
+      const inHand = THREE.MathUtils.smoothstep(pose.hold, 0.3, 0.7)
+      if (inHand < 1) {
+        cigar.made.position.lerp(laid(), 1 - inHand)
+        cigar.made.quaternion.slerp(held.tilt, 1 - inHand)
+      }
+      holder?.position.copy(standing())
+      const drawn = THREE.MathUtils.smoothstep(pose.tip, 0.9, 1) * inHand
       const flicker = 1.1 + 0.35 * Math.sin(clock.current.now * 1.3)
       ;(cigar.glow.material as THREE.MeshBasicMaterial).color.setRGB(
         flicker + 0.9 * drawn,
@@ -471,13 +520,7 @@ export function Character({
     onPose?.(pose)
     if (drink === null) return
     // Where it stands, and where it would be in the hand: between them by how far it is held.
-    const c = Math.cos(facing)
-    const d = Math.sin(facing)
-    held.rest.set(
-      position[0] + drinkAt.x * c + drinkAt.z * d,
-      STAND,
-      position[2] - drinkAt.x * d + drinkAt.z * c,
-    )
+    standing()
     holder?.position.copy(held.rest)
     if (saucer !== null) {
       saucer.position.copy(held.rest)
@@ -516,6 +559,8 @@ const LIFT = 0.16
 const BY_HAND = { x: -0.34, z: 0.4 }
 /** What a drink stands on: the floor of its holder. */
 const STAND = RAIL.top + 0.002
+/** How a cigar lies in its dish: which way its lit end points, how far back its middle is, and how high. */
+const LAID = { out: 0.86, in: 0.5, down: 0.24, back: 0.04, high: 0.0245 }
 /** How near the lips the hand's own pivot may come. */
 const CLEAR = 0.085
 /** The lower lip in the head bone's own frame, in metres. Measured on every member's pucker shape: within 7 mm of each other. */

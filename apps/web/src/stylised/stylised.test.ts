@@ -450,7 +450,9 @@ describe('the body', () => {
         expect(standsFor(seat, sofar)[i]).toEqual({
           ...stands[i],
           down: Number.POSITIVE_INFINITY,
+          beaten: false,
         })
+        expect(stands[i]?.beaten).toBe(won?.kind === 'win' && won.seat !== seat)
       }
     }
   })
@@ -1057,6 +1059,34 @@ describe('what players idly do', () => {
         const moved = Math.hypot(pose.rx - last.rx, pose.ry - last.ry, pose.rz - last.rz)
         expect(moved, `${id} at ${t.toFixed(2)}`).toBeLessThan(0.03)
         last = pose
+      }
+    }
+  })
+
+  it('keeps hold of a cigar when the table calls, and puts it back when that is done', () => {
+    const smokers = CAST_IDS.filter((id) => STYLISED_CAST[id].drink === 'cigar')
+    expect(smokers.length).toBeGreaterThan(0)
+    for (const id of smokers) {
+      const { manner } = STYLISED_CAST[id]
+      let lit = 0
+      while (lit < 200 && poseAt(manner, [], [], lit).tip < 0.95) lit += 0.05
+      expect(lit).toBeLessThan(200)
+      for (const later of [0, 0.7, 1.6]) {
+        const call = [{ at: lit + later, gesture: 'fold' as const }]
+        const done = lit + later + gestureLength('fold') / manner.tempo
+        for (let t = lit + later; t < done; t += 0.02)
+          expect(poseAt(manner, call, [], t).hold, `${id} at ${t.toFixed(2)}`).toBe(1)
+        expect(poseAt(manner, call, [], done + 2.4).hold).toBe(0)
+        // On their feet they still have it.
+        const stands = [{ up: lit + later + 1, down: lit + later + 20 }]
+        expect(poseAt(manner, call, [], lit + later + 15, stands).hold).toBe(1)
+        let last = poseAt(manner, call, [], lit)
+        for (let t = lit; t < done + 3; t += 1 / 120) {
+          const pose = poseAt(manner, call, [], t)
+          const moved = Math.hypot(pose.rx - last.rx, pose.ry - last.ry, pose.rz - last.rz)
+          expect(moved, `${id} at ${t.toFixed(2)}`).toBeLessThan(0.03)
+          last = pose
+        }
       }
     }
   })

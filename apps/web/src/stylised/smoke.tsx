@@ -10,6 +10,7 @@ import { type RefObject, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Clock, Lit } from './character'
+import { DISH } from './props'
 import { ashAt } from './stage'
 import { smokeTexture } from './surfaces'
 
@@ -112,18 +113,7 @@ const SPREADS = 0.42
 
 /** A brass dish with a cigar across its lip, its lit end inward. */
 function buildAsh() {
-  const dish = new THREE.LatheGeometry(
-    [
-      [0, 0.004],
-      [0.032, 0.004],
-      [0.04, 0.016],
-      [0.046, 0.018],
-      [0.047, 0.014],
-      [0.038, 0],
-      [0, 0],
-    ].map(([x, y]) => new THREE.Vector2(x, y)),
-    20,
-  )
+  const dish = new THREE.LatheGeometry([...DISH], 20)
   const lay = (g: THREE.BufferGeometry, along: number) =>
     g
       .rotateZ(Math.PI / 2)

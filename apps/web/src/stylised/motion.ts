@@ -44,7 +44,7 @@ export type Keys = readonly (readonly [time: number, values: Partial<Pose>])[]
 export type GestureName =
   | 'peek' | 'check' | 'bet' | 'fold' | 'allin' | 'win' | 'winBig' | 'lose' | 'bust'
   | 'think' | 'riffle' | 'nod' | 'reveal' | 'greet' | 'cuffs' | 'glasses' | 'stretch'
-  | 'laugh' | 'chat' | 'listen' | 'scoff' | 'sip' | 'wince' | 'betBig' | 'drum' | 'watch'
+  | 'laugh' | 'chat' | 'listen' | 'scoff' | 'sip' | 'draw' | 'wince' | 'betBig' | 'drum' | 'watch'
   | 'deal' | 'burn' | 'sweep' | 'pushL' | 'pushR' | 'yieldL' | 'yieldR' | 'shyL' | 'shyR' | 'shuffle' // biome-ignore format: list
 
 /** When a hand is on an object, so props and fingers move as one thing. Seconds. */
@@ -299,6 +299,22 @@ export const GESTURES: Record<GestureName, Keys> = {
     [2.94, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, lean: 2, twist: -4, reach: 1, hold: 1 }],
     [3.12, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.62, rg: 0.1, hp: 5, gp: 6, lean: 2, twist: -4, reach: 1 }],
     [3.7, {}],
+  ],
+  // A cigar out of its dish and up; drawn on; lowered with the breath held; let go upward; and put back.
+  draw: [
+    [0, {}],
+    [0.6, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.42, rg: 0.2, hp: 6, gp: 8, lean: 2, twist: -4, reach: 1 }],
+    [0.82, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.42, rg: 0.35, hp: 6, gp: 8, lean: 2, twist: -4, reach: 1, hold: 1 }],
+    [0.98, { rx: -0.11, ry: 0.006, rz: 0.3, rp: 4, rw: 0, rr: 78, rc: 0.42, rg: 0.35, hp: 4, gp: 4, lean: 2, twist: -4, reach: 1, hold: 1 }],
+    [1.9, { rx: 0.115, ry: 0.3, rz: -0.12, rp: 22, rw: 8, rr: 96, rc: 0.42, rg: 0.35, hp: 2, pucker: 0.5, hold: 1, tip: 1 }],
+    [2.9, { rx: 0.115, ry: 0.3, rz: -0.12, rp: 22, rw: 8, rr: 96, rc: 0.42, rg: 0.35, hp: 0, pucker: 0.75, squint: 0.4, lid: 0.3, shrug: 3, hold: 1, tip: 1 }],
+    [3.75, { rx: 0.0, ry: 0.23, rz: -0.09, rp: 20, rw: 8, rr: 88, rc: 0.42, rg: 0.35, hp: -4, tight: 0.3, lid: 0.25, shrug: 3, hold: 1 }],
+    [4.2, { rx: -0.02, ry: 0.22, rz: -0.08, rp: 20, rw: 8, rr: 86, rc: 0.42, rg: 0.35, hp: -9, open: 0.18, pucker: 0.7, lid: 0.3, hold: 1 }],
+    [5.3, { rx: -0.03, ry: 0.2, rz: -0.06, rp: 19, rw: 8, rr: 86, rc: 0.42, rg: 0.35, hp: -7, open: 0.1, pucker: 0.6, lid: 0.25, shrug: -2, hold: 1 }],
+    [6.3, { rx: -0.11, ry: 0.006, rz: 0.3, rp: 4, rw: 0, rr: 78, rc: 0.42, rg: 0.35, hp: 5, gp: 6, lean: 2, twist: -4, reach: 1, hold: 1 }],
+    [6.42, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.42, rg: 0.35, hp: 5, gp: 6, lean: 2, twist: -4, reach: 1, hold: 1 }],
+    [6.64, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.42, rg: 0.1, hp: 5, gp: 6, lean: 2, twist: -4, reach: 1 }],
+    [7.3, {}],
   ],
   // Fingers rolled on the felt, little finger first, by somebody waiting.
   drum: [
@@ -607,6 +623,8 @@ export interface Stand {
   down: number
   /** The side with an elbow's room, for a hand on a hip; their left if it is not said. */
   room?: 'l' | 'r'
+  /** Somebody else took the pot they stood up for. */
+  beaten?: boolean
 }
 
 /** Seconds to get up, and to sit back down. */
@@ -636,6 +654,16 @@ const DOWN: Keys = [
   [SIT_DOWN, {}],
 ]
 
+/** With nothing left to stand for: the head goes first, the knees after it, and the chair takes the weight. */
+const SINK: Keys = [
+  [0, { rise: 1 }],
+  [0.34, { rise: 0.97, lean: 1, hp: 11, shrug: -3 }],
+  [0.98, { rise: 0.2, lean: 5, hp: 15, shrug: -6 }],
+  [1.16, { rise: 0, lean: 3, hp: 16, shrug: 3 }],
+  [1.36, { rise: 0, lean: -3, hp: 9, shrug: -4 }],
+  [SIT_DOWN, {}],
+]
+
 type Rising = Record<'rise' | 'plant' | 'step' | 'lean' | 'hp' | 'shrug', number>
 
 /** The glass that is already in the hand, up to the lips and down again. Heights are as if seated: standing adds its own. */
@@ -659,11 +687,11 @@ export const BAR_DRAW: Keys = [
 
 /** Where somebody getting up, on their feet or sitting down has got to. */
 function rising(stands: readonly Stand[], t: number): Rising | null {
-  for (const { up, down } of stands) {
+  for (const { up, down, beaten } of stands) {
     if (t <= up || t >= down + SIT_DOWN) continue
     const [since, after] = [t - up, t - down]
     const at = (channel: 'rise' | 'lean' | 'hp' | 'shrug') => {
-      if (after > 0) return channelAt(DOWN, channel, after)
+      if (after > 0) return channelAt(beaten ? SINK : DOWN, channel, after)
       return since >= GET_UP ? (channel === 'rise' ? 1 : 0) : channelAt(UP, channel, since)
     }
     return {
@@ -842,10 +870,31 @@ function breathing(turns: number): number {
 /** How long somebody takes to leave off what they were idly doing, in seconds. */
 const LET_GO = 0.7
 
-/** The same person with nothing to drink. */
+/** What they idly begin in a turn, if nothing else has their hands then. */
+function begunAt(
+  manner: Manner,
+  beats: readonly Beat[],
+  stands: readonly Stand[],
+  turn: number,
+): ReturnType<typeof habitAt> {
+  const habit = habitAt(manner, turn)
+  if (habit === null) return null
+  // Nobody on their feet reaches for a drink, or as they get up.
+  if (stands.some(({ up, down }) => habit.start > up - 1 && habit.start < down + SIT_DOWN))
+    return null
+  const before = habitAt(manner, turn - 1)
+  if (before !== null && before.end > habit.start - 0.2) return null
+  const taken = beats.some(
+    (beat) =>
+      beat.at <= habit.start && beat.at + beatLength(beat) / manner.tempo >= habit.start - 0.2,
+  )
+  return taken ? null : habit
+}
+
+/** The same person with nothing by them to drink or smoke. */
 export const dry = (manner: Manner): Manner => ({
   ...manner,
-  habits: manner.habits.filter((habit) => habit !== 'sip'),
+  habits: manner.habits.filter((habit) => habit !== 'sip' && habit !== 'draw'),
 })
 
 /** What a player idly does in the nth of their turns to fidget, and when. */
@@ -857,6 +906,83 @@ function habitAt(
   if (n < 0 || pick === undefined) return null
   const start = moment(manner.seed, n, manner.habitEvery)
   return { pick, start, end: start + gestureLength(pick) / manner.tempo }
+}
+
+/** Into a draw: when it is in the hand, being drawn on, breathed out, and back in its dish. */
+const [TAKEN, DRAWN, BREATHED, BACK] = [0.82, 2.4, 3.95, 6.42]
+/** Putting back what was still between the fingers when the table called. */
+const PUT_BACK: Keys = [
+  [0, { hold: 1 }],
+  [0.75, { rx: -0.11, ry: 0.006, rz: 0.3, rp: 4, rw: 0, rr: 78, rc: 0.42, rg: 0.35, hp: 5, gp: 6, lean: 2, twist: -4, reach: 1, hold: 1 }],
+  [0.9, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.42, rg: 0.35, hp: 5, gp: 6, lean: 2, twist: -4, reach: 1, hold: 1 }],
+  [1.12, { rx: -0.11, ry: 0.0, rz: 0.3, rp: 4, rw: 0, rr: 76, rc: 0.42, rg: 0.1, hp: 5, gp: 6, lean: 2, twist: -4, reach: 1 }],
+  [1.8, {}],
+] // biome-ignore format: one key a line reads as a timeline
+const PUTS_BACK = PUT_BACK.at(-1)?.[0] ?? 0
+/** Seconds after that before the hands take up anything else of their own. */
+const RESTS = 2.5
+
+/**
+ * A cigar somebody still has in their hand because the table called while they were smoking it: since
+ * when, from when they put it back, and when that is done, which is told for a while after so that
+ * whatever else waited for the hand can come back gently. They fold, call or get to their feet with it, and only then
+ * have the time. Nothing here is known before it has happened.
+ */
+function kept(
+  manner: Manner,
+  beats: readonly Beat[],
+  stands: readonly Stand[],
+  t: number,
+): { from: number; back: number; done: number } | null {
+  if (!manner.habits.includes('draw')) return null
+  const n = Math.floor(t / manner.habitEvery)
+  const ends = (beat: Beat) => beat.at + beatLength(beat) / manner.tempo
+  for (let turn = n; turn >= Math.max(0, n - 12); turn--) {
+    const habit = begunAt(manner, beats, stands, turn)
+    if (habit?.pick !== 'draw' || habit.start >= t) continue
+    // One that would have begun with the last still in the hand never did.
+    if (beats.some((beat) => beat.at < habit.start)) {
+      const last = kept(manner, beats, stands, habit.start)
+      if (last !== null && habit.start < last.done + RESTS) continue
+    }
+    const called = beats.filter((beat) => beat.at > habit.start && beat.at <= t)
+    const first = called.reduce((at, beat) => Math.min(at, beat.at), Number.POSITIVE_INFINITY)
+    const into = (first - habit.start) * manner.tempo
+    if (into < TAKEN || into > BACK) return null
+    let back = first
+    for (let before = -1; before < back; ) {
+      before = back
+      for (const beat of called)
+        if (beat.at < back + PUTS_BACK / manner.tempo) back = Math.max(back, ends(beat))
+      for (const { up, down } of stands)
+        if (up <= t && up < back + PUTS_BACK / manner.tempo && down > first)
+          back = Math.max(back, down + SIT_DOWN)
+    }
+    return { from: first, back, done: back + PUTS_BACK / manner.tempo }
+  }
+  return null
+}
+
+/** Seconds since they last began to breathe smoke out, or less than nothing if they have not. */
+export function breathedOut(
+  manner: Manner,
+  beats: readonly Beat[],
+  stands: readonly Stand[],
+  t: number,
+): number {
+  const n = Math.floor(t / manner.habitEvery)
+  for (const turn of [n, n - 1]) {
+    const habit = habitAt(manner, turn)
+    if (habit?.pick !== 'draw') continue
+    const since = t - habit.start - BREATHED / manner.tempo
+    // Called away before it got to their lips, there is nothing to breathe out.
+    if (
+      since > 0 &&
+      poseAt(manner, beats, [], habit.start + DRAWN / manner.tempo, stands).tip > 0.9
+    )
+      return since
+  }
+  return -1
 }
 
 /**
@@ -985,27 +1111,28 @@ export function poseAt(
     // Its hands are wanted from here, and are given back some time after.
     if (habit !== null) asked.push(habit)
     if (habit === null || t <= habit.start || t >= habit.end) continue
-    // Nobody on their feet reaches for a drink.
-    if (
-      stands.some(
-        ({ up, down }) => habit.end > up && habit.start < down + SIT_DOWN && habit.start > up - 4,
-      )
-    )
-      continue
-    const before = habitAt(manner, turn - 1)
-    if (before !== null && before.end > habit.start - 0.2) continue
-    // Not begun by somebody already doing something. Once begun, whatever the table asks of them
-    // ends it, but only from then on: at a real table nobody knows what is coming, and a glass
+    if (begunAt(manner, beats, stands, turn) === null) continue
+    // Still with a cigar from the last time, they have that to put down first.
+    const last = kept(manner, beats, stands, habit.start)
+    if (last !== null && habit.start < last.done + RESTS) continue
+    // Once begun, whatever the table asks of them ends it, but only from then on: at a real table nobody knows what is coming, and a glass
     // at the lips has to be put down, not vanish.
     let left = 1
     for (const beat of beats) {
-      if (beat.at > t || beat.at + beatLength(beat) / manner.tempo < habit.start - 0.2) continue
-      left = Math.min(left, beat.at <= habit.start ? 0 : 1 - ease((t - beat.at) / LET_GO))
+      if (beat.at > t || beat.at <= habit.start) continue
+      left = Math.min(left, 1 - ease((t - beat.at) / LET_GO))
     }
     if (left <= 0) continue
     const doing = rest()
     addGesture(doing, habit.pick, (t - habit.start) * manner.tempo, manner)
     for (const channel of CHANNELS) pose[channel] += doing[channel] * left
+  }
+
+  const keep = kept(manner, beats, stands, t)
+  if (keep !== null) {
+    asked.push({ start: keep.from, end: keep.done })
+    if (t <= keep.back) pose.hold = 1
+    else if (t < keep.done) addGesture(pose, PUT_BACK, (t - keep.back) * manner.tempo, manner)
   }
 
   const up = rising(stands, t)
