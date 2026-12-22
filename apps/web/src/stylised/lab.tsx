@@ -34,6 +34,7 @@ import { Train } from './train'
  * The visual workbench. Everything on it is driven by one clock that can be stopped, slowed
  * or dragged, and by the address bar, so a frame somebody is arguing about has a link:
  * ?mode=table|solo|engine&seats=6|7|9&t=12.5&view=seat&who=wren&gesture=bet&paused=1&clean=1
+ * ?secret=4 has the lamp rung at four seconds.
  */
 
 /** ?seats=9 sets the carriage for a nine-seat table, ?room= picks the company; the written hand still plays six of them. */
@@ -239,6 +240,7 @@ export function StylisedLab() {
     return () => window.clearInterval(timer)
   }, [])
 
+  const secret = query.get('secret') === null ? null : Number(query.get('secret'))
   const solo = mode === 'solo'
   const fitting = query.get('mode') === 'fitting' && mode !== 'table'
   // ?stand=1 : up at once, and down again at ten seconds; &beaten=1, having lost.
@@ -336,7 +338,7 @@ export function StylisedLab() {
               seed={query.get('seed') ?? 'lab'}
             />
           ) : (
-            <NightTable state={DEMO} clock={clock} mood={MOOD} />
+            <NightTable state={DEMO} clock={clock} mood={MOOD} secret={secret} />
           )}
           <Inspect wire={wire} bones={bones} />
         </Suspense>

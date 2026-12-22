@@ -1,13 +1,16 @@
 'use client'
 
-import { type RefObject, Suspense, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { type RefObject, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import * as THREE from 'three'
 import { STYLISED_CAST } from './cast'
 import { Character, type Clock, type Grip, type Lit } from './character'
 import { dealerBeats } from './dealing'
+import { deciding } from './director'
 import type { TableState } from './live'
 import { breathedOut } from './motion'
 import { Cards, Chips, CONDUCTOR, type Hands, pushAt } from './pieces'
+import { dealerSees, ghostLooks, salute } from './secret'
+import { Secret } from './secret-train'
 import { HeldSmoke } from './smoke'
 import {
   banter,
@@ -29,8 +32,10 @@ function Player({
   state,
   clock,
   hands,
+  secret,
 }: {
   place: number
+  secret: number | null
   state: TableState
   clock: RefObject<Clock>
   hands: Hands
@@ -54,7 +59,10 @@ function Player({
     return [...all, ...banter(all)].sort((a, b) => a.at - b.at)
   }, [state.past, state.hand])
   const beats = useMemo(() => beatsFor(place, acts), [place, acts])
-  const looks = useMemo(() => looksFor(place, acts), [place, acts])
+  const looks = useMemo(() => {
+    const theirs = looksFor(place, acts)
+    return secret === null ? theirs : ghostLooks(place, acts, theirs, secret)
+  }, [place, acts, secret])
   const stands = useMemo(() => standsFor(place, acts), [place, acts])
   const push = useMemo(() => (t: number) => pushAt(state.hand, place, t), [state.hand, place])
   const manner = STYLISED_CAST[seat?.id ?? 'sato'].manner
@@ -94,7 +102,9 @@ function Conductor({
   state,
   clock,
   hands,
+  secret,
 }: {
+  secret: number | null
   state: TableState
   clock: RefObject<Clock>
   hands: Hands
@@ -114,8 +124,14 @@ function Conductor({
     return () => void hands.delete(CONDUCTOR)
   }, [hands, hand])
   const acts = useMemo(() => [...state.past, ...state.hand], [state.past, state.hand])
-  const beats = useMemo(() => dealerBeats(acts), [acts])
-  const looks = useMemo(() => dealerLooks(acts), [acts])
+  const beats = useMemo(() => {
+    const work = dealerBeats(acts)
+    return secret === null ? work : salute(work, secret)
+  }, [acts, secret])
+  const looks = useMemo(() => {
+    const work = dealerLooks(acts)
+    return secret === null ? work : dealerSees(work, secret)
+  }, [acts, secret])
   return (
     <Character
       id="albin"
@@ -135,28 +151,34 @@ export function NightTable({
   clock,
   occupied = [...SEATS.map((seat) => seat.index), HERO],
   mood,
+  secret: called = null,
 }: {
   state: TableState
   clock: RefObject<Clock>
   occupied?: readonly number[]
   mood?: RefObject<Mood> | undefined
+  /** When the other train comes, for a bench that wants to see it at a known time. */
+  secret?: number | null
 }) {
+  const [secret, setSecret] = useState(called)
   const hands = useMemo<Hands>(() => new Map(), [])
+  const calm = useMemo(() => deciding([...state.past, ...state.hand]), [state.past, state.hand])
   /** How far each chair has been pushed back by somebody getting out of it. */
   const back = useMemo(() => risenAt([...state.past, ...state.hand]), [state.past, state.hand])
   return (
     <>
       <Train clock={clock} mood={mood} back={back} />
+      <Secret clock={clock} mood={mood} start={secret} calm={calm} onCall={setSecret} />
       {occupied.map((place) =>
         place <= HERO ? (
           // Somebody still being fetched leaves an empty chair, not an empty room.
           <Suspense key={place} fallback={null}>
-            <Player place={place} state={state} clock={clock} hands={hands} />
+            <Player place={place} state={state} clock={clock} hands={hands} secret={secret} />
           </Suspense>
         ) : null,
       )}
       <Suspense fallback={null}>
-        <Conductor state={state} clock={clock} hands={hands} />
+        <Conductor state={state} clock={clock} hands={hands} secret={secret} />
       </Suspense>
       <Chips state={state} clock={clock} hands={hands} />
       <Cards state={state} clock={clock} hands={hands} />
