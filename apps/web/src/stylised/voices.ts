@@ -17,6 +17,11 @@ export type Voice =
   | 'scrape'
   | 'flick'
   | 'glide'
+  | 'chip'
+  | 'spin'
+  | 'snap'
+  | 'cloth'
+  | 'creak'
 
 export interface Sounding {
   volume: number
@@ -128,6 +133,50 @@ export function sound(
       burst(at, 420, 1, 0.35, 0.03)
       last = 0.1
       break
+    case 'chip':
+      // One of many, landing on the others.
+      clay(at, 0, 1)
+      last = 0.1
+      break
+    case 'spin': {
+      // The last one rings round its edge as it lies down: quicker, lower and softer until it is flat.
+      const taps = 9
+      for (let n = 0; n < taps; n++) {
+        const s = 1 - (1 - n / taps) ** (1 / 0.55)
+        clay(at + length * s, n, 0.6 * (1 - n / taps) ** 0.8 * (0.75 + 0.4 * wander(seed + 5, n)))
+      }
+      break
+    }
+    case 'snap':
+      // A bent card let go: its edge leaves the finger, and the whole of it is flat at once.
+      burst(at, 2600, 0.9, 0.3, 0.012)
+      burst(at + 0.006, 6200, 0.8, 0.34, 0.01, 0.0005)
+      ring(at + 0.006, 240, 0.12, 0.035, 0.75)
+      last = 0.08
+      break
+    case 'cloth': {
+      // A sleeve and a back against velvet, in two strokes, neither with an edge to it.
+      const stroke = (when: number, long: number, peak: number) => {
+        burst(when, 900 + 350 * wander(seed, 1), 0.6, peak, long * 0.6, long * 0.4)
+        burst(when, 2700, 0.7, peak * 0.35, long * 0.5, long * 0.45)
+      }
+      stroke(at, length * 0.55, 0.3)
+      stroke(at + length * 0.42, length * 0.58, 0.2)
+      break
+    }
+    case 'creak': {
+      // The frame of a chair taking somebody's weight: a dry, narrow note that slips twice.
+      const pitch = 330 + 190 * wander(seed, 2)
+      for (const [after, note, peak] of [
+        [0, 1, 0.5],
+        [length * 0.45, 0.88, 0.32],
+      ] as const) {
+        const { band } = burst(at + after, pitch * note, 20, peak, length * 0.4, length * 0.16)
+        band.frequency.setValueAtTime(pitch * note, at + after)
+        band.frequency.linearRampToValueAtTime(pitch * note * 0.86, at + after + length * 0.5)
+      }
+      break
+    }
     case 'slide': {
       // Loudest while the chips are going fastest, a little past the middle of the push.
       const drag = (pitch: number, q: number, peak: number) => {
