@@ -47,9 +47,12 @@ export const FACE_LIGHT = /* glsl */ `
   float near = 1.0 / ( 1.0 + 0.55 * away * away );
   float skin = ( 1.0 - smoothstep( 0.015, 0.03, abs( vFinish.x - 0.62 ) ) ) * ( 1.0 - vFinish.y );
   float pale = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-  // Round the side of a face, not only square on to the lamp.
+  float deep = skin * ( 1.0 - smoothstep( 0.02, 0.24, pale ) );
+  // Round the side of a face, not only square on to the lamp; and a card held up on the side away
+  // from it for deep skin, which the film would otherwise print as black.
   float wrap = clamp( ( dot( normal, lamp ) + 0.45 ) / 1.45, 0.0, 1.0 );
-  float care = mix( 0.85, 0.62, smoothstep( 0.03, 0.42, pale ) );
+  wrap = max( wrap, 0.10 ) + 0.34 * deep * ( 1.0 - wrap );
+  float care = mix( 0.77, 0.62, smoothstep( 0.18, 0.42, pale ) ) + 1.75 * deep;
   vec3 key = vec3( 1.0, 0.87, 0.75 ) * wrap * near;
   vec3 lift = diffuseColor.rgb * key * ( skin * care * 1.15 + ( 1.0 - skin ) * 0.42 );
   // Darker skin shows its shape in what shines on it.

@@ -92,6 +92,8 @@ export function Lens({ lens }: { lens: RefObject<LensState> }) {
         gl.setRenderTarget(null)
         void gl.compileAsync(scene, camera).catch(() => undefined)
         gl.setRenderTarget(before)
+        // This one is seen too, so the haze is laid on for the lens, or it flashes.
+        VEIL.value = THROUGH_LENS
         chain.composer.render()
         return
       }
