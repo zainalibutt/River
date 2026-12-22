@@ -21,7 +21,7 @@ export const AIR = 'air'
  * where the same veil comes out far thicker, so whoever draws the picture says which it is.
  */
 export const VEIL = { value: 1 }
-export const THROUGH_LENS = 0.3
+export const THROUGH_LENS = 0.19
 
 /** Sheets of haze across the carriage, back to front, in metres. More look no thicker. */
 const SHEETS = [-1.25, -0.85, -0.5, -0.18, 0.14, 0.46, 0.8]

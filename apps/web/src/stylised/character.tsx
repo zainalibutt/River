@@ -70,9 +70,13 @@ function eyeMaterial(): THREE.MeshStandardMaterial {
     metalness: 0,
   })
   material.onBeforeCompile = (shader) => {
+    // The white of an eye is not white: warmer and quieter than a shirt, or it is all anybody sees.
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
-      '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.30;',
+      `#include <emissivemap_fragment>
+      float white = smoothstep(0.35, 0.7, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.745, 0.68), white);
+      totalEmissiveRadiance += diffuseColor.rgb * 0.24;`,
     )
   }
   material.customProgramCacheKey = () => 'river-eyes'

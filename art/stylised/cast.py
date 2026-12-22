@@ -114,7 +114,7 @@ CAST = {
                    colours=dict(skin="bd8259", lips="9a4048", hair="1b1412", brows="1b1412", scarf="1f3a5f", jacket="15161c", lapel="08080b", shirt="1f3a5f", accent="d9dee6",
                                 trousers="111216", shoes="0c0b0d", metal="d9dee6", frames="b98a3c", lenses="dfeef0", eye="4a321c")),
     # The viewer's own place at the table, seen mostly from behind: two builds, coloured in the game.
-    "avery": Look("avery", head=1.13, shoulder=1.06, neck=1.02, wide=1.0, long=1.02, jaw=1.08, chin=1.04, cheekbone=1.1, cheek=0.96, ridge=1.0,
+    "avery": Look("avery", head=1.13, shoulder=1.01, neck=1.02, wide=1.0, long=1.02, jaw=1.08, chin=1.04, cheekbone=1.1, cheek=0.96, ridge=1.0,
                   nose=1.05, eye=1.0, open_up=0.70, open_down=0.50, lid=0.29, lash=0.8, brow=1.1, mouth=1.0, mouth_turn=0.15, lips=0.95, blush=0.24,
                   hair="side", outfit="tux", extras=("square", "watch"),
                   colours=dict(skin="c89070", lips="ac5f50", hair="3a2a20", jacket="16171d", shirt="f0ebe2", tie="0b0b0e", lapel="08080b",

@@ -138,7 +138,7 @@ def legs(look: Look, j) -> list[Solid]:
     for side in "lr":
         a, k, f = j[f"thigh.{side}"], j[f"shin.{side}"], j[f"foot.{side}"]
         out += [Solid(f"thigh.{side}", capsule(tuple(a), tuple(k), 0.090 * g, 0.064 * g)),
-                Solid(f"shin.{side}", capsule(tuple(k), tuple(f), 0.062 * g, 0.048))]
+                Solid(f"shin.{side}", capsule(tuple(k), tuple(f), 0.066 * g, 0.061))]
     return out
 
 
@@ -146,7 +146,7 @@ def shoes(j) -> list[Solid]:
     out = []
     for side in "lr":
         f, t = j[f"foot.{side}"], j[f"toe.{side}"]
-        out.append(Solid(f"foot.{side}", cut(capsule(tuple(f + v(0, 0.02, -0.05)), tuple(t), 0.042, 0.036), lambda p: p[..., 2] - 0.012, k=0.004)))
+        out.append(Solid(f"foot.{side}", cut(capsule(tuple(f + v(0, 0.040, -0.05)), tuple(t + v(0, -0.026, 0)), 0.047, 0.041), lambda p: p[..., 2] - 0.012, k=0.004)))
     return out
 
 

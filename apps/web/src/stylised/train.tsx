@@ -187,7 +187,7 @@ function Lamps({ clock }: { clock: RefObject<Clock> }) {
         </sprite>
       ))}
       <group position={[0, 2.78, 0]} ref={swing}>
-        <group position={[0, -0.78, 0]}>
+        <group position={[0, -0.68, 0]}>
           <mesh geometry={made.hung}>
             <meshStandardMaterial color="#b9863f" metalness={1} roughness={0.25} />
           </mesh>
@@ -195,7 +195,7 @@ function Lamps({ clock }: { clock: RefObject<Clock> }) {
             <meshStandardMaterial
               color="#1f5a4a"
               emissive="#ffb061"
-              emissiveIntensity={0.32}
+              emissiveIntensity={0.17}
               flatShading
               side={THREE.DoubleSide}
               roughness={0.25}
@@ -405,9 +405,9 @@ export function Train({
       )}
       <mesh geometry={parts.leather} receiveShadow>
         <meshPhysicalMaterial
-          color="#3a1511"
-          roughness={0.5}
-          clearcoat={0.25}
+          color="#331512"
+          roughness={0.58}
+          clearcoat={0.14}
           clearcoatRoughness={0.45}
           side={THREE.DoubleSide}
         />
@@ -416,7 +416,7 @@ export function Train({
         <meshStandardMaterial color="#8c7355" roughness={0.95} side={THREE.DoubleSide} />
       </mesh>
       <mesh geometry={made.top} position={[0, FELT, 0]} receiveShadow>
-        <meshStandardMaterial map={made.felt} color="#b5c9bf" roughness={0.96} />
+        <meshStandardMaterial map={made.felt} color="#a2b7ab" roughness={0.96} />
       </mesh>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, (NEAR + FAR) / 2]}>
         <planeGeometry args={[HALF * 2, NEAR - FAR]} />

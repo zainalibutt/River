@@ -597,6 +597,8 @@ export interface Manner {
   breath: number
   /** How they stand when all their chips are in. */
   stance?: Stance
+  /** The ways they settle when the table wants nothing of them. Nobody sits still in one for long. */
+  attitudes?: readonly Attitude[]
 }
 
 /** A time on their feet: when they start up, and when they start down again, if that is known yet. */
@@ -857,6 +859,65 @@ function habitAt(
   return { pick, start, end: start + gestureLength(pick) / manner.tempo }
 }
 
+/**
+ * Ways of sitting that somebody settles into and stays in for a while: offsets like any other, but held.
+ * Hands go where nobody else's are, over the rail in front of their own chest or up to their own face.
+ */
+export const ATTITUDES = {
+  /** One hand over the other on the rail. */
+  clasped: { rx: 0.125, rz: -0.03, rw: 34, rc: 0.4, lx: -0.12, lz: 0.03, ly: 0.036, lw: -30, lc: 0.45, lean: 4, hp: 1, shrug: -1 }, // biome-ignore format: a pose
+  /** Forearms along the rail, one behind the other, the weight on them. */
+  folded: { rx: 0.2, rz: -0.055, ry: 0.012, rw: 56, rc: 0.3, lx: -0.16, lz: 0.035, ly: 0.012, lw: -52, lc: 0.25, lean: 7, twist: -3, shrug: 2.5, hp: -2 }, // biome-ignore format: a pose
+  /** Chin on a loose fist. */
+  chin: { rx: 0.1, ry: 0.21, rz: -0.21, rp: 29, rr: 120, rc: 0.66, rg: 0.2, lx: -0.09, lz: 0.02, lw: -24, lc: 0.2, lean: 8, twist: 3, hp: 3, hr: -4 }, // biome-ignore format: a pose
+  /** Sitting back out of the light, hands drawn in to the rail. */
+  back: { rx: 0.02, rz: -0.05, rc: 0.3, lx: 0.0, lz: -0.04, lc: 0.35, lean: -7, hp: -2, tilt: 1.5, shrug: -2, shift: 0.012 }, // biome-ignore format: a pose
+  /** The weight on the left forearm, the right hand idle, the shoulders on a slope. */
+  aslant: { rx: 0.07, rz: -0.05, rw: 14, rc: 0.35, lx: -0.05, lz: 0.055, lw: -26, lc: 0.15, lean: 3, twist: -8, tilt: 5, hr: -4, hy: 3, shift: 0.026 }, // biome-ignore format: a pose
+} as const satisfies Record<string, Partial<Pose>>
+export type Attitude = keyof typeof ATTITUDES
+
+/** Seconds to settle into one, and to let it go when something is asked of them. */
+const [SETTLE, ROUSE] = [1.9, 0.75]
+/** How long each lasts, give or take a third. */
+const HELD = 17
+
+/**
+ * How somebody has settled at a moment. Which way and when is chance and their own habit; what ends it is
+ * only ever what has already happened, so nobody at the table can read anything into it.
+ */
+function settledInto(
+  manner: Manner,
+  busy: readonly { start: number; end: number }[],
+  t: number,
+): Partial<Pose> | null {
+  const ways = manner.attitudes ?? []
+  if (ways.length === 0) return null
+  let free = 1
+  for (const { start, end } of busy) {
+    if (start > t) continue
+    free = Math.min(free, 1 - ease((t - start) / ROUSE) * (1 - ease((t - end - 0.5) / SETTLE)))
+  }
+  if (free <= 0) return null
+  const every = HELD * (0.86 + 0.28 * chance(manner.seed + 77, 1))
+  const n = Math.floor(t / every)
+  const pose: Partial<Pose> = {}
+  for (const turn of [n - 1, n, n + 1]) {
+    const from = moment(manner.seed + 71, turn, every)
+    const to = moment(manner.seed + 71, turn + 1, every)
+    const k = free * ease((t - from) / SETTLE) * (1 - ease((t - to) / SETTLE))
+    // One way in four is simply how they were.
+    const pick = Math.floor(chance(manner.seed + 73, turn) * (ways.length + 0.6))
+    const way = ways[pick]
+    if (k <= 0 || way === undefined) continue
+    for (const [channel, value] of Object.entries(ATTITUDES[way])) {
+      const at = channel as Channel
+      pose[at] = (pose[at] ?? 0) + (value - (HANDS.test(at) ? (manner.posture[at] ?? 0) : 0)) * k
+    }
+  }
+  return pose
+}
+
 /** The gaze at a moment: the eyes jump, the head follows after and not all the way. */
 export function gazeAt(looks: readonly Look[], t: number): { eyes: Look; head: Look } {
   const follow = (seconds: number, delay: number): Look => {
@@ -904,6 +965,9 @@ export function poseAt(
 
   let busy = 0
   let shut = blink(t, manner)
+  const asked = stands.map(({ up, down }) => ({ start: up, end: down + SIT_DOWN }))
+  for (const beat of beats)
+    if (beat.at <= t) asked.push({ start: beat.at, end: beat.at + beatLength(beat) / manner.tempo })
   for (const beat of beats) {
     const since = (t - beat.at) * manner.tempo
     const length = beatLength(beat)
@@ -918,6 +982,8 @@ export function poseAt(
   // One begun late in its turn runs on into the next, which waits for it.
   for (const turn of [n - 1, n]) {
     const habit = habitAt(manner, turn)
+    // Its hands are wanted from here, and are given back some time after.
+    if (habit !== null) asked.push(habit)
     if (habit === null || t <= habit.start || t >= habit.end) continue
     // Nobody on their feet reaches for a drink.
     if (
@@ -943,6 +1009,9 @@ export function poseAt(
   }
 
   const up = rising(stands, t)
+  const at = settledInto(manner, asked, t)
+  if (at !== null)
+    for (const [channel, value] of Object.entries(at)) pose[channel as Channel] += value
   if (up !== null) {
     const { rise, plant } = up
     const theirs: Partial<Pose> = STANCES[manner.stance ?? 'rail']

@@ -15,6 +15,7 @@
 
 /* Seen over their own shoulder, the player has their cards where the menu would be. */
 .river-stage:has(.over-shoulder) .action-menu {
+  bottom: 58px;
   left: 42%;
 }
 
