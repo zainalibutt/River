@@ -12,6 +12,7 @@ import {
   RISE,
   risen,
   type Stand,
+  seatTogether,
 } from './motion'
 import { FELT, RAIL } from './rig'
 
@@ -202,6 +203,10 @@ export let MUCK: Spot = [-0.21, FELT, DEALER.z + 0.63]
 /** The viewer, straight across from the conductor. */
 export let HERO_AT = { x: 0, z: TABLE.rz + 0.42, facing: Math.PI }
 
+/** Tells everybody who is beside them, so that no two neighbours shift together or sit alike. */
+const acquaint = () => seatTogether(SEATS.map((seat) => STYLISED_CAST[seat.id].manner))
+acquaint()
+
 /** Sets the carriage for a table of this many besides the viewer, and says who they are. Returns what it set. */
 export function arrange(others: number, company?: readonly StylisedId[]): Layout {
   const next = layoutFor(others, company)
@@ -213,6 +218,7 @@ export function arrange(others: number, company?: readonly StylisedId[]): Layout
   LAYOUT = next
   TABLE = LAYOUT.table
   SEATS = LAYOUT.seats
+  acquaint()
   DEALER = { x: 0, z: -(TABLE.rz + 0.31), facing: 0 }
   SHOE = [-0.05, FELT + 0.045, DEALER.z + 0.66]
   MUCK = [-0.21, FELT, DEALER.z + 0.63]
@@ -499,6 +505,12 @@ export function risenAt(hand: readonly Act[]): (place: number, t: number) => num
 const upAt = (stands: readonly Stand[] = [], t: number) =>
   stands.some(({ up, down }) => t >= up && t < down) ? 1 : 0
 
+/** Past the glass, over the head of whoever sits there. */
+const OUTSIDE: readonly Spot[] = [
+  [-1.6, 1.5, -4],
+  [1.6, 1.5, -4],
+]
+
 /** Everybody watches the action, each a beat later than the last and not always the same part of it. */
 export function looksFor(seat: number, hand: readonly Act[]): Look[] {
   const looks: Look[] = [{ at: -1, ...angleTo(seat, [0, 0.9, 0]) }]
@@ -507,6 +519,13 @@ export function looksFor(seat: number, hand: readonly Act[]): Look[] {
   const add = (at: number, [x, y, z]: Spot) =>
     looks.push({ at, ...angleTo(seat, [x, y - upAt(stands.get(seat), at) * RISE, z]) })
   const face = (at: number, whose: number) => add(at, faceOf(whose, upAt(stands.get(whose), at)))
+  // What was only ever going to happen if nothing else did: gone the moment the table moves on.
+  const acted = hand.flatMap((act) => (act.kind === 'mood' || act.kind === 'look' ? [] : [act.at]))
+  const idle = (since: number, at: number) =>
+    !acted.some((moment) => moment > since && moment <= at)
+  // Whoever last put chips in, as everybody saw.
+  const lastIn = (before: number) =>
+    hand.findLast((act) => (act.kind === 'bet' || act.kind === 'allin') && act.at < before)
   // Somebody gets up, and most of the table looks up with them; and down again after.
   for (const [who, times] of stands)
     for (const { up, down } of times) {
@@ -519,8 +538,14 @@ export function looksFor(seat: number, hand: readonly Act[]): Look[] {
     // Nobody stares at somebody reading their cards.
     if (act.kind === 'look') continue
     const late = 0.12 + ((seat * 37 + Math.floor(act.at * 10)) % 10) * 0.045
-    if (act.kind === 'board') add(act.at + late, [0, FELT, 0])
-    else if (act.kind === 'gather') add(act.at + late, POT)
+    if (act.kind === 'board') {
+      // The card as it lands, and then, for some, whoever has been doing the betting.
+      add(act.at + late, BOARD[act.from + act.count - 1] ?? [0, FELT, 0])
+      const rival = lastIn(act.at)
+      const at = act.at + late + 1.7 + chance(seat * 4.3 + 5, Math.round(act.at * 10)) * 0.9
+      if (rival !== undefined && 'seat' in rival && rival.seat !== seat && idle(act.at, at))
+        if (chance(seat * 6.1 + 3, Math.round(act.at * 10)) < 0.55) face(at, rival.seat)
+    } else if (act.kind === 'gather') add(act.at + late, POT)
     else if (act.kind === 'deal')
       add(act.at + late, fromSeat(seat, PLACE.cards.x, FELT, PLACE.cards.z))
     else if (act.kind === 'reveal') add(act.at + late + 0.4, fromSeat(act.seat, 0, FELT, 0.75))
@@ -541,11 +566,36 @@ export function looksFor(seat: number, hand: readonly Act[]): Look[] {
       } else if (act.kind === 'turn' && mind > 0.82)
         add(act.at + late, fromSeat(seat, PLACE.cards.x, FELT, PLACE.cards.z))
       else if (act.kind !== 'turn' || mind > 0.12) face(act.at + late, act.seat)
-    } else if (act.kind === 'turn')
-      add(act.at, (seat + Math.floor(act.at)) % 2 ? POT : [0, FELT, 0])
-    else if (act.kind === 'bet' || act.kind === 'allin')
+    } else if (act.kind === 'turn') {
+      // Their own decision: the pot or the board, then whoever they would be up against, and back.
+      const odd = (seat + Math.floor(act.at)) % 2
+      add(act.at, odd ? POT : [0, FELT, 0])
+      const rival = lastIn(act.at)
+      for (const [i, wait] of [2.4, 4.6, 8.2, 10.8].entries()) {
+        const at = act.at + wait + chance(seat * 3.1 + i, Math.round(act.at * 10)) * 0.8
+        if (!idle(act.at, at)) break
+        if (i % 2 === 0 && rival !== undefined && 'seat' in rival && rival.seat !== seat)
+          face(at, rival.seat)
+        else add(at, i > 1 === (odd === 1) ? POT : [0, FELT, 0])
+      }
+    } else if (act.kind === 'bet' || act.kind === 'allin')
       // Then to whoever acts next: the chair on the left, and from the last chair, the viewer.
       face(contact(act).release + 0.3, seat + 1 < SEATS.length ? seat + 1 : HERO)
+    // Somebody takes their time, and nobody stares at them for all of it: the pot, the board or the
+    // night outside for a couple of seconds, and back to see if they have made up their mind.
+    if (act.kind === 'turn' && act.seat !== seat)
+      for (let k = 0; k < 4; k++) {
+        const luck = (n: number) => chance(seat * 7.7 + n, Math.round(act.at * 10) + k)
+        const at = act.at + 3.2 + k * 5.2 + luck(1) * 2
+        if (!idle(act.at, at)) break
+        const where = luck(2)
+        const out = OUTSIDE[luck(3) < 0.5 ? 0 : 1]
+        if (where < 0.4) add(at, POT)
+        else if (where < 0.75 || out === undefined) add(at, [0, FELT, 0])
+        else add(at, out)
+        const back = at + 1.5 + luck(4) * 1.1
+        if (idle(act.at, back)) face(back, act.seat)
+      }
   }
   return looks.sort((a, b) => a.at - b.at)
 }

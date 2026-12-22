@@ -378,12 +378,13 @@ export function applyPose(rig: Rig, pose: Pose): void {
   bone('pelvis').position.z = rig.seat.z + scoot + over * STOOD
   bone('pelvis').position.y = rig.seat.y + pose.rise * RISE
   standOn(rig, pose)
-  turn(bone('spine'), pose.lean * 0.4, pose.twist * 0.45, pose.tilt * 0.5)
-  turn(bone('chest'), pose.lean * 0.3, pose.twist * 0.55, pose.tilt * 0.5)
+  // A breath opens the chest over a back that stays where it is, and the head rides level on it.
+  turn(bone('spine'), pose.lean * 0.4 + pose.swell * 0.5, pose.twist * 0.45, pose.tilt * 0.5)
+  turn(bone('chest'), pose.lean * 0.3 - pose.swell * 1.3, pose.twist * 0.55, pose.tilt * 0.5)
   // The head stays level while the back moves under it.
   turn(
     bone('neck'),
-    pose.hp * 0.35 - pose.lean * 0.45,
+    pose.hp * 0.35 - pose.lean * 0.45 + pose.swell * 0.8,
     pose.hy * 0.4,
     pose.hr * 0.4 - pose.tilt * 0.5,
   )

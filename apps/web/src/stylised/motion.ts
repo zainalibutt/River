@@ -35,6 +35,8 @@ const CHANNELS = [
   'plant', 'step',
   // How much of the hand's last opening or closing the little finger has still to do.
   'rf', 'lf',
+  // The chest, from -1 empty to 1 full.
+  'swell',
 ] as const // biome-ignore format: grouped by limb
 
 export type Channel = (typeof CHANNELS)[number]
@@ -788,8 +790,22 @@ const TRAIL: Partial<Record<Channel, number>> = {
   hp: 0.08,
   hy: 0.09,
   hr: 0.12,
+  // The eyes are there before any of it.
+  gp: -0.09,
+  gy: -0.09,
 }
 const TRAILS = 0.12
+/** A loose wrist is dragged behind the arm: seconds behind, and degrees for every metre it has gone up. */
+const DRAG = 0.085
+const WRIST = 105
+/** Gestures whose hand has hold of nothing, so that the wrist may be loose in them. */
+const LOOSE = new Set<GestureName>(['greet', 'chat'])
+/** How loose the wrist is, 0 to 1: not at all until whatever the hand came for has been let go. */
+function looseness(gesture: GestureName, t: number): number {
+  if (LOOSE.has(gesture)) return 1
+  if (gesture === 'sip' || !(gesture in CONTACT)) return 0
+  return ease((t - CONTACT[gesture as keyof typeof CONTACT].release - 0.06) / 0.2)
+}
 /** Fingers open and close one after another, the last this long after the first. */
 const FAN = 0.12
 
@@ -799,6 +815,7 @@ export function addGesture(
   t: number,
   manner: Manner,
   trail = 0,
+  loose = 0,
 ): void {
   const keys = typeof gesture === 'string' ? GESTURES[gesture] : gesture
   for (const channel of CHANNELS) {
@@ -809,6 +826,10 @@ export function addGesture(
   if (trail > 0)
     for (const side of ['r', 'l'] as const)
       pose[`${side}f`] += channelAt(keys, `${side}c`, t) - channelAt(keys, `${side}c`, t - FAN)
+  if (loose > 0)
+    for (const side of ['r', 'l'] as const)
+      pose[`${side}p`] +=
+        (channelAt(keys, `${side}y`, t) - channelAt(keys, `${side}y`, t - DRAG)) * WRIST * loose
 }
 
 /** A repeatable random number in 0..1 for the nth of something. */
@@ -905,6 +926,17 @@ function habitAt(
   const pick = manner.habits[Math.floor(chance(manner.seed + 3, n) * manner.habits.length)]
   if (n < 0 || pick === undefined) return null
   const start = moment(manner.seed, n, manner.habitEvery)
+  // Somebody comfortable mostly stays that way, but never for too long to want their drink.
+  if (pick !== 'sip' && pick !== 'draw' && chance(manner.seed + 83, n) < 0.65) {
+    const near = Math.floor(start / heldFor(manner))
+    for (const turn of [near - 2, near - 1, near, near + 1])
+      if (
+        attitudeAt(manner, turn) !== undefined &&
+        start >= settlesAt(manner, turn) &&
+        start < settlesAt(manner, turn + 1)
+      )
+        return null
+  }
   return { pick, start, end: start + gestureLength(pick) / manner.tempo }
 }
 
@@ -998,6 +1030,18 @@ export const ATTITUDES = {
   chin: { rx: 0.1, ry: 0.21, rz: -0.21, rp: 29, rr: 120, rc: 0.66, rg: 0.2, lx: -0.09, lz: 0.02, lw: -24, lc: 0.2, lean: 8, twist: 3, hp: 3, hr: -4 }, // biome-ignore format: a pose
   /** Sitting back out of the light, hands drawn in to the rail. */
   back: { rx: 0.02, rz: -0.05, rc: 0.3, lx: 0.0, lz: -0.04, lc: 0.35, lean: -7, hp: -2, tilt: 1.5, shrug: -2, shift: 0.012 }, // biome-ignore format: a pose
+  /** Fingers laced on the rail, thumbs up, the elbows out. */
+  laced: { rx: 0.105, ry: 0.03, rz: -0.03, rw: 30, rr: 58, rc: 0.5, lx: -0.105, ly: 0.03, lz: -0.03, lw: -30, lr: -58, lc: 0.5, lean: 3, hp: 0, shrug: -1.5 }, // biome-ignore format: a pose
+  /** Well forward over the rail, one hand in the other, looking up from under the brow. */
+  forward: { rx: 0.13, rz: 0.0, ry: 0.004, rw: 42, rc: 0.42, lx: -0.12, lz: 0.05, ly: 0.036, lw: -36, lc: 0.4, lean: 12, shrug: 3, hp: -5 }, // biome-ignore format: a pose
+  /** Two fingers at the temple, that elbow on the rail. */
+  temple: { rx: 0.09, ry: 0.28, rz: -0.2, rp: 26, rw: 6, rr: 128, rc: 0.4, rg: 0.1, lx: -0.09, lz: 0.02, lw: -26, lc: 0.25, lean: 4, twist: 4, tilt: -2, hp: 2, hr: -6, hy: 3 }, // biome-ignore format: a pose
+  /** A cheek on the other hand. */
+  cheek: { lx: -0.112, ly: 0.23, lz: -0.21, lp: 28, lr: -122, lc: 0.66, lg: 0.15, rx: 0.09, rz: 0.02, rw: 24, rc: 0.22, lean: 8, twist: -4, hp: 3, hr: 6, hy: -3 }, // biome-ignore format: a pose
+  /** Right back, a forearm along the rail and one shoulder lower than the other, in no hurry for anything. */
+  lounge: { rx: 0.1, rz: -0.07, ry: 0.008, rw: 44, rc: 0.38, lx: 0.015, lz: -0.055, lw: -6, lc: 0.42, lean: -11, twist: 10, tilt: 6, hp: -5, hy: -7, hr: -5, shrug: -6.5, shift: -0.026, lid: 0.1 }, // biome-ignore format: a pose
+  /** The weight on the right forearm instead. */
+  propped: { rx: 0.05, rz: 0.03, rw: 26, rc: 0.18, lx: -0.05, lz: -0.05, lw: -12, lc: 0.38, lean: 4, twist: 8, tilt: -5, hr: 4, hy: -3, shift: -0.026 }, // biome-ignore format: a pose
   /** The weight on the left forearm, the right hand idle, the shoulders on a slope. */
   aslant: { rx: 0.07, rz: -0.05, rw: 14, rc: 0.35, lx: -0.05, lz: 0.055, lw: -26, lc: 0.15, lean: 3, twist: -8, tilt: 5, hr: -4, hy: 3, shift: 0.026 }, // biome-ignore format: a pose
 } as const satisfies Record<string, Partial<Pose>>
@@ -1005,8 +1049,79 @@ export type Attitude = keyof typeof ATTITUDES
 
 /** Seconds to settle into one, and to let it go when something is asked of them. */
 const [SETTLE, ROUSE] = [1.9, 0.75]
+/**
+ * Nobody arrives all at once. The weight goes first, a hand after it and the other after that, and the
+ * head finds its place last: how long after the start each part sets off, and how long it takes.
+ */
+function parting(channel: Channel, first: 'r' | 'l'): readonly [after: number, takes: number] {
+  if (HANDS.test(channel)) return channel[0] === first ? [0.3, 1.8] : [0.62, 1.8]
+  if (/^(h|g)/.test(channel)) return [0.75, 1.7]
+  return channel === 'shift' || channel === 'lean' ? [0, 2.3] : [0.15, 2.2]
+}
+/** The longest any part of them takes. */
+const SETTLED = 2.5
+/** Off sooner than it arrives: most of the way quickly, and the last of it let down. */
+const letDown = (x: number) => ease(Math.max(0, x) ** 0.8)
+/** How far out to the side a hand swings on its way up to a face or down from one, and not across it. */
+const AROUND = 0.075
 /** How long each lasts, give or take a third. */
 const HELD = 17
+
+/**
+ * The way somebody sits in the nth of their turns to settle: round their own set in one order or the other,
+ * then for a while simply how they were. So each is seen in all of theirs, and never in one twice running.
+ */
+function ownWay(manner: Manner, n: number): Attitude | undefined {
+  const ways = manner.attitudes ?? []
+  if (n < 0 || ways.length === 0) return undefined
+  const round = Math.floor(n / (ways.length + 1))
+  const i = n % (ways.length + 1)
+  if (i === ways.length) return undefined
+  const first = Math.floor(chance(manner.seed + 73, round) * ways.length)
+  const step = chance(manner.seed + 74, round) < 0.5 ? 1 : ways.length - 1
+  return ways[(first + i * step) % ways.length]
+}
+
+/**
+ * Who is at one table, by their seeds: which quarter of the while they all share each of them changes
+ * in, and who is beside them. Two neighbours are always in different quarters, so they never shift
+ * together; and every other chair gives way when the one beside it is already sitting like that.
+ */
+const TOGETHER = new Map<number, { quarter: number; gives: boolean; beside: readonly Manner[] }>()
+export function seatTogether(along: readonly Manner[]): void {
+  TOGETHER.clear()
+  along.forEach((manner, i) => {
+    const beside = [along[i - 1], along[i + 1]].filter((one) => one !== undefined)
+    TOGETHER.set(manner.seed, { quarter: i % 4, gives: i % 2 === 1, beside })
+  })
+}
+
+/** How long this one stays as they are, on the whole. */
+const heldFor = (manner: Manner): number =>
+  TOGETHER.has(manner.seed) ? HELD : HELD * (0.86 + 0.28 * chance(manner.seed + 77, 1))
+/** From when, on that same count. */
+export function settlesAt(manner: Manner, n: number): number {
+  const place = TOGETHER.get(manner.seed)
+  if (place === undefined) return moment(manner.seed + 71, n, heldFor(manner))
+  return (n + 0.15 + place.quarter / 4 + 0.1 * chance(manner.seed + 71, n)) * HELD
+}
+
+/** The same with a neighbour on either side: nobody takes up a way of sitting that the next chair is in. */
+export function attitudeAt(manner: Manner, n: number): Attitude | undefined {
+  const way = ownWay(manner, n)
+  const place = TOGETHER.get(manner.seed)
+  if (way === undefined || place === undefined || !place.gives) return way
+  const [from, to] = [settlesAt(manner, n), settlesAt(manner, n + 1) + SETTLED]
+  for (const other of place.beside)
+    for (let turn = n - 2; turn <= n + 2; turn++)
+      if (
+        ownWay(other, turn) === way &&
+        settlesAt(other, turn) < to &&
+        settlesAt(other, turn + 1) + SETTLED > from
+      )
+        return undefined
+  return way
+}
 
 /**
  * How somebody has settled at a moment. Which way and when is chance and their own habit; what ends it is
@@ -1025,19 +1140,30 @@ function settledInto(
     free = Math.min(free, 1 - ease((t - start) / ROUSE) * (1 - ease((t - end - 0.5) / SETTLE)))
   }
   if (free <= 0) return null
-  const every = HELD * (0.86 + 0.28 * chance(manner.seed + 77, 1))
-  const n = Math.floor(t / every)
+  const n = Math.floor(t / heldFor(manner))
   const pose: Partial<Pose> = {}
-  for (const turn of [n - 1, n, n + 1]) {
-    const from = moment(manner.seed + 71, turn, every)
-    const to = moment(manner.seed + 71, turn + 1, every)
-    const k = free * ease((t - from) / SETTLE) * (1 - ease((t - to) / SETTLE))
-    // One way in four is simply how they were.
-    const pick = Math.floor(chance(manner.seed + 73, turn) * (ways.length + 0.6))
-    const way = ways[pick]
-    if (k <= 0 || way === undefined) continue
+  // The one before last may have begun late in its turn, and still be easing off.
+  for (const turn of [n - 2, n - 1, n, n + 1]) {
+    const from = settlesAt(manner, turn)
+    const to = settlesAt(manner, turn + 1)
+    if (t <= from || t >= to + SETTLED) continue
+    // A breath taken as they go, and let out once they are there.
+    pose.shrug =
+      (pose.shrug ?? 0) + 2.2 * free * ease((t - from) / 0.9) * (1 - ease((t - from - 1) / 1.7))
+    const way = attitudeAt(manner, turn)
+    if (way === undefined) continue
+    const into = chance(manner.seed + 79, turn) < 0.5 ? 'r' : 'l'
+    const out = chance(manner.seed + 79, turn + 1) < 0.5 ? 'r' : 'l'
     for (const [channel, value] of Object.entries(ATTITUDES[way])) {
       const at = channel as Channel
+      const [after, takes] = parting(at, into)
+      const [later, taking] = parting(at, out)
+      const k =
+        free * letDown((t - from - after) / takes) * (1 - letDown((t - to - later) / taking))
+      if ((at === 'ry' || at === 'ly') && value > 0.15) {
+        const [across, side] = at === 'ry' ? (['rx', -1] as const) : (['lx', 1] as const)
+        pose[across] = (pose[across] ?? 0) + side * AROUND * 4 * k * (1 - k)
+      }
       pose[at] = (pose[at] ?? 0) + (value - (HANDS.test(at) ? (manner.posture[at] ?? 0) : 0)) * k
     }
   }
@@ -1056,7 +1182,7 @@ export function gazeAt(looks: readonly Look[], t: number): { eyes: Look; head: L
     }
     return { at: t, yaw, pitch }
   }
-  return { eyes: follow(0.12, 0), head: follow(0.55, 0.06) }
+  return { eyes: follow(0.12, 0), head: follow(0.62, 0.13) }
 }
 
 /**
@@ -1098,7 +1224,7 @@ export function poseAt(
     const since = (t - beat.at) * manner.tempo
     const length = beatLength(beat)
     if (since > 0 && since < length + TRAILS) {
-      addGesture(pose, keysOf(beat), since, manner, 1)
+      addGesture(pose, keysOf(beat), since, manner, 1, looseness(beat.gesture, since))
       shut = Math.max(shut, shutFor(since - (DONE[beat.gesture] ?? Number.POSITIVE_INFINITY)))
       busy = Math.max(busy, ease(since / 0.4) * ease((length - since) / 0.4))
     }
@@ -1183,7 +1309,8 @@ export function poseAt(
   const still = 1 - 0.5 * busy
   const breath = breathing(t / manner.breath + p) * still
   const seat = settled(manner.seed + 21, t, 11)
-  pose.shrug += breath * 1.3
+  pose.swell += breath
+  pose.shrug += breath * 1.1
   pose.lean +=
     breath * 0.6 + (settled(manner.seed + 23, t, 13) * 2.2 + Math.sin(t * 0.31 + p) * 0.3) * still
   pose.twist += (settled(manner.seed + 25, t, 9) * 3 + Math.sin(t * 0.23 + p * 2) * 0.5) * still
