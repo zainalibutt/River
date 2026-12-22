@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { haltAt, POSTS, passingAt, travelled } from './outside'
 import { BOARD_PITCH, TABLE } from './stage'
 
 /** Every painted surface in the carriage, drawn in code: no image files and nothing licensed. */
@@ -183,15 +184,38 @@ export const haloTexture = () =>
  * The country outside, all of it on the glass. Each layer is found by carrying the eye's own
  * ray on past the window to that layer's distance, so it has real depth as the camera moves.
  */
-export const countryMaterial = () =>
-  new THREE.ShaderMaterial({
-    uniforms: { time: { value: 0 } },
+export const countryMaterial = () => {
+  // Whoever draws it only ever says what time it is; how far that is down the line follows.
+  const time = { value: 0 }
+  const told = <T>(what: (t: number) => T) => ({
+    get value() {
+      return what(time.value)
+    },
+  })
+  const lamp = new THREE.Vector2()
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      time,
+      travel: told(travelled),
+      halt: told((t) => haltAt(t).past),
+      station: told((t) => (haltAt(t).station ? 1 : 0)),
+      lamp: told((t) => {
+        const { x, bright } = passingAt(t)
+        return lamp.set(x, bright)
+      }),
+      frost: { value: 0 },
+    },
     vertexShader: /* glsl */ `
       varying vec3 vWorld;
       void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }
     `,
     fragmentShader: /* glsl */ `
       uniform float time;
+      uniform float travel;
+      uniform float halt;
+      uniform float station;
+      uniform vec2 lamp;
+      uniform float frost;
       varying vec3 vWorld;
       float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
       float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -241,6 +265,116 @@ export const countryMaterial = () =>
         return mix(behind, mix(face, snow, white), smoothstep(soft, -soft, -line));
       }
 
+      // The halt, and the lamplit road that takes turns with it. This is close enough to be solid: a
+      // snowy platform seen from above, a row of posts, and somebody's lit windows behind them.
+      const float APART = ${POSTS.apart.toFixed(1)};
+      float beside(float x) { return x - APART * clamp(floor(x / APART + 0.5), -${POSTS.aside.toFixed(1)}, ${POSTS.aside.toFixed(1)}); }
+      vec3 stop(vec3 behind, float across, float up) {
+        if (abs(halt) > 95.0) return behind;
+        vec3 colour = behind;
+        const float WALL = 8.0;
+        const float POST = ${POSTS.out.toFixed(1)};
+        const vec3 GLOW = vec3(1.0, 0.60, 0.26);
+        float top = mix(0.12, 0.5, station);
+        float x = vWorld.x + across * WALL + halt;
+        float y = vWorld.y + up * WALL;
+        float d = beside(x);
+        if (station > 0.5) {
+          vec3 wall = vec3(0.030, 0.022, 0.021) * (0.75 + 0.25 * smoothstep(0.03, 0.09, abs(fract(x * 1.6) - 0.5)));
+          wall += GLOW * 0.10 * exp(-d * d * 0.09 - pow((y - 1.9) * 0.55, 2.0));
+          float bay = mod(x, 3.2) - 1.6;
+          float which = floor(x / 3.2);
+          vec2 w = abs(vec2(bay, y - 1.62)) - vec2(0.52, 0.62);
+          float pane = smoothstep(0.02, -0.02, max(w.x, w.y));
+          float bars = smoothstep(0.018, 0.034, abs(bay)) * smoothstep(0.018, 0.034, abs(y - 1.78));
+          float awake = step(0.3, hash(which + 6.0));
+          vec3 inside = GLOW * (0.52 + 0.3 * noise2(vec2(x * 1.7, y * 2.0))) * (0.75 + 0.25 * smoothstep(1.0, 2.2, y));
+          wall = mix(wall, mix(vec3(0.02, 0.028, 0.045), inside, awake), pane * bars);
+          wall += vec3(0.11, 0.13, 0.17) * smoothstep(0.03, 0.0, abs(y - 0.97)) * step(w.x, 0.08);
+          wall += GLOW * 0.07 * awake * exp(-max(0.0, max(w.x, w.y)) * 3.5);
+          // Snow along the eaves, and icicles off it.
+          float eave = 3.0 - 0.22 * pow(noise(x * 9.0), 3.0);
+          wall = mix(wall, vec3(0.13, 0.155, 0.21) + GLOW * 0.10 * exp(-d * d * 0.12), smoothstep(eave, eave + 0.04, y));
+          colour = mix(colour, wall, smoothstep(23.0, 22.9, abs(x)) * smoothstep(3.42, 3.36, y + 0.05 * noise(x * 1.3)));
+        }
+        // The ground in front of it, where the ray comes down.
+        float out_ = (vWorld.y - top) / max(0.001, -up);
+        if (up < 0.0 && out_ < mix(16.0, WALL, station) && out_ > 1.3) {
+          x = vWorld.x + across * out_ + halt;
+          d = beside(x);
+          vec2 to = vec2(d, out_ - POST);
+          float pool = 1.0 / (1.0 + 0.42 * dot(to, to));
+          float tread = noise2(vec2(x * 1.3, out_ * 2.2));
+          vec3 snowy = vec3(0.050, 0.066, 0.100) * (0.7 + 0.5 * tread) + GLOW * pool * pool * (0.46 + 0.16 * tread);
+          // From the windows, on the snow under them.
+          float bay = mod(x, 3.2) - 1.6;
+          snowy += GLOW * 0.13 * station * step(0.3, hash(floor(x / 3.2) + 6.0)) * smoothstep(0.75, 0.35, abs(bay)) * smoothstep(4.2, 7.6, out_) * step(abs(x), 23.0);
+          snowy *= 1.0 - 0.45 * station * smoothstep(1.62, 1.54, out_);
+          float ends = smoothstep(56.0, 44.0, abs(x)) * mix(smoothstep(16.0, 9.0, out_), 1.0, station);
+          colour = mix(colour, snowy, ends);
+        }
+        // Somebody under a lamp with a case, waiting for a different train.
+        if (station > 0.5) {
+          x = vWorld.x + across * 4.6 + halt - 1.5;
+          y = vWorld.y + up * 4.6 - top;
+          float broad = mix(mix(0.25, 0.155, smoothstep(0.1, 0.95, y)), 0.215, smoothstep(0.95, 1.28, y));
+          broad *= 1.0 - 0.6 * smoothstep(1.30, 1.46, y);
+          float body = max(abs(x) - broad, y - 1.47);
+          body = min(body, length(vec2(x, y - 1.60)) - 0.105);
+          body = min(body, max(abs(x) - 0.19, abs(y - 1.67) - 0.014));
+          body = min(body, max(abs(x) - 0.105, abs(y - 1.73) - 0.06));
+          body = min(body, max(abs(x - 0.46) - 0.20, abs(y - 0.17) - 0.15));
+          vec3 coat = vec3(0.012, 0.012, 0.016) + GLOW * 0.16 * smoothstep(-0.075, -0.005, body) * smoothstep(0.1, -0.25, x);
+          colour = mix(colour, coat, smoothstep(0.012, -0.012, body) * step(-0.02, y));
+        }
+        // The posts, and the air lit round each lantern.
+        x = vWorld.x + across * POST + halt;
+        y = vWorld.y + up * POST;
+        d = beside(x);
+        float post = step(abs(x), 48.0);
+        float shaft = 0.028 + 0.03 * smoothstep(top + 0.35, top, y);
+        colour = mix(colour, vec3(0.010, 0.012, 0.017), post * smoothstep(shaft + 0.012, shaft - 0.006, abs(d)) * step(top - 0.02, y) * step(y, ${POSTS.up.toFixed(2)}));
+        float r = length(vec2(d, y - ${POSTS.up.toFixed(2)}));
+        colour += GLOW * post * (1.5 * smoothstep(0.15, 0.07, r) + 0.27 * exp(-r * 2.2) + 0.035 * exp(-r * 0.5));
+        return colour;
+      }
+
+      // Falling snow, at three distances; the nearer, the more the speed of the train draws it out.
+      vec3 snow(float across, float up) {
+        float some = 0.45 + 0.55 * smoothstep(0.3, 0.7, noise(time * 0.021 + 3.0));
+        float found = 0.0;
+        for (int k = 0; k < 3; k++) {
+          float n = float(k);
+          float away = 1.1 + 2.6 * n + 1.4 * n * n;
+          float cell = 0.30 + 0.14 * n;
+          vec2 p = vec2(vWorld.x + across * away + travel * (5.0 + 2.5 * n), vWorld.y + up * away + time * (0.62 + 0.1 * n));
+          p.x += 0.12 * sin(p.y * 2.3 + n * 4.0);
+          p.y += 7.7 * hash(floor(p.y / cell) + n);
+          vec2 at = floor(p / cell);
+          float seed = hash2(at + n * 17.0);
+          vec2 off = (fract(p / cell) - 0.5 - 0.5 * (vec2(hash2(at + 4.0), hash2(at + 8.0)) - 0.5)) * cell;
+          float size = (0.009 + 0.008 * hash2(at + 2.0)) * (1.0 + 0.55 * n);
+          off.x *= 0.34 + 0.14 * n;
+          found += step(0.52, seed) * smoothstep(size, size * 0.2, length(off)) * (0.55 - 0.1 * n);
+        }
+        return found * some * (vec3(0.27, 0.33, 0.43) + vec3(0.42, 0.24, 0.10) * lamp.y);
+      }
+
+      // Frost, grown in from the edges of each pane and thickest in the corners.
+      vec3 rime(vec3 colour) {
+        if (frost <= 0.0) return colour;
+        float pane = 2.05 * clamp(floor(vWorld.x / 2.05 + 0.5), -1.0, 1.0);
+        vec2 edge = vec2(0.80 - abs(vWorld.x - pane), min(vWorld.y - 0.99, 1.98 - vWorld.y));
+        vec2 p = vWorld.xy * vec2(13.0, 11.0);
+        float fern = 1.0 - abs(noise2(p + 2.0 * noise2(p * 0.6)) * 2.0 - 1.0);
+        float leaf = 1.0 - abs(noise2(p * 2.7 + 3.0 * fern) * 2.0 - 1.0);
+        float reach = exp(-max(edge.x, 0.0) * 9.0) + 0.92 * exp(-max(edge.y, 0.0) * 13.0);
+        float grown = smoothstep(0.42, 1.25, reach * (0.66 + 0.55 * fern + 0.25 * leaf));
+        vec3 ice = vec3(0.13, 0.165, 0.23) * (0.62 + 0.34 * leaf * leaf * fern) + vec3(0.05, 0.028, 0.012) * leaf;
+        ice += vec3(0.16, 0.10, 0.045) * lamp.y * leaf * fern;
+        return mix(colour, ice, grown * 0.66 * frost);
+      }
+
       vec3 sky(float across, float up) {
         vec3 colour = mix(vec3(0.075, 0.115, 0.19), vec3(0.012, 0.021, 0.052), smoothstep(-0.02, 0.36, up));
         vec2 m = vec2(across, up) - MOON;
@@ -255,7 +389,8 @@ export const countryMaterial = () =>
         vec2 where = fract(grid) - 0.5 - 0.5 * (vec2(hash2(cell + 3.0), hash2(cell + 7.0)) - 0.5);
         float twinkle = 0.75 + 0.25 * sin(time * (1.0 + 3.0 * hash2(cell + 1.0)) + star * 90.0);
         colour += step(0.972, star) * twinkle * vec3(0.6, 0.66, 0.78) * smoothstep(0.16, 0.02, length(where)) * smoothstep(0.02, 0.07, up) * smoothstep(0.05, 0.16, d) * (1.0 - cloud);
-        colour += vec3(0.17, 0.23, 0.33) * (exp(-d * 6.0) * 0.8 + exp(-d * 22.0) * 0.9);
+        colour += vec3(0.17, 0.23, 0.33) * (exp(-d * 5.0) * 0.95 + exp(-d * 22.0) * 1.1);
+        colour += vec3(0.10, 0.12, 0.15) * exp(-pow((d - 0.098) / 0.012, 2.0)) * (1.0 - 0.6 * cloud);
         // Seas and craters, and the edge a little darker than the middle.
         vec2 p = m / R;
         float seas = smoothstep(0.4, 0.68, drift(p * 1.35 + 12.3));
@@ -277,12 +412,12 @@ export const countryMaterial = () =>
         vec3 colour = sky(across, up);
         const vec3 MIST = vec3(0.105, 0.145, 0.215);
 
-        float x = vWorld.x + across * 190.0 + time * 4.0;
+        float x = vWorld.x + across * 190.0 + travel * 4.0;
         float y = up * 190.0;
         float peak = facet(x * 0.034) * 0.66 + facet(x * 0.105 + 9.0) * 0.34;
         float h = peak * peak * 12.5 + 0.5 - level;
         colour = range(colour, x, y, h, 0.034, vec3(0.056, 0.08, 0.132), vec3(0.25, 0.315, 0.42), 6.5, 0.4);
-        x = vWorld.x + across * 90.0 + time * 7.0;
+        x = vWorld.x + across * 90.0 + travel * 7.0;
         y = up * 90.0;
         peak = facet(x * 0.05 + 40.0) * 0.6 + facet(x * 0.15 + 9.0) * 0.4;
         h = peak * peak * 5.6 - 0.4 - level;
@@ -296,13 +431,18 @@ export const countryMaterial = () =>
           float ripple = noise2(vec2((vWorld.x + across * dist) * 0.35 + time * 2.0, dist * 0.55 - time * 0.5));
           vec3 water = mix(MIST * 0.62, vec3(0.018, 0.032, 0.066), smoothstep(-0.02, -0.12, up));
           water *= 0.82 + 0.3 * ripple;
-          float column = exp(-pow((across - MOON.x) / (0.03 + 0.5 * (shore - up)), 2.0));
-          float glint = smoothstep(0.52, 0.8, noise2(vec2(across * 130.0 + time * 0.6, up * 640.0 + time * 1.7)));
-          water += vec3(0.75, 0.78, 0.74) * column * (0.12 + 0.95 * glint);
+          float wide = 0.035 + 0.62 * (shore - up);
+          float column = exp(-pow((across - MOON.x) / wide, 2.0));
+          float far = log(dist);
+          float dash = noise2(vec2(across * 52.0 + time * 0.35, far * 46.0 + time * 0.9));
+          float fine = noise2(vec2(across * 120.0 - time * 0.5, far * 105.0 + time * 1.6));
+          float glint = smoothstep(0.56, 0.74, dash * 0.62 + fine * 0.38);
+          water += vec3(0.30, 0.37, 0.47) * exp(-pow((across - MOON.x) / (wide * 2.6), 2.0)) * 0.34;
+          water += vec3(0.98, 0.95, 0.82) * column * (0.10 + 1.15 * glint);
           colour = mix(colour, water, smoothstep(shore + 0.002, shore - 0.001, up));
         }
         // Woods along the far side of it, with somebody still up here and there.
-        x = vWorld.x + across * 62.0 + time * 8.5;
+        x = vWorld.x + across * 62.0 + travel * 8.5;
         y = (up - shore) * 62.0;
         vec2 wood = firs(x, y + 0.25, 0.75, 1.5, 0.9, 3.0, 0.05);
         colour = mix(colour, vec3(0.016, 0.028, 0.046) + 0.02 * wood.y, wood.x);
@@ -313,7 +453,7 @@ export const countryMaterial = () =>
         colour += vec3(1.0, 0.5, 0.18) * awake * 0.3 * step(lamp.y, -0.2) * exp(lamp.y * 0.9) * smoothstep(0.22, 0.0, abs(lamp.x + 0.09 * sin(lamp.y * 14.0 + time * 3.0)));
 
         // The near bank rises and falls, so the water comes and goes behind it.
-        x = vWorld.x + across * 30.0 + time * 11.0;
+        x = vWorld.x + across * 30.0 + travel * 11.0;
         y = up * 30.0;
         h = hills(x * 0.045 + 20.0) * 5.0 - 4.3 - level;
         vec2 bank = firs(x, y - h + 0.15, 1.25, 2.3, 0.62, 17.0, 0.035);
@@ -323,19 +463,23 @@ export const countryMaterial = () =>
         colour = mix(colour, MIST * 0.8, 0.22 * exp(-abs(y - h) * 0.8) * noise(x * 0.12 + time * 0.1));
 
         // Firs beside the line, in stands with open country between them.
-        x = vWorld.x + across * 11.0 + time * 15.0;
+        x = vWorld.x + across * 11.0 + travel * 15.0;
         y = up * 11.0 + level;
         vec2 near = firs(x, y + 0.35, 1.7, 3.9, 0.95 * smoothstep(0.42, 0.62, noise(x * 0.035 + 2.0)), 51.0, 0.03);
         colour = mix(colour, vec3(0.004, 0.008, 0.014) + vec3(0.02, 0.03, 0.043) * pow(near.y, 3.0), near.x);
         colour = mix(colour, vec3(0.005, 0.009, 0.014), smoothstep(0.1, -0.1, y - 0.12 - 0.3 * noise(x * 0.7)));
 
         // Poles go by too fast to have edges, and the wires between them dip and rise.
-        x = vWorld.x + across * 4.5 + time * 19.0;
+        x = vWorld.x + across * 4.5 + travel * 19.0;
         y = up * 4.5 + level;
         float span = abs(mod(x, 34.0) - 17.0);
         float sag = 2.35 - 0.34 * (1.0 - pow(1.0 - span / 17.0, 2.0));
         colour *= 1.0 - 0.45 * smoothstep(0.02, 0.0, abs(y - sag)) - 0.45 * smoothstep(0.02, 0.0, abs(y - sag - 0.16));
         colour = mix(colour, vec3(0.004, 0.006, 0.01), smoothstep(0.34, 0.0, span) * 0.9);
+
+        colour = stop(colour, across, up);
+        colour += snow(across, up);
+        colour = rime(colour);
 
         // The carriage in its own window: warm and faint.
         float shade = exp(-pow(vWorld.x * 0.8, 2.0)) * exp(-pow((vWorld.y - 1.82) * 7.0, 2.0));
@@ -346,6 +490,7 @@ export const countryMaterial = () =>
       }
     `,
   })
+}
 
 /** Etched glass in the corridor door, lit from the other side. */
 export const paneTexture = () =>

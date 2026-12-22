@@ -20,6 +20,7 @@ import {
 } from './carriage'
 import type { Clock } from './character'
 import { FACE, LAMP } from './light'
+import { litThroughGlass, moonAt, OUTSIDE, POSTS, passingAt } from './outside'
 import { FELT } from './rig'
 import { Smoke } from './smoke'
 import { HERO, HERO_AT, SEATS } from './stage'
@@ -211,14 +212,30 @@ function Lamps({ clock }: { clock: RefObject<Clock> }) {
   )
 }
 
-/** A light beside the line, once in a while, crossing the carriage from window to window. */
-function Passing({ clock }: { clock: RefObject<Clock> }) {
+/**
+ * A light beside the line, crossing the carriage from window to window: once in a while on open
+ * country, and one after another where the train goes slowly by a row of lamps.
+ */
+function Passing({ clock, bench }: { clock: RefObject<Clock>; bench: boolean | undefined }) {
   const light = useRef<THREE.PointLight>(null)
+  // Nothing sweeps the room for anybody who has asked for less movement.
+  const still = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
   useFrame(() => {
     if (light.current === null) return
     const k = ((clock.current.now + 5) % 17) / 1.5
-    light.current.intensity = k < 1 ? Math.sin(Math.PI * k) ** 2 * 2.6 : 0
-    light.current.position.x = 4 - k * 8
+    const post = passingAt(clock.current.now)
+    const alone = k < 1 ? Math.sin(Math.PI * k) ** 2 * 2.6 : 0
+    const row = post.bright * 1.5
+    light.current.intensity = still ? 0 : Math.max(alone, row)
+    light.current.position.x = row >= alone ? Math.max(-4, Math.min(4, post.x)) : 4 - k * 8
+    // The bench has the far window somewhere else, and is for looking at people.
+    OUTSIDE.passing.value.set(
+      post.x,
+      POSTS.up,
+      FAR - POSTS.out,
+      bench || still ? 0 : post.bright * 0.5,
+    )
+    OUTSIDE.moon.value = bench ? 0 : moonAt(clock.current.now) * 0.55
   })
   return (
     <pointLight
@@ -229,6 +246,12 @@ function Passing({ clock }: { clock: RefObject<Clock> }) {
       distance={5}
     />
   )
+}
+
+/** The country as it looks through a carriage window on a cold night. */
+function frosted(country: THREE.ShaderMaterial) {
+  if (country.uniforms.frost) country.uniforms.frost.value = 1
+  return country
 }
 
 /** How far the room's own lights are down, 0 to 1; the table lamp is never touched. */
@@ -276,7 +299,7 @@ export function Train({
       wood: woodTexture('#4d3020', '#1c0d07', 3),
       trim: woodTexture('#36201a', '#120705', 11),
       carpet,
-      country: countryMaterial(),
+      country: frosted(countryMaterial()),
       felt: feltTexture(),
       pane: paneTexture(),
       top: feltGeometry(),
@@ -386,13 +409,13 @@ export function Train({
       />
       {/* What the felt and the cards throw back up into a face. */}
       <pointLight position={[0, 0.98, 0.1]} intensity={1.35} decay={1.3} color="#ffe2c4" />
-      <Passing clock={clock} />
+      <Passing clock={clock} bench={bench} />
       {!bench && <Smoke clock={clock} />}
       <Bar clock={clock} empty={bench} />
 
       <Chairs clock={clock} back={back} trim={made.trim} />
       <mesh geometry={parts.wood} receiveShadow>
-        <meshStandardMaterial map={made.wood} roughness={0.42} />
+        <meshStandardMaterial map={made.wood} roughness={0.42} onBeforeCompile={litThroughGlass} />
       </mesh>
       <mesh geometry={parts.trim} receiveShadow>
         <meshStandardMaterial map={made.trim} roughness={0.32} side={THREE.DoubleSide} />
@@ -410,17 +433,28 @@ export function Train({
           clearcoat={0.14}
           clearcoatRoughness={0.45}
           side={THREE.DoubleSide}
+          onBeforeCompile={litThroughGlass}
         />
       </mesh>
       <mesh geometry={parts.cloth}>
         <meshStandardMaterial color="#8c7355" roughness={0.95} side={THREE.DoubleSide} />
       </mesh>
       <mesh geometry={made.top} position={[0, FELT, 0]} receiveShadow>
-        <meshStandardMaterial map={made.felt} color="#a2b7ab" roughness={0.96} />
+        <meshStandardMaterial
+          map={made.felt}
+          color="#a2b7ab"
+          roughness={0.96}
+          onBeforeCompile={litThroughGlass}
+        />
       </mesh>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, (NEAR + FAR) / 2]}>
         <planeGeometry args={[HALF * 2, NEAR - FAR]} />
-        <meshStandardMaterial map={made.carpet} color="#8d8088" roughness={1} />
+        <meshStandardMaterial
+          map={made.carpet}
+          color="#8d8088"
+          roughness={1}
+          onBeforeCompile={litThroughGlass}
+        />
       </mesh>
       {[FAR - 0.05, NEAR + 0.05].map((z) => (
         <mesh

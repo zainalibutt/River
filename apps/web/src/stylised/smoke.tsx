@@ -10,6 +10,7 @@ import { type RefObject, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Clock, Lit } from './character'
+import { OUTSIDE } from './outside'
 import { DISH } from './props'
 import { ashAt } from './stage'
 import { smokeTexture } from './surfaces'
@@ -40,6 +41,7 @@ const HAZE_VERTEX = /* glsl */ `
 const HAZE_FRAGMENT = /* glsl */ `
   uniform float time;
   uniform float veil;
+  uniform vec4 passing;
   uniform sampler2D noise;
   varying vec3 vWorld;
   void main() {
@@ -61,9 +63,18 @@ const HAZE_FRAGMENT = /* glsl */ `
     vec3 back = p + vec3(0.30, 0.62, -1.0) * ((p.z + 1.95) / 1.0);
     float pane = 1.0 - smoothstep(0.62, 0.86, abs(back.x - clamp(floor(back.x / 2.05 + 0.5), -1.0, 1.0) * 2.05));
     pane *= smoothstep(0.92, 1.12, back.y) * (1.0 - smoothstep(1.78, 2.02, back.y));
-    float moon = pane * exp(-(p.z + 1.95) * 0.75) * (0.25 + drift);
-    float k = (beam * (0.30 + drift * 0.8) + room * drift) * edge + moon * 1.9;
-    vec3 warm = mix(vec3(0.30, 0.36, 0.50), vec3(1.0, 0.74, 0.47), clamp(beam * 2.2 - moon * 1.2, 0.0, 1.0));
+    // Every shaft fades out above the table and to either side, not where the sheet ends.
+    float low = smoothstep(0.80, 1.12, p.y) * (1.0 - smoothstep(1.55, 2.26, abs(p.x)));
+    float moon = pane * exp(-(p.z + 1.95) * 0.75) * (0.25 + drift) * low;
+    // A lamp going by outside throws its own, and they swing across the room as it goes.
+    float to = (-1.95 - p.z) / (passing.z - p.z);
+    vec2 glass = mix(p.xy, passing.xy, to);
+    float shaft = 1.0 - smoothstep(0.52, 0.86, abs(glass.x - clamp(floor(glass.x / 2.05 + 0.5), -1.0, 1.0) * 2.05));
+    shaft *= smoothstep(0.94, 1.16, glass.y) * (1.0 - smoothstep(1.74, 2.0, glass.y));
+    shaft *= passing.w * low * exp(-(p.z + 1.95) * 0.42) * (0.35 + drift);
+    float k = (beam * (0.30 + drift * 0.8) + room * drift) * edge + moon * 1.9 + shaft * 1.25;
+    vec3 warm = mix(vec3(0.30, 0.36, 0.50), vec3(1.0, 0.74, 0.47), clamp(beam * 2.2 - moon * 1.2 + shaft * 5.0, 0.0, 1.0));
+    warm = mix(warm, vec3(1.0, 0.58, 0.26), clamp(shaft * 2.5, 0.0, 0.8));
     gl_FragColor = vec4(warm * 0.62, clamp(k * 0.13 * veil, 0.0, 0.5));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -202,6 +213,7 @@ const BREATH_VERTEX = /* glsl */ `
   uniform float age;
   uniform vec3 to;
   varying vec2 vUv;
+  varying float vThick;
   void main() {
     vUv = uv;
     float gone = 1.0 - exp(-age * 1.1);
@@ -209,6 +221,8 @@ const BREATH_VERTEX = /* glsl */ `
     at.xyz += to * (0.05 + 0.42 * gone) + vec3(0.0, 0.05 * age * age * 0.35, 0.0);
     vec4 eye = viewMatrix * at;
     eye.xy += position.xy * (0.045 + 0.34 * gone);
+    // A camera close to it looks through it: from across the table it is a cloud, from beside it a haze.
+    vThick = mix(0.2, 1.0, smoothstep(0.9, 3.3, -eye.z));
     gl_Position = projectionMatrix * eye;
   }
 `
@@ -217,6 +231,7 @@ const BREATH_FRAGMENT = /* glsl */ `
   uniform float time;
   uniform sampler2D noise;
   varying vec2 vUv;
+  varying float vThick;
   void main() {
     vec2 p = vUv * 2.0 - 1.0;
     float torn = texture2D(noise, vUv * 0.32 + vec2(time * 0.012, age * 0.05)).r;
@@ -224,7 +239,7 @@ const BREATH_FRAGMENT = /* glsl */ `
     float edge = length(p) + (torn - 0.5) * 1.5 + (fine - 0.5) * 0.5;
     float k = smoothstep(0.85, 0.05, edge) * smoothstep(1.0, 0.72, length(p));
     float life = smoothstep(0.0, 0.5, age) * pow(max(0.0, 1.0 - age / ${HANGS.toFixed(1)}), 1.6);
-    gl_FragColor = vec4(vec3(0.62, 0.58, 0.55), min(0.85, k * life * 1.25));
+    gl_FragColor = vec4(vec3(0.54, 0.50, 0.47), min(0.7, k * life * 1.1) * vThick);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -353,7 +368,12 @@ export function Smoke({ clock }: { clock: RefObject<Clock> }) {
       haze,
       noise,
       air: new THREE.ShaderMaterial({
-        uniforms: { time: { value: 0 }, veil: VEIL, noise: { value: noise } },
+        uniforms: {
+          time: { value: 0 },
+          veil: VEIL,
+          passing: OUTSIDE.passing,
+          noise: { value: noise },
+        },
         vertexShader: HAZE_VERTEX,
         fragmentShader: HAZE_FRAGMENT,
         transparent: true,
