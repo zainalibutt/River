@@ -5,6 +5,7 @@ import { readoutFor } from '@/lib/hand-readout'
 import { formatAmount } from '@/lib/presentation'
 
 const boardSlots = ['flop-one', 'flop-two', 'flop-three', 'turn', 'river'] as const
+const streetOf = (cards: number) => (cards > 4 ? 'river' : cards > 3 ? 'turn' : 'flop')
 
 /**
  * Everything about your own position, in one cluster at the lower left.
@@ -86,12 +87,12 @@ export function TableCluster({
           <RollingAmount value={hero.stack} abbreviated bigBlind={bigBlind} />
         </p>
       )}
-      {compact || view.board.length === 0 ? null : (
+      {compact || visibleBoard.length === 0 ? null : (
         <section
           className="cluster-board"
-          aria-label={`${view.street}, ${view.board.length} community cards`}
+          aria-label={`${streetOf(visibleBoard.length)}, ${visibleBoard.length} community cards`}
         >
-          {view.board.map((card, index) => (
+          {visibleBoard.map((card, index) => (
             // The flop arrives as three cards in one message; each lands a beat
             // after the last so it reads as dealt rather than appearing at once.
             <div
