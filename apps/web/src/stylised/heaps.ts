@@ -9,8 +9,8 @@
  * and only for the same amount.
  */
 
-import { denominations } from '@river/engine'
-import { type Column, fullness, handful, PLAQUES, TALLEST } from './chips'
+import { type Column, handful, TALLEST } from './chips'
+import { inOrder } from './dealer-order'
 import { FELT } from './rig'
 import { type Act, contact, fromSeat, HERO, PLACE, POT, type Spot } from './stage'
 
@@ -72,12 +72,11 @@ const larger = (a: number, b: number, soft: number) =>
 const columnsOf = new Map<string, readonly Column[]>()
 /** The chips an amount is shown as. The same few amounts are asked for every frame. */
 export function columnsFor(amount: number, inPlay: number): readonly Column[] {
-  const want = fullness(amount, inPlay)
-  const key = `${amount}/${want}`
+  const key = `${amount}/${inPlay}`
   let columns = columnsOf.get(key)
   if (columns === undefined) {
     if (columnsOf.size > 400) columnsOf.clear()
-    columns = handful(amount, want)
+    columns = handful(amount, inPlay)
     columnsOf.set(key, columns)
   }
   return columns
@@ -178,8 +177,6 @@ function pair(
   })
   return { ahead, back, spare, wanting }
 }
-
-const KINDS = [...denominations(), ...PLAQUES].map(({ value }) => value).sort((a, b) => b - a)
 
 /** Some chips changed for others worth exactly the same. */
 interface Trade {
@@ -342,47 +339,19 @@ export const SQUARE = CHANGE + HOP + TIDY
 /** How long a winner's stack takes to build itself up again. */
 const RESTACK = 0.62
 
-/** A big exchange in equal parts, each worth one chip of some smaller kind; or null if it is small, or cannot be. */
-function halfway(from: Discs, { give, take }: Trade, to: Discs): number[][] | null {
-  const whole = to[take[0] ?? -1]?.value ?? 0
-  if (take.length !== 1 || give.length <= 12) return null
-  for (const kind of KINDS) {
-    if (kind >= whole || whole % kind !== 0) continue
-    if (whole / kind > 12) return null
-    const parts: number[][] = []
-    let [part, worth]: [number[], number] = [[], 0]
-    for (const i of give) {
-      part.push(i)
-      worth += from[i]?.value ?? 0
-      if (worth > kind) break
-      if (worth === kind) {
-        parts.push(part)
-        ;[part, worth] = [[], 0]
-      }
-    }
-    if (part.length === 0) return parts
-  }
-  return null
-}
-
 /** What was drawn in, changed up into the pot: a few at a time to a pile beside it, and then squared. */
 function changed(heap: Discs, rests: Discs, wide: number, since: number): Discs {
   const { back, spare, wanting } = pair(heap, rests, 0)
   const made = trades(heap, spare, rests, wanting)
   const discs: Disc[] = []
-  const tidy = smooth((since - CHANGE - HOP) / TIDY)
+  // With nothing to change, he has all that time to square it.
+  const from = made.length > 0 ? CHANGE + HOP : 0
+  const tidy = smooth((since - from) / (SQUARE - from))
   const want = new Set(wanting)
   rests.forEach((disc, j) => {
     const source = heap[back[j] ?? 0]
     if (!want.has(j) && source !== undefined)
       discs.push(between(source, disc, tidy, 0.008, 0, disc))
-  })
-  // A lot of small ones for one big one goes by way of something between the two.
-  const steps = made.flatMap((trade) => {
-    const parts = halfway(heap, trade, rests)
-    return parts === null
-      ? [{ ...trade, by: 0, first: false }]
-      : parts.map((give, i) => ({ give, take: trade.take, by: parts.length, first: i === 0 }))
   })
   const [bx, , bz] = fromSeat(HERO, 0, 0, 0)
   const [across] = slot(0, wide, wide)
@@ -393,12 +362,14 @@ function changed(heap: Discs, rests: Discs, wide: number, since: number): Discs 
     const y = POT[1] + 0.0006 + up * HEIGHT
     return { ...disc, x: POT[0] + dx - bx, y, z: POT[2] + dz - bz, up }
   }
+  // The fewer there are to make, the longer each takes: the last is down as he starts to square them.
+  const hop = HOP + (0.5 * CHANGE) / Math.max(1, made.length)
   let put = 0
-  steps.forEach(({ give, take, by, first }, n) => {
-    const now = since - (CHANGE * (n + 0.5)) / steps.length
+  made.forEach(({ give, take }, n) => {
+    const now = since - (CHANGE * (n + 0.5)) / made.length
     if (now < 0) {
       for (const i of give) discs.push(heap[i] as Disc)
-      put += by > 0 ? 1 : take.length
+      put += take.length
       return
     }
     // From where the lowest of those it is changed for stood.
@@ -406,21 +377,10 @@ function changed(heap: Discs, rests: Discs, wide: number, since: number): Discs 
       const disc = heap[i]
       return least === undefined || (disc !== undefined && disc.up < least.up) ? disc : least
     }, undefined)
-    if (by > 0 && since < CHANGE + HOP) {
-      const disc = rests[take[0] ?? 0] as Disc
-      const part = { ...beside(put, disc), value: disc.value / by }
-      discs.push(between(low ?? part, part, smooth(now / HOP), 0.02, 0, part))
-      put++
-      return
-    }
-    if (by > 0 && !first) {
-      put++
-      return
-    }
     take.forEach((j, m) => {
       const disc = rests[j] as Disc
       const from = low === undefined ? disc : { ...low, y: low.y + m * HEIGHT, up: low.up + m }
-      const there = between(from, beside(put, disc), smooth(now / HOP), 0.02, 0, disc)
+      const there = between(from, beside(put, disc), smooth(now / hop), 0.02, 0, disc)
       put++
       discs.push(tidy > 0 ? between(there, disc, tidy, 0.012, 0, disc) : there)
     })
@@ -491,7 +451,7 @@ function pushed(
  */
 export function settledAt(hand: readonly Act[], t: number): number | null {
   let over = 0
-  for (const act of hand) {
+  for (const act of inOrder(hand)) {
     let [from, to] = [0, 0]
     if (act.kind === 'gather') [from, to] = [act.at, act.at + SWEEP + SQUARE]
     else if (act.kind === 'bet' || act.kind === 'allin' || act.kind === 'win') {
@@ -532,7 +492,7 @@ export function discsAt(
   let potForm: Form = () => middle(opening)
   const going: Disc[] = []
 
-  for (const act of hand) {
+  for (const act of inOrder(hand)) {
     if (act.kind === 'bet' || act.kind === 'allin') {
       const { grip, release } = contact(act)
       if (t < grip) continue
@@ -559,7 +519,7 @@ export function discsAt(
           const late = (1 - disc.up / 20) * 0.3
           return source === undefined
             ? disc
-            : between(source, disc, smooth((x / OFF - late) / (1 - late)), 0.012, 0, disc)
+            : between(source, disc, smooth((x / OFF - late) / (1 - late)), 0.014, 0, disc)
         })
       }
       stackForm[seat] = (now) => {
@@ -662,7 +622,7 @@ export function discsAt(
         inPlay,
         fromSeat(seat, PLACE.stack.x, FELT, PLACE.stack.z + rows * PITCH + (rows > 0 ? 0.004 : 0)),
         seat,
-        TOSSED,
+        { ...TOSSED, gap: 1.25 },
       )
       const tall = heap.reduce((most, disc) => Math.max(most, disc.up + 1), 1)
       const home = fromSeat(seat, PLACE.stack.x, FELT, PLACE.stack.z)
@@ -698,16 +658,22 @@ export function discsAt(
       else {
         behind[seat] = held + won
         const rests = stack(seat, held + won)
-        const across = Math.max(1, (rests.at(-1)?.col ?? 0) + 1)
         stackForm[seat] = (now) => {
           const since = (now - release) / RESTACK
           if (since >= 1) return rests
           const from = [...had(now), ...raked(now)]
           const sources = places(from, pair(from, rests, 0).back)
+          // A column at a time and each from the bottom: those that have anywhere to go.
+          let count = 0
+          const turn = rests.map(({ x, y, z }, j) => {
+            const to = sources[j]
+            const goes = to !== undefined && Math.hypot(to.x - x, to.y - y, to.z - z) > 0.004
+            return goes ? count++ : count
+          })
           return rests.map((disc, j) => {
             const source = sources[j]
             if (source === undefined) return disc
-            const late = 0.55 * ((0.6 * disc.col) / across + (0.4 * disc.up) / 20)
+            const late = (0.55 * Math.min(turn[j] ?? 0, count - 1)) / Math.max(1, count - 1)
             const far = Math.hypot(source.x - disc.x, source.z - disc.z)
             return between(
               source,

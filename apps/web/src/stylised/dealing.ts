@@ -6,7 +6,40 @@
  * his hands are doing and what it sounds like, so the three can never drift apart.
  */
 
-import type { Beat, Keys, Pose } from './motion'
+import { add, between as amid, type Frame, facing, type Q4, within } from './dealer-hands'
+import { handAt, inOrder } from './dealer-order'
+import {
+  BURNED,
+  cappedTo,
+  capping,
+  carriedAt,
+  DRAWS,
+  dealing,
+  dealtInHand,
+  GATHERS,
+  gatheredTo,
+  gathering,
+  type Heard,
+  handsAt,
+  heardAt,
+  LAY,
+  overAt,
+  PACK,
+  posed,
+  quicker,
+  READY,
+  reaching,
+  SHUFFLES,
+  type Stint,
+  shuffling,
+  street,
+  type Throw,
+  TURNED,
+  thrown,
+  turning,
+  type Work,
+} from './dealer-work'
+import { type Beat, GESTURES, type Keys, type Pose } from './motion'
 import { FELT } from './rig'
 import {
   type Act,
@@ -14,6 +47,7 @@ import {
   contact,
   DEALER,
   dealOrder,
+  drawnInAt,
   fromSeat,
   HERO,
   HERO_AT,
@@ -23,17 +57,19 @@ import {
   type Spot,
 } from './stage'
 
-/** Every gesture of his starts this long before the act it belongs to. */
-export const LEAD = 0.35
+export { BURNED, LAY }
 /** How long a pitched card is in the air, and how long it slides once it is down. */
 export const FLIGHT = 0.45
 
 /** Seconds from one pitched card to the next: brisk, and never so fast at a full table that it blurs. */
-export const pitchEvery = (): number => Math.min(0.19, 2.8 / (2 * (SEATS.length + 1)))
+export const pitchEvery = (): number => Math.min(0.218, 4.3 / (2 * (SEATS.length + 1)))
 
 /** When a place's first or second card leaves his fingers, from the start of the deal. */
-export const pitchedAt = (place: number, round: number): number =>
-  (dealOrder(place) + round * (SEATS.length + 1)) * pitchEvery() + (round > 0 ? 0.12 : 0)
+export const pitchedAt = (place: number, round: number): number => {
+  const n = dealOrder(place) + round * (SEATS.length + 1)
+  // Nobody is a clock: a breath between the first of theirs and the second, and none quite even.
+  return READY + (n + 0.4 * round + 0.05 * Math.sin(n * 2.4)) * pitchEvery()
+}
 
 /** When somebody has both of theirs, and can look. */
 export const servedAt = (deal: number, place: number): number =>
@@ -59,30 +95,19 @@ interface Timing {
   done: number
 }
 
-export const BURN = 0.32
-export const LAY = 0.24
 export const STREET: Readonly<Record<Street, Timing>> = {
   // Three down in a pile, turned over as one, and spread.
-  flop: { lay: 0.44, each: 0.2, turn: 1.2, turned: 1.56, out: 1.6, fan: 0.07, glide: 0.52, done: 2.3 },
-  // One, turned as it goes: over in a moment.
-  turn: { lay: 0.46, each: 0, turn: 0.84, turned: 1.2, out: 0.98, fan: 0, glide: 0.52, done: 1.54 },
+  flop: { lay: 0.9, each: 0.36, turn: 1.95, turned: 2.35, out: 2.39, fan: 0.07, glide: 0.5, done: 3.03 },
+  // One, turned as soon as it is down.
+  turn: { lay: 0.9, each: 0, turn: 1.23, turned: 1.6, out: 1.64, fan: 0, glide: 0.5, done: 2.16 },
   // One, and a finger kept on it. Nobody at the table breathes. Then over, slowly.
-  river: { lay: 0.5, each: 0, turn: 1.55, turned: 2.02, out: 1.96, fan: 0, glide: 0.56, done: 2.56 },
+  river: { lay: 0.9, each: 0, turn: 1.95, turned: 2.42, out: 2.46, fan: 0, glide: 0.54, done: 3.02 },
 } // biome-ignore format: a street a line
-
-/** Where he puts them down before they are turned: in the clear beside the pot, for everybody to see. */
-export const front = (): Spot => [0.1, FELT, DEALER.z + 0.76]
-/** The top of the deck as he holds it. */
-const deck = (): Spot => [0.075, FELT + 0.05, DEALER.z + 0.6]
-/** Burned cards go where the folded ones do. */
-const burned = (): Spot => MUCK
-export const deckTop = deck
 
 const ease = (x: number) => {
   const c = Math.min(1, Math.max(0, x))
   return c * c * (3 - 2 * c)
 }
-const between = (t: number, from: number, to: number) => ease((t - from) / (to - from))
 /** Thrown, and slowed by the felt. */
 const slid = (x: number) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3
 const mix = (a: Spot, b: Spot, k: number, lift = 0): Spot => [
@@ -90,6 +115,15 @@ const mix = (a: Spot, b: Spot, k: number, lift = 0): Spot => [
   a[1] + (b[1] - a[1]) * k + Math.sin(Math.PI * k) * lift,
   a[2] + (b[2] - a[2]) * k,
 ]
+
+/** From his own frame to the room's: he faces down it, so they differ only by where he sits. */
+const inRoom = ({ p, q }: Frame): Frame => ({
+  p: [p[0] + DEALER.x, p[1], p[2] + DEALER.z],
+  q,
+})
+const spot = ([x, y, z]: Spot): Spot => [x - DEALER.x, y, z - DEALER.z]
+/** The dealer's right hand comes forward to about here to let go, so that is where a throw is aimed from. */
+const FROM = { x: -0.02, z: 0.67 }
 
 /** How long a card that has just come down takes to lie quite flat. */
 const SPRING = 0.3
@@ -104,65 +138,181 @@ export interface Dealt {
   yaw: number
   flip: number
   /** How far it is sprung, its middle above its ends; under nothing, the other way. */
-  bow?: number
+  bow?: number | undefined
   /** How far it leans, in radians about the room's own two level axes. */
-  tip?: readonly [number, number]
-  /** In his fingers: how far along, and where the card would be without them. */
-  held?: { k: number; middle: Spot }
+  tip?: readonly [number, number] | undefined
+  /** In his fingers it is however they have it: the whole of the way it is turned, instead of the above. */
+  way?: Q4 | undefined
+  /** How large it is, where that is not what its place on the felt says. */
+  size?: number | undefined
+}
+/** Cards are drawn larger the nearer they are to being read. This is how much, on the felt. */
+export const SIZE = { hole: 1.2, own: 1.5, board: 1.78, burned: 1.2 }
+
+// ---------------------------------------------------------------------------------------------
+// The deal.
+
+const homeOf = (place: number) => fromSeat(place, PLACE.cards.x, FELT, PLACE.cards.z)
+/** Which way from his hand a place is. */
+const toward = (place: number): Throw['to'] => {
+  const [x, , z] = spot(homeOf(place))
+  return [x - FROM.x, z - FROM.z]
 }
 
-/** A card pitched to a place: up off the deck, flat and spinning, down short, and a slide home. */
-export function pitched(home: Spot, facing: number, since: number): Dealt {
+/** A card pitched to a place: out of his fingers, flat and spinning, down short, and a slide home. */
+export function pitched(
+  home: Spot,
+  facing: number,
+  since: number,
+  place: number,
+  size: number,
+): Dealt {
   const k = slid(since / FLIGHT)
-  const [from, to] = [deck(), home]
+  const leaves = inRoom(thrown(toward(place)))
+  const [from, to] = [leaves.p as Spot, home]
   const far = Math.max(0.01, Math.hypot(to[0] - from[0], to[2] - from[2]))
   // It rides on the air with its leading edge up, and lies down as that runs out from under it.
   const air = Math.sin(Math.PI * Math.min(1, k * 1.04) ** 1.5)
-  const nose = 0.2 * air
+  const nose = 0.16 * air
+  const [x, y, z, w] = leaves.q
+  const off = Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y))
+  // Round once and more, in the way the wrist sent it, dying away with the slide.
+  const whole = Math.PI * 2 * Math.round((facing + 7 - off) / (Math.PI * 2))
   return {
-    at: mix(from, to, k, 0.03 * (1 - k) + 0.022 * air),
-    // Two turns in the air, dying away with the slide.
-    yaw: facing + (1 - k) * -9,
+    at: mix(from, to, k, 0.012 * air),
+    yaw: facing + (1 - k) * (off + whole - facing),
     flip: 0,
     ...(k < 1 || since < FLIGHT + SPRING ? { bow: 0.8 * air + sprung(since - FLIGHT * 0.72) } : {}),
     ...(nose > 0.001
       ? { tip: [(-nose * (to[2] - from[2])) / far, (nose * (to[0] - from[0])) / far] }
       : {}),
+    size: 1 + (size - 1) * k,
   }
 }
 
+const works = new Map<string, Work>()
+/** The same work is asked for every frame, and by everything that draws a part of it. */
+function once(key: string, make: () => Work): Work {
+  let work = works.get(key)
+  if (work === undefined) {
+    if (works.size > 40) works.clear()
+    work = reaching(make())
+    works.set(key, work)
+  }
+  return work
+}
+
+type Deal = Extract<Act, { kind: 'deal' }>
+type Board = Extract<Act, { kind: 'board' }>
+const servedIn = (act: Deal): readonly number[] =>
+  act.places ?? [...SEATS.map((seat) => seat.index), HERO]
+const dealWork = (act: Deal): Work => {
+  const places = servedIn(act)
+  return once(`deal/${SEATS.length}/${places.join()}`, () =>
+    dealing(
+      places
+        .flatMap((place) =>
+          [0, 1].map((round) => ({ at: pitchedAt(place, round), to: toward(place) })),
+        )
+        .sort((a, b) => a.at - b.at),
+      pitchEvery(),
+    ),
+  )
+}
+/** A place's card while it is still in his fingers, on its way off the pack. */
+export function inHisHand(act: Deal, place: number, round: number, t: number): Dealt | null {
+  const at = pitchedAt(place, round)
+  if (t - act.at >= at || t < act.at || !servedIn(act).includes(place)) return null
+  const frame = dealtInHand(dealWork(act), at, pitchEvery(), t - act.at)
+  return frame === null ? null : held(frame, 1)
+}
+const held = (frame: Frame, size: number): Dealt => {
+  const { p, q } = inRoom(frame)
+  return { at: [p[0], p[1], p[2]], yaw: 0, flip: 0, way: q, size }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The streets.
+
+/** How many streets came before the one that begins with this card: three, then one, then one. */
+const nthOf = (from: number) => (from === 0 ? 0 : from - 2)
+/** How many cards are still in the pack before a street, and how many burned ones went before its own. */
+function before(hand: readonly Act[], act: Board): { left: number; nth: number } {
+  const deal = inOrder(hand).findLast((a): a is Deal => a.kind === 'deal' && a.at <= act.at)
+  const nth = nthOf(act.from)
+  // Which card of the board it is says how many went before it, whoever remembers them.
+  return { left: PACK - act.from - nth - 2 * (deal === undefined ? 6 : servedIn(deal).length), nth }
+}
+/** Where a burned card goes, on the folded ones. */
+function burnedTo(hand: readonly Act[], act: Board, nth: number): Spot {
+  const folds = handAt(hand, act.at).filter((a) => a.kind === 'fold' && a.at < act.at)
+  const under = folds.length * 2 + nth
+  const [x, y, z] = MUCK
+  return [x + nth * 0.012, y + 0.001 + under * 0.0013, z + nth * 0.004]
+}
+function streetWork(hand: readonly Act[], act: Board): Work {
+  const name = streetOf(act.from)
+  const s = STREET[name]
+  const { left, nth } = before(hand, act)
+  const to = spot(burnedTo(hand, act, nth))
+  return once(`${name}/${act.count}/${left}/${to.map((x) => x.toFixed(4)).join()}`, () =>
+    street(
+      {
+        takes: Array.from({ length: act.count }, (_, n) => s.lay + n * s.each),
+        turn: s.turn,
+        turned: s.turned,
+        out: s.out,
+        done: s.done,
+        waits: name === 'river',
+        spreads: act.count > 1,
+      },
+      to,
+      left,
+    ),
+  )
+}
+/** Let go of a little above the felt, it takes this long to drop. */
+const DROPS = 0.07
+const [STEP, SHEET] = [0.0013, 0.0009 * TURNED]
+
 /** A board card from the deck to its place, or null while it is still in the deck. */
-export function boarded(act: Extract<Act, { kind: 'board' }>, i: number, t: number): Dealt | null {
+export function boarded(hand: readonly Act[], act: Board, i: number, t: number): Dealt | null {
   const s = STREET[streetOf(act.from)]
   const n = i - act.from
   const since = t - act.at
   const leaves = s.lay + n * s.each
   if (since < leaves) return null
-  const flip = between(since, s.turn, s.turned)
-  // Turned over as one, the card on the bottom comes out on top.
-  const up = FELT + 0.0008 + (n * (1 - flip) + (act.count - 1 - n) * flip) * 0.0013
-  const [fx, , fz] = front()
-  const pile: Spot = [fx + n * 0.004 * (1 - flip), up, fz + n * 0.002]
-  const laid = (since - leaves) / LAY
-  if (laid < 1)
-    return {
-      at: mix(deck(), pile, ease(laid), 0.012),
-      yaw: (1 - ease(laid)) * -0.5 + n * 0.02,
-      flip: 0,
-      held: { k: laid, middle: mix(deck(), pile, ease(laid), 0.012) },
+  const work = streetWork(hand, act)
+  const carried = carriedAt(work, leaves, leaves + LAY, TURNED, since)
+  if (carried !== null) return held(carried.frame, carried.size)
+  if (since < s.out + n * s.fan) {
+    // Turned over as one, the card on the bottom comes out on top.
+    const turn = { turn: s.turn, turned: s.turned }
+    const over = overAt(turn, since)
+    const lies = turning(over)
+    // They come up off their left edge, and lie on their backs with the felt under them again.
+    const lift = ((act.count - 1) * STEP + SHEET) * ((1 - Math.cos((over * Math.PI) / 180)) / 2)
+    const down: Frame = {
+      p: add(within(lies, [n * 0.0015, n * STEP, n * 0.002]), [0, lift, 0]),
+      q: lies.q,
     }
-  const out = (since - s.out - n * s.fan) / s.glide
-  if (out <= 0)
+    const drop = (since - leaves - LAY) / DROPS
+    const released = carriedAt(work, leaves, leaves + LAY, TURNED, leaves + LAY - 1e-4)
+    const frame = drop < 1 && released !== null ? amid(released.frame, down, ease(drop)) : down
     return {
-      at: pile,
-      yaw: n * 0.02 * (1 - flip),
-      flip,
+      ...held(frame, TURNED),
+      flip: over / 180,
       // Bent a little by the fingers that turn it, and it snaps flat.
-      ...(flip > 0 && flip < 1 ? { bow: 0.7 * Math.sin(Math.PI * flip) } : {}),
-      ...(since > s.turn && since < s.turned
-        ? { held: { k: (since - s.turn) / (s.turned - s.turn), middle: pile } }
-        : {}),
+      ...(over > 0 && over < 180 ? { bow: 0.35 * Math.sin((Math.PI * over) / 180) } : {}),
     }
+  }
+  const out = (since - s.out - n * s.fan) / s.glide
+  const from = inRoom(turning(180)).p
+  const pile: Spot = [
+    from[0] - n * 0.0015,
+    FELT + 0.0008 + (act.count - 1 - n) * STEP,
+    from[2] + n * 0.002,
+  ]
   const home = BOARD[i] ?? pile
   const k = slid(out)
   const air = Math.sin(Math.PI * k)
@@ -174,165 +324,259 @@ export function boarded(act: Extract<Act, { kind: 'board' }>, i: number, t: numb
   return {
     at: [pile[0] + (home[0] - pile[0]) * across, y, z],
     yaw: air * (home[0] - pile[0]) * 1.1,
-    flip,
+    flip: 1,
     // Its far edge up as it glides, so the lamp runs down its face as it comes to lie flat.
     ...(k < 1
       ? { tip: [-0.3 * air, 0.22 * air * (home[0] - pile[0])], bow: 0.55 * air + settling }
       : settling > 0
         ? { bow: settling }
         : {}),
+    size: TURNED + (SIZE.board - TURNED) * k,
   }
 }
 
 /** How many of the board's cards are face up on the felt. */
 export const boardUp = (hand: readonly Act[], t: number): number =>
-  hand.reduce(
+  handAt(hand, t).reduce(
     (up, act) =>
       act.kind === 'board' && t >= act.at + STREET[streetOf(act.from)].turned
-        ? act.from + act.count
+        ? Math.max(up, act.from + act.count)
         : up,
     0,
   )
 
 /** The card burned before a street, or null before it is. */
 export function burnedAt(hand: readonly Act[], nth: number, t: number): Dealt | null {
-  const act = hand.filter((a) => a.kind === 'board')[nth]
-  if (act === undefined || t < act.at) return null
-  const k = Math.min(1, (t - act.at) / BURN)
-  const [x, y, z] = burned()
-  const under = hand.filter((a) => a.kind === 'fold' && a.at < act.at).length * 2 + nth
-  const home: Spot = [x + nth * 0.012, y + 0.001 + under * 0.0013, z + nth * 0.004]
-  const at = mix(deck(), home, ease(k), 0.015)
+  const act = handAt(hand, t).find((a): a is Board => a.kind === 'board' && nthOf(a.from) === nth)
+  if (act === undefined || t < act.at + BURNED.takes) return null
+  const since = t - act.at
+  const work = streetWork(hand, act)
+  const { takes, laid } = BURNED
+  const carried = carriedAt(work, takes, laid, 1, since)
+  if (carried !== null) return held(carried.frame, 1)
+  const lies: Frame = { p: spot(burnedTo(hand, act, nth)), q: facing(nth * 3) }
+  const drop = (since - laid) / DROPS
+  const released = carriedAt(work, takes, laid, 1, laid - 1e-4)
+  if (drop >= 1 || released === null) return held(lies, 1)
+  return held(amid(released.frame, lies, ease(drop)), 1)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Between hands.
+
+/** How many he has left when they are to go straight back on those: nobody having shown. Otherwise null. */
+export function cappedOn(hand: readonly Act[]): number | null {
+  const acts = handAt(hand, Number.POSITIVE_INFINITY)
+  if (acts.some((act) => act.kind === 'reveal')) return null
+  const [deal] = acts
+  const boards = acts.filter((act): act is Board => act.kind === 'board')
+  return (
+    PACK -
+    boards.reduce((sum, act) => sum + act.count + 1, 0) -
+    2 * (deal?.kind === 'deal' ? servedIn(deal).length : 6)
+  )
+}
+/**
+ * A card on its way in from where it lay, the `n`th of them; null once it is one of the pack again. They
+ * go in front of him to be shuffled, or straight back on the pack if he is given how many that has.
+ */
+export function drawnIn(
+  card: Dealt,
+  n: number,
+  since: number,
+  size: number,
+  onto: number | null = null,
+): Dealt | null {
+  const { from, in: home } = onto === null ? GATHERS : DRAWS
+  if (since >= home) return null
+  // Face down before it goes anywhere, one just after another.
+  const flip = card.flip * (1 - ease((since - 0.012 * n) / 0.3))
+  if (since <= from) return { ...card, flip }
+  const to = inRoom(onto === null ? gatheredTo(n) : cappedTo(n, onto))
+  // The furthest are on their way first, and they all come together.
+  const far = Math.min(1, Math.hypot(card.at[0] - to.p[0], card.at[2] - to.p[2]) / 1.5)
+  const late = from + (1 - far) * 0.14
+  const k = ease((since - late) / (home - 0.02 - late))
+  const [x, y, z, w] = to.q
+  const quarter = Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y))
+  // A half turn makes no difference to a back, so it goes the short way.
+  const yaw = quarter + Math.PI * Math.round((card.yaw - quarter) / Math.PI)
   return {
-    at,
-    yaw: 0.25 + nth * 0.05,
-    flip: 0,
-    ...(k < 1 ? { held: { k, middle: at } } : {}),
+    at: mix(
+      card.at,
+      [to.p[0], to.p[1], to.p[2]],
+      k,
+      0.012 + 0.0011 * n + (onto === null ? 0 : 0.012),
+    ),
+    yaw: card.yaw + (yaw - card.yaw) * k,
+    flip,
+    size: size + (1 - size) * k,
   }
 }
 
-// His hands. A place on the felt, in the offsets a pose is made of: between the thumb and the first
-// finger of the right hand, measured on his own resting skeleton.
-const PINCH = { x: -0.11, z: 0.56 }
-const at = ([x, y, z]: Spot, up: number, more: Partial<Pose> = {}): Partial<Pose> => ({
-  rx: x - DEALER.x - PINCH.x,
-  ry: y - FELT + up,
-  rz: z - DEALER.z - PINCH.z,
-  ...more,
-})
-
-/** The deck held low in the left hand, the right taking from it. */
-export const HELD_DECK = { lx: -0.07, ly: 0.01, lz: 0.12, lr: -55, lp: 8, lc: 0.35, lg: 0.6 }
-const over = (more: Partial<Pose> = {}): Partial<Pose> => ({
-  ...HELD_DECK,
-  ...at([deck()[0], FELT, deck()[2]], 0.03, { rp: 6, rg: 0.85, hp: 9, gp: 10, ...more }),
-})
-
-type Timeline = [number, Partial<Pose>][]
-
-/** Two rounds, each card with its own throw: the wrist goes to the chair it is meant for, and the eyes first. */
-export function dealKeys(places: readonly number[]): Keys {
-  const keys: Timeline = [
-    [0, {}],
-    [LEAD - 0.08, over({ hp: 6 })],
-  ]
-  const every = pitchEvery()
-  const thrown = places
-    .flatMap((place) => [0, 1].map((round) => ({ place, at: LEAD + pitchedAt(place, round) })))
-    .sort((a, b) => a.at - b.at)
-  for (const { place, at: when } of thrown) {
-    const [x, , z] = fromSeat(place, PLACE.cards.x, FELT, PLACE.cards.z)
-    const [dx, dz] = [x - deck()[0], z - deck()[2]]
-    const far = Math.hypot(dx, dz)
-    const [side, ahead] = [dx / far, dz / far]
-    keys.push([when, over({ twist: side * 3 })])
-    keys.push([
-      when + every * 0.42,
-      {
-        ...HELD_DECK,
-        rx: deck()[0] - PINCH.x + side * 0.09,
-        ry: 0.035,
-        rz: deck()[2] - DEALER.z - PINCH.z + 0.02 + Math.max(0, ahead) * 0.05,
-        rp: -14,
-        rw: side * 34,
-        rr: -12,
-        rg: 0.1,
-        rc: 0.05,
-        hp: 5,
-        gp: 5,
-        hy: side * 16,
-        gy: side * 20,
-        twist: side * 3,
-        lean: 0,
-      },
-    ])
+/** Which of his works are shuffles, and how much quicker than usual. */
+const SHUFFLED = new WeakMap<Work, number>()
+const shuffle = (got: number, pace: number): Work => {
+  const work = once(`shuffle/${got}/${pace}`, () => quicker(shuffling(got), pace))
+  SHUFFLED.set(work, pace)
+  return work
+}
+/** How much quicker than his best he shuffles when there is a hand to be dealt. */
+const PACE = 1.22
+/** Everything he is asked to do with the pack, in order: each runs into the next, whenever that comes. */
+export function stintsOf(told: readonly Act[]): Stint[] {
+  const hand = inOrder(told)
+  const stints: Stint[] = []
+  let left = PACK
+  let last = Number.NEGATIVE_INFINITY
+  const finish = (upTo: number, seen: readonly Act[]) => {
+    const at = drawnInAt(seen)
+    if (at === null || at >= upTo) return
+    const caps = cappedOn(seen) !== null
+    const pack = left
+    stints.push({
+      at,
+      work: caps
+        ? once(`cap/${pack}`, () => capping(pack))
+        : once(`gather/${pack}`, () => gathering(pack)),
+      left: PACK,
+    })
+    const got = caps ? 0 : PACK - left
+    // With nothing shown the next hand is close behind, and he waits to see.
+    const then = at + (caps ? 4.2 : GATHERS.in + 0.09)
+    left = PACK
+    if (then < upTo)
+      stints.push({
+        at: then,
+        work: shuffle(got, PACE),
+        left,
+      })
   }
-  const end = thrown.at(-1)?.at ?? LEAD
-  // The deck squared on the felt, and a look round at who has what.
-  keys.push(
-    [
-      end + 0.34,
-      { ...HELD_DECK, ly: -0.004, rx: 0.13, ry: 0.012, rz: 0.08, rg: 0.6, hp: 7, gp: 8 },
-    ],
-    [end + 0.5, { ...HELD_DECK, ly: 0.012, rx: 0.13, ry: 0.03, rz: 0.08, rg: 0.6, hp: 2 }],
-    [end + 1.1, {}],
-  )
+  hand.forEach((act, i) => {
+    const seen = hand.slice(0, i)
+    if (act.kind === 'deal') {
+      finish(act.at, seen)
+      const free = stints.at(-1)
+      const idle = free === undefined ? last : free.at + (free.work?.length ?? 0)
+      if (act.at - Math.max(last, idle) > SHUFFLES + 0.8 && servedIn(act).length > 0)
+        stints.push({
+          at: act.at - SHUFFLES - 0.3,
+          work: shuffle(0, 1),
+          left: PACK,
+        })
+      if (servedIn(act).length > 0) {
+        left = PACK - 2 * servedIn(act).length
+        stints.push({ at: act.at, work: dealWork(act), left })
+      }
+    } else if (act.kind === 'board') {
+      const { left: had } = before(hand, act)
+      left = had - 1 - act.count
+      stints.push({ at: act.at, work: streetWork(hand, act), left })
+    } else if (act.kind === 'gather') stints.push({ at: act.at, work: null, left })
+    else if (act.kind === 'win' && drawnInAt(seen) === null)
+      stints.push({ at: contact(act).grip - 0.5, work: null, left })
+    last = Math.max(last, act.at)
+  })
+  finish(Number.POSITIVE_INFINITY, hand)
+  return stints.sort((a, b) => a.at - b.at)
+}
+
+/** Every shuffle he makes, when it begins, and what there is to hear in it: in seconds from then. */
+export const shufflesIn = (hand: readonly Act[]): { at: number; until: number; heard: Heard }[] => {
+  const stints = stintsOf(hand)
+  return stints.flatMap(({ at, work }, i) => {
+    const pace = work === null ? undefined : SHUFFLED.get(work)
+    // One that is broken off is not heard past there.
+    return pace === undefined
+      ? []
+      : [{ at, until: stints[i + 1]?.at ?? Number.POSITIVE_INFINITY, heard: heardAt(pace) }]
+  })
+}
+
+/** Keys that are left off for something else, from then on: eased away from wherever they had got to. */
+function cutShort(keys: Keys, at: number): Keys {
+  const out: [number, Partial<Pose>][] = []
+  const end = Math.min(at + 0.36, keys.at(-1)?.[0] ?? 0)
+  for (let t = 0; t < end; t += 0.02) {
+    const left = 1 - ease((t - at) / 0.34)
+    const pose = posed(keys, t)
+    for (const name of Object.keys(pose) as (keyof Pose)[]) pose[name] = (pose[name] ?? 0) * left
+    out.push([t, pose])
+  }
+  out.push([end, {}])
+  return out
+}
+
+/** The bets drawn in, begun when he is told to and not before: a little brisker out to them. */
+const SWEEPS: Keys = GESTURES.sweep.map(([t, pose], i) => [i === 0 ? 0 : t - 0.08, pose])
+
+const TEMPO = 1.01
+const runs = new Map<string, Keys>()
+/** One unbroken run of work, as the pose has it. */
+function runKeys(stints: readonly Stint[], from: number, to: number): Keys {
+  const key = stints
+    .filter(({ at }) => at < to)
+    .map(({ at, work }) => `${(at - from).toFixed(3)}/${work === null ? '-' : idOf(work)}`)
+    .join(' ')
+  const name = `${(to - from).toFixed(3)} ${key}`
+  let keys = runs.get(name)
+  if (keys === undefined) {
+    if (runs.size > 24) runs.clear()
+    const made: [number, Partial<Pose>][] = [[0, {}]]
+    for (let t = 0.02; t < to - from; t += 0.02) {
+      const { r, l, body } = handsAt(stints, from + t)
+      const [rx = 0, ry = 0, rz = 0, rw = 0, rp = 0, rr = 0] = r
+      const [lx = 0, ly = 0, lz = 0, lw = 0, lp = 0, lr = 0] = l
+      made.push([t * TEMPO, { ...body, rx, ry, rz, rw, rp, rr, lx, ly, lz, lw, lp, lr }])
+    }
+    made.push([(to - from) * TEMPO, {}])
+    keys = made
+    runs.set(name, keys)
+  }
   return keys
 }
-
-/** Burn one, then whichever street it is. */
-export function streetKeys(act: Extract<Act, { kind: 'board' }>): Keys {
-  const street = streetOf(act.from)
-  const s = STREET[street]
-  const [f, b] = [front(), burned()]
-  const keys: Timeline = [
-    [0, {}],
-    [LEAD - 0.06, over()],
-    [LEAD + 0.02, over({ ry: 0.02 })],
-    [LEAD + BURN, { ...HELD_DECK, ...at(b, 0.012, { rp: 6, rg: 0.5, hp: 9, hy: -10, gy: -14, gp: 10 }) }],
-  ]
-  for (let n = 0; n < act.count; n++) {
-    const from = LEAD + s.lay + n * s.each
-    keys.push(
-      [from - 0.02, over()],
-      [from + LAY * 0.92, { ...HELD_DECK, ...at(f, 0.012, { rp: 8, rg: 0.6, hp: 11, gp: 12, lean: 4 }) }],
-    )
-  }
-  const turn = LEAD + s.turn
-  const turned = LEAD + s.turned
-  if (street === 'river') {
-    // The finger stays on it. He looks round the table once, and back down.
-    const rest = at(f, 0.004, { rp: 10, rg: 0.35, rc: 0.28 })
-    keys.push(
-      [turn - 0.66, { ...HELD_DECK, ...rest, hp: 0, gp: -2, lean: 5 }],
-      [turn - 0.32, { ...HELD_DECK, ...rest, hp: 1, gp: 0, lean: 5 }],
-    )
-  }
-  keys.push(
-    [turn, { ...HELD_DECK, ...at(f, 0.008, { rp: 4, rg: 0.9, rr: -14, hp: 12, gp: 14, lean: 6 }) }],
-    [(turn + turned) / 2, { ...HELD_DECK, ...at(f, 0.075, { rp: -6, rg: 0.9, rr: 38, hp: 12, gp: 14, lean: 6 }) }],
-    [turned, { ...HELD_DECK, ...at(f, 0.012, { rp: 2, rg: 0.45, rr: 10, hp: 12, gp: 14, lean: 7 }) }],
-  )
-  const out = LEAD + s.out
-  const reach: Spot = [f[0], FELT, f[2] + 0.17]
-  if (street === 'flop')
-    // A flat palm across the three of them: out with the first, and along with the rest.
-    keys.push(
-      [out + 0.16, { ...HELD_DECK, ...at([f[0] - 0.24, FELT, reach[2] - 0.02], 0.016, { rp: 2, rw: -20, rc: 0.08, hp: 12, gp: 12, lean: 15, twist: -6 }) }],
-      [out + 0.42, { ...HELD_DECK, ...at([f[0] - 0.03, FELT, reach[2]], 0.018, { rp: 0, rw: 8, rc: 0.06, hp: 11, gp: 11, lean: 16, twist: 2 }) }],
-    )
-  else
-    keys.push([out + 0.26, { ...HELD_DECK, ...at(reach, 0.016, { rp: -4, rc: 0.08, hp: 11, gp: 11, lean: 13 }) }])
-  const end = LEAD + s.done
-  keys.push([end, { rx: 0.05, ry: 0.03, rz: 0.12, lx: -0.05, ly: 0.02, lz: 0.05, lean: 4, hp: 5 }], [end + 0.55, {}])
-  // A quick street can ask for two things at one moment: the later one is what he does.
-  return keys.filter(([when], i) => i === 0 || when > (keys[i - 1]?.[0] ?? 0) + 1e-4)
-} // biome-ignore format: a key a line
+const ids = new WeakMap<Work, number>()
+let made = 0
+const idOf = (work: Work): number => {
+  const id = ids.get(work) ?? ++made
+  ids.set(work, id)
+  return id
+}
 
 /** What the conductor does: deal, turn the board, draw the bets in, pay the pot, shuffle while nobody is playing. */
-export function dealerBeats(hand: readonly Act[]): Beat[] {
+export function dealerBeats(told: readonly Act[]): Beat[] {
+  const hand = inOrder(told)
   const beats: Beat[] = []
-  let last = Number.NEGATIVE_INFINITY
+  const stints = stintsOf(hand)
+  // Runs of work with nothing between them: one timeline each, so that nothing starts from nowhere.
+  const busy: { from: number; to: number }[] = []
+  for (const { at, work } of stints) {
+    if (work === null) continue
+    const run = busy.at(-1)
+    if (run !== undefined && at <= run.to) {
+      // Stopped, it has as long as it takes to let go; or as long as the next thing takes.
+      run.to = at + Math.max(0.34, work.length)
+    } else busy.push({ from: at, to: at + work.length })
+  }
+  for (const { from, to } of busy) {
+    // Sent for something else while he is at it, his own work is over once he has let go of it.
+    const off = stints.find(({ at, work }) => work === null && at > from && at < to)
+    const again =
+      off === undefined ? undefined : stints.find(({ at, work }) => work !== null && at > off.at)
+    const until =
+      off !== undefined && (again === undefined || again.at > off.at + 0.34) ? off.at + 0.34 : to
+    beats.push({ at: from, gesture: 'burn', keys: runKeys(stints, from, until) })
+  }
+  /** Something the pose does by itself: not while he is at work, and let go of when work begins. */
+  const also = (at: number, gesture: Beat['gesture']) => {
+    const keys = GESTURES[gesture]
+    if (busy.some(({ from, to }) => at > from && at < to - 0.3)) return
+    const next = busy.find(({ from }) => from >= at)
+    const has = next === undefined ? Number.POSITIVE_INFINITY : (next.from - at) * TEMPO
+    beats.push(
+      has >= (keys.at(-1)?.[0] ?? 0) ? { at, gesture } : { at, gesture, keys: cutShort(keys, has) },
+    )
+  }
   const beside = (side: number) =>
     SEATS.filter((seat) => seat.x * side > 0).sort((a, b) => a.x * side - b.x * side)[0]?.index
   for (const act of hand) {
@@ -341,30 +585,29 @@ export function dealerBeats(hand: readonly Act[]): Beat[] {
       // For an all-in he keeps out of the way until they are up as well.
       if (side !== null)
         for (const wait of act.kind === 'allin' ? [-0.45, 1.3] : [-0.45])
-          beats.push({ at: contact(act).grip + wait, gesture: side })
+          also(contact(act).grip + wait, side)
     }
     if (act.kind === 'win' && act.seat !== HERO) {
       // Two arms out for a pot need the room as well.
       const side = act.seat === beside(1) ? 'yieldL' : act.seat === beside(-1) ? 'yieldR' : null
       // And to sit back down first, for whoever has been cheering on their feet.
-      if (side !== null)
-        for (const wait of act.big ? [1.7, 3.3] : [0.3])
-          beats.push({ at: act.at + wait, gesture: side })
+      if (side !== null) for (const wait of act.big ? [1.7, 3.3] : [0.3]) also(act.at + wait, side)
     }
-    if (act.kind === 'deal') {
-      if (act.at - last > 7) beats.push({ at: act.at - 4.2, gesture: 'shuffle' })
-      const places = act.places ?? [...SEATS.map((seat) => seat.index), HERO]
-      if (places.length > 0)
-        beats.push({ at: act.at - LEAD, gesture: 'deal', keys: dealKeys(places) })
-    } else if (act.kind === 'board')
-      beats.push({ at: act.at - LEAD, gesture: 'burn', keys: streetKeys(act) })
-    else if (act.kind === 'gather') beats.push({ at: act.at - 0.35, gesture: 'sweep' })
+    if (act.kind === 'gather') beats.push({ at: act.at, gesture: 'sweep', keys: SWEEPS })
     else if (act.kind === 'win') {
       const { grip } = contact(act)
       const x = act.seat === HERO ? HERO_AT.x : (SEATS[act.seat]?.x ?? 0)
       beats.push({ at: grip - 0.5, gesture: x < 0 ? 'pushL' : 'pushR' })
     }
-    last = Math.max(last, act.at)
   }
+  // Drawing in and paying out are what he was stopped for, and are themselves cut short by the next job.
   return beats
+    .map((beat) => {
+      if (!/^(sweep|push)/.test(beat.gesture)) return beat
+      const next = stints.find(({ at, work }) => work !== null && at > beat.at)
+      const has = next === undefined ? Number.POSITIVE_INFINITY : (next.at - beat.at) * TEMPO
+      const keys = beat.keys ?? GESTURES[beat.gesture]
+      return has >= (keys.at(-1)?.[0] ?? 0) ? beat : { ...beat, keys: cutShort(keys, has) }
+    })
+    .sort((a, b) => a.at - b.at)
 }

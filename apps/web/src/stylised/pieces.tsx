@@ -2,12 +2,27 @@
 
 import { useFrame } from '@react-three/fiber'
 import type { Card } from '@river/engine'
-import { denominations } from '@river/engine'
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { Clock, Grip } from './character'
-import { PLAQUES } from './chips'
-import { boarded, burnedAt, type Dealt, deckTop, pitched, pitchedAt } from './dealing'
+import { CHIPS, kindOf, worthAt } from './chips'
+import { actsAfter, DROPS } from './coming'
+import { inOrder } from './dealer-order'
+import { Gloves, Pack } from './dealer-pack'
+import {
+  boarded,
+  burnedAt,
+  cappedOn,
+  type Dealt,
+  drawnIn,
+  FLIGHT,
+  inHisHand,
+  pitched,
+  pitchedAt,
+  SIZE,
+  STREET,
+  streetOf,
+} from './dealing'
 import { drawBack, drawBlank, drawFace, FACE } from './deck'
 import { columnsFor, discsAt, driven, HEIGHT, RADIUS, settledAt, smooth } from './heaps'
 import type { TableState } from './live'
@@ -16,6 +31,7 @@ import { FELT, type Push } from './rig'
 import {
   type Act,
   contact,
+  drawnInAt,
   fromSeat,
   HERO,
   HERO_AT,
@@ -75,7 +91,7 @@ export function pilesAt(
   const piles: Pile[] = []
   const stackAt = (seat: number) => fromSeat(seat, PLACE.stack.x, FELT, PLACE.stack.z)
   const betAt = (seat: number) => fromSeat(seat, PLACE.bet.x, FELT, PLACE.bet.z)
-  for (const act of hand) {
+  for (const act of inOrder(hand)) {
     if (act.kind === 'bet' || act.kind === 'allin') {
       const { grip, release } = contact(act)
       if (t < grip) continue
@@ -122,7 +138,7 @@ export function pilesAt(
  * them all the way, stopping just short so the chips slide the last of it on their own.
  */
 export function pushAt(hand: readonly Act[], seat: number, t: number): Push | null {
-  for (const act of hand) {
+  for (const act of inOrder(hand)) {
     if ((act.kind !== 'bet' && act.kind !== 'allin') || act.seat !== seat) continue
     const { grip, release } = contact(act)
     if (t <= grip - LEAD || t >= release + LEAD) continue
@@ -195,10 +211,11 @@ export function Chips({
   const geometry = useMemo(chipGeometry, [])
   useEffect(() => () => geometry.dispose(), [geometry])
   const colours = useMemo(
-    () =>
-      new Map(
-        [...denominations(), ...PLAQUES].map((d) => [d.value, new THREE.Color(`#${d.colour}`)]),
-      ),
+    () => ({
+      small: new THREE.Color(`#${CHIPS.small.colour}`),
+      odd: new THREE.Color(`#${CHIPS.odd.colour}`),
+      big: new THREE.Color(`#${CHIPS.big.colour}`),
+    }),
     [],
   )
   const scratch = useMemo(
@@ -208,12 +225,19 @@ export function Chips({
       lean: new THREE.Quaternion(),
       axis: new THREE.Vector3(),
       p: new THREE.Vector3(),
-      one: new THREE.Vector3(1, 1, 1),
+      size: new THREE.Vector3(1, 1, 1),
       up: new THREE.Vector3(0, 1, 0),
-      grey: new THREE.Color('#777'),
     }),
     [],
   )
+  // With their colours from the start: a pile that is given them later is built for them again, in
+  // the middle of a hand. And how far they reach is only asked to sort them, and is no matter.
+  useLayoutEffect(() => {
+    const chips = mesh.current
+    if (chips === null) return
+    chips.instanceColor ??= new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3).fill(1), 3)
+    chips.boundingSphere ??= new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 1.5)
+  }, [])
   useFrame(() => {
     const chips = mesh.current
     if (chips === null) return
@@ -276,7 +300,9 @@ export function Chips({
     const { hand, stacks, pot } = state
     drawn.current = over === null ? null : { over, chips, hand, stacks, pot, seats: SEATS }
     let n = 0
-    for (const disc of discsAt(hand, stacks, now, pot)) {
+    const discs = discsAt(hand, stacks, now, pot)
+    const worth = worthAt(discs.reduce((sum, disc) => sum + disc.value, 0))
+    for (const disc of discs) {
       if (n >= MAX) break
       scratch.p.set(disc.x, disc.y, disc.z)
       scratch.q.setFromAxisAngle(scratch.up, disc.spin)
@@ -284,8 +310,10 @@ export function Chips({
         scratch.axis.set(Math.sin(disc.way), 0, Math.cos(disc.way))
         scratch.q.premultiply(scratch.lean.setFromAxisAngle(scratch.axis, disc.tilt))
       }
-      chips.setMatrixAt(n, scratch.m.compose(scratch.p, scratch.q, scratch.one))
-      chips.setColorAt(n, colours.get(disc.value) ?? scratch.grey)
+      const kind = kindOf(disc.value, worth)
+      scratch.size.set(CHIPS[kind].wide, 1, CHIPS[kind].wide)
+      chips.setMatrixAt(n, scratch.m.compose(scratch.p, scratch.q, scratch.size))
+      chips.setColorAt(n, colours[kind])
       n++
     }
     chips.count = n
@@ -458,6 +486,9 @@ interface CardState {
   /** How far it is sprung, and how far it leans, as somebody dealt it. */
   bow?: number | undefined
   tip?: readonly [number, number] | undefined
+  /** The whole of the way it is turned, and its size, while somebody dealing it says so. */
+  way?: Dealt['way'] | undefined
+  size?: number | undefined
   /** The viewer's own, stood up on their far edge for the viewer alone to read. */
   raised?: number
   shown: boolean
@@ -467,14 +498,7 @@ interface CardState {
 
 /** A card the conductor is dealing, as the table draws it. */
 const his = (card: Dealt | null, shown: boolean): CardState | null =>
-  card === null
-    ? null
-    : {
-        ...card,
-        peel: 0,
-        shown,
-        held: card.held === undefined ? undefined : { seat: CONDUCTOR, ...card.held },
-      }
+  card === null ? null : { ...card, peel: 0, shown }
 
 export function holeAt(
   hand: readonly Act[],
@@ -488,21 +512,29 @@ export function holeAt(
   if (deal === undefined || deal.kind !== 'deal') return null
   if (deal.places !== undefined && !deal.places.includes(seat)) return null
   const leaves = deal.at + pitchedAt(seat, which)
-  if (t < leaves) return null
+  if (t < leaves) return his(inHisHand(deal, seat, which, t), false)
   const home = fromSeat(
     seat,
     PLACE.cards.x + (which - 0.5) * 0.03,
     FELT + 0.0008 + which * 0.0012,
     PLACE.cards.z + which * 0.006,
   )
-  const thrown = pitched(home, facing + Math.PI + (which ? 0.1 : -0.06), t - leaves)
-  const state: CardState = { ...thrown, held: undefined, peel: 0, shown: false }
-  for (const act of hand) {
+  const thrown = pitched(
+    home,
+    facing + Math.PI + (which ? 0.1 : -0.06),
+    t - leaves,
+    seat,
+    seat === HERO ? SIZE.own : SIZE.hole,
+  )
+  const state: CardState = { ...thrown, peel: 0, shown: false }
+  for (const act of inOrder(hand)) {
     if (!('seat' in act) || act.seat !== seat) continue
     if (act.kind === 'look') {
-      const lowers = Math.max(act.until, act.at + LIFTED.up)
+      // Nobody lifts a card that is still on its way to them.
+      const from = Math.max(act.at, leaves + FLIGHT - LIFTED.from)
+      const lowers = Math.max(act.until, from + LIFTED.up)
       const up =
-        between(t, act.at + LIFTED.from, act.at + LIFTED.up) *
+        between(t, from + LIFTED.from, from + LIFTED.up) *
         (t < lowers ? 1 : 1 - between(t, lowers, lowers + LIFTED.down))
       if (up <= 0) continue
       // Slid apart as they come up, so both corners can be read at once.
@@ -563,19 +595,33 @@ export function holeAt(
     } else if (act.kind === 'mood' && act.gesture === 'peek') {
       // The corner turns up with the fingers that turn it, however quick this player is.
       const since = (t - act.at) * tempo(seat)
+      // Whoever has to act in the middle of it lets go of the corner first.
+      const next = ((actsAfter(hand, seat, act.at) ?? Infinity) - act.at) * tempo(seat)
       state.peel = Math.max(
         state.peel,
-        between(since, 0.55, 0.85) * (1 - between(since, 1.75, 2.05)),
+        between(since, 0.55, 0.85) *
+          (1 - between(since, 1.75, 2.05)) *
+          (next < 9 ? 1 - between(since, next, next + DROPS) : 1),
       )
     }
   }
   return state
 }
 
-function boardAt(hand: readonly Act[], i: number, t: number): CardState | null {
+export function boardAt(hand: readonly Act[], i: number, t: number): CardState | null {
   const act = hand.find((a) => a.kind === 'board' && i >= a.from && i < a.from + a.count)
   if (act === undefined || act.kind !== 'board') return null
-  return his(boarded(act, i, t), true)
+  // Nothing is on it that anybody could see, over his hand or under it, until he begins to turn it.
+  return his(boarded(hand, act, i, t), t >= act.at + STREET[streetOf(act.from)].turn)
+}
+
+/** The same card with some light of its own. */
+function lamplit(face: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const made = face.clone()
+  made.emissive = new THREE.Color('#fff1dc')
+  made.emissiveMap = made.map
+  made.emissiveIntensity = 0.42
+  return made
 }
 
 /** The viewer's own two, in the shade of their own hands: enough light of their own to be read there. */
@@ -584,10 +630,7 @@ function ownFace(code: string | undefined, blank: THREE.Material): THREE.Materia
   if (code === undefined) return blank
   let made = read.get(code)
   if (made === undefined) {
-    made = (faceOf(code, blank) as THREE.MeshStandardMaterial).clone()
-    made.emissive = new THREE.Color('#fff1dc')
-    made.emissiveMap = made.map
-    made.emissiveIntensity = 0.42
+    made = lamplit(faceOf(code, blank) as THREE.MeshStandardMaterial)
     read.set(code, made)
   }
   return made
@@ -636,10 +679,17 @@ export function Cards({
       color: '#c4bfb6',
     })
     const edge = new THREE.MeshStandardMaterial({ color: '#efe7d8', roughness: 0.7 })
+    // Never dealt and never seen. A face the viewer reads is lit in a way nothing else is, and this
+    // has the graphics card ready for it before there is a card to read.
+    const lit = lamplit(blank)
+    const ready = new THREE.Mesh(geometry, [lit, lit, edge])
+    ready.visible = false
+    ready.castShadow = ready.receiveShadow = true
     const cards: {
       mesh: THREE.Mesh
       state: (t: number) => CardState | null
       face: () => string | undefined
+      scale: number
     }[] = []
     const add = (
       state: (t: number) => CardState | null,
@@ -650,7 +700,7 @@ export function Cards({
       mesh.castShadow = true
       mesh.receiveShadow = true
       mesh.scale.setScalar(scale)
-      cards.push({ mesh, state, face })
+      cards.push({ mesh, state, face, scale })
     }
     for (const [seat, facing] of [
       ...SEATS.map((chair) => [chair.index, chair.facing] as const),
@@ -664,21 +714,21 @@ export function Cards({
             // The first of the viewer's two is the one on their left, as it is wherever else they are shown.
             (seat === HERO ? latest.current.faces.own : undefined)?.[1 - which] ??
             latest.current.faces.shown[seat]?.[which],
-          seat === HERO ? 1.5 : 1.2,
+          seat === HERO ? SIZE.own : SIZE.hole,
         )
     for (let i = 0; i < 5; i++)
       add(
         (t) => boardAt(latest.current.hand, i, t),
         () => latest.current.faces.board[i],
-        1.78,
+        SIZE.board,
       )
     for (let n = 0; n < 3; n++)
       add(
         (t) => his(burnedAt(latest.current.hand, n, t), false),
         () => undefined,
-        1.2,
+        SIZE.burned,
       )
-    return { cards, back, blank, edge }
+    return { cards, back, blank, edge, lit, ready }
   }, [geometry])
   useEffect(
     () => () => {
@@ -688,6 +738,7 @@ export function Cards({
         side.dispose()
       }
       made.edge.dispose()
+      made.lit.dispose()
     },
     [geometry, made],
   )
@@ -695,18 +746,36 @@ export function Cards({
     const parent = group.current
     if (parent === null) return
     for (const card of made.cards) parent.add(card.mesh)
+    parent.add(made.ready)
     return () => {
       for (const card of made.cards) parent.remove(card.mesh)
+      parent.remove(made.ready)
     }
   }, [made])
   const q = useMemo(() => new THREE.Quaternion(), [])
   const long = useMemo(() => new THREE.Vector3(0, 0, 1), [])
   const up = useMemo(() => new THREE.Vector3(0, 1, 0), [])
+  const drawn = useRef<{ hand: readonly Act[]; at: number | null; onto: number | null }>({
+    hand: [],
+    at: null,
+    onto: null,
+  })
   useFrame(() => {
-    for (const { mesh, state, face } of made.cards) {
-      const s = state(clock.current.now)
+    const { hand } = latest.current
+    if (drawn.current.hand !== hand)
+      drawn.current = { hand, at: drawnInAt(inOrder(hand)), onto: cappedOn(hand) }
+    const since = drawn.current.at === null ? -1 : clock.current.now - drawn.current.at
+    let lying = 0
+    for (const { mesh, state, face, scale } of made.cards) {
+      let s = state(clock.current.now)
+      if (s !== null && since > 0) {
+        // The hand is over: in they come, to be shuffled with the rest.
+        const back = drawnIn(s, lying++, since, s.size ?? scale, drawn.current.onto)
+        s = back === null ? null : { ...s, ...back, raised: 0 }
+      }
       mesh.visible = s !== null
       if (s === null) continue
+      mesh.scale.setScalar(s.size ?? scale)
       const grip = s.held === undefined ? undefined : hands?.get(s.held.seat)
       if (s.held !== undefined && grip !== undefined) {
         // Cards in the fingers go where the fingers go, and come down where the table says.
@@ -736,6 +805,11 @@ export function Cards({
       if (s.tip !== undefined)
         mesh.quaternion.premultiply(q.setFromEuler(LEAN.set(s.tip[0], 0, s.tip[1])))
       mesh.quaternion.multiply(q.setFromAxisAngle(long, Math.PI * s.flip))
+      if (s.way !== undefined) {
+        // In his fingers it is exactly where they have it.
+        mesh.position.set(...s.at)
+        mesh.quaternion.set(...s.way)
+      }
       const materials = mesh.material as THREE.Material[]
       // A face is only ever put on a card this screen has been shown. Somebody checking theirs
       // lifts plain stock: what is on it never reached this machine, and nor does a guess at it.
@@ -757,55 +831,10 @@ export function Cards({
   return (
     <>
       <group ref={group} />
-      <Deck back={made.back} edge={made.edge} hands={hands} />
+      <Pack state={state} clock={clock} back={made.back} blank={made.blank} />
+      <Gloves state={state} clock={clock} />
     </>
   )
 }
 
-/** What has not been dealt: on the felt by his left hand, and in it while he deals. */
-function Deck({
-  back,
-  edge,
-  hands,
-}: {
-  back: THREE.Material
-  edge: THREE.Material
-  hands: Hands | undefined
-}) {
-  const mesh = useRef<THREE.Mesh>(null)
-  const geometry = useMemo(
-    () => new THREE.BoxGeometry(CARD.w * 1.2, DECK, CARD.l * 1.2).translate(0, DECK / 2, 0),
-    [],
-  )
-  useEffect(() => () => geometry.dispose(), [geometry])
-  useFrame(() => {
-    const grip = hands?.get(CONDUCTOR)
-    if (mesh.current === null) return
-    const [x, , z] = deckTop()
-    const w = smooth(grip?.holds ?? 0)
-    mesh.current.position.set(x, FELT + 0.0005, z)
-    if (grip?.left !== undefined && w > 0)
-      mesh.current.position.lerp(
-        HELD.set(
-          grip.left.x - 0.012,
-          Math.max(FELT + 0.004, grip.left.y + 0.012),
-          grip.left.z + 0.012,
-        ),
-        w,
-      )
-    mesh.current.rotation.set(0.1 * w, 0.06 + 0.2 * w, -0.12 * w)
-  })
-  return (
-    <mesh
-      ref={mesh}
-      geometry={geometry}
-      material={[edge, edge, back, edge, edge, edge]}
-      castShadow
-      receiveShadow
-    />
-  )
-}
-const HELD = new THREE.Vector3()
 const LEAN = new THREE.Euler()
-/** A deck's thickness. */
-const DECK = 0.02

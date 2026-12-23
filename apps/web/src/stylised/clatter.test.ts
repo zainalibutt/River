@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { PACK } from './dealer-work'
+import { shufflesIn } from './dealing'
 import { discsAt, SQUARE, SWEEP } from './heaps'
-import { lineAt, score, stirs } from './sound'
+import { hushAt, lineAt, score, stirs } from './sound'
 import { type Act, arrange, contact, DEMO_HAND, DEMO_LENGTH, DEMO_STACKS, SEATS } from './stage'
 
 /** How many of the table's chips are still on their way at a moment, and how many there are. */
@@ -103,5 +105,58 @@ describe('the train on its line', () => {
     expect(slow).toBeLessThan(0.6)
     expect(fast).toBeCloseTo(1, 1)
     expect(DEMO_LENGTH).toBeGreaterThan(0)
+  })
+})
+
+describe('how quiet the carriage goes', () => {
+  it('goes quiet for an all-in, eases there and back, and says nothing about what is to come', () => {
+    let last = 0
+    let most = 0
+    for (let t = 0; t < DEMO_LENGTH; t += 0.05) {
+      const now = hushAt(DEMO_HAND, t)
+      expect(Math.abs(now - last), `at ${t.toFixed(2)}`).toBeLessThan(0.08)
+      expect(
+        hushAt(
+          DEMO_HAND.filter((act) => act.at <= t),
+          t,
+        ),
+      ).toBe(now)
+      last = now
+      most = Math.max(most, now)
+    }
+    expect(most).toBe(1)
+    const wall = DEMO_HAND.find((act) => act.kind === 'allin')?.at ?? 0
+    expect(hushAt(DEMO_HAND, wall + 1.3)).toBe(1)
+    expect(hushAt([], 40)).toBe(0)
+  })
+})
+
+describe('the shuffle', () => {
+  const [shuffle] = shufflesIn(DEMO_HAND)
+  const edges = (hand: readonly Act[], from: number, to: number) =>
+    score(hand).filter((hit) => hit.effect === 'made:edge' && hit.at >= from && hit.at < to)
+
+  it('has a click for every card that falls, closer together as it goes', () => {
+    if (shuffle === undefined) throw new Error('nobody shuffled')
+    const [from, to] = shuffle.heard.riffle.map((t) => shuffle.at + t) as [number, number]
+    const clicks = edges(DEMO_HAND, from, to).map((hit) => hit.at)
+    expect(clicks).toHaveLength(PACK)
+    expect((clicks[1] ?? 0) - (clicks[0] ?? 0)).toBeGreaterThan(
+      (clicks.at(-1) ?? 0) - (clicks.at(-2) ?? 0),
+    )
+  })
+
+  it('stops where he is broken off', () => {
+    if (shuffle === undefined) throw new Error('nobody shuffled')
+    const [from, to] = shuffle.heard.riffle.map((t) => shuffle.at + t) as [number, number]
+    // The next hand comes sooner than he thought.
+    const deal: Act = { at: (from + to) / 2, kind: 'deal' }
+    const upTo = DEMO_HAND.filter((act) => act.at < deal.at)
+    const until = shufflesIn([...upTo, deal]).find(({ at }) => at === shuffle.at)?.until
+    expect(until).toBeCloseTo(deal.at, 5)
+    const left = edges([...upTo, deal], from, Number.POSITIVE_INFINITY)
+    expect(left.length).toBeGreaterThan(5)
+    expect(left.length).toBeLessThan(PACK)
+    for (const { at } of left) expect(at).toBeLessThan(deal.at)
   })
 })
