@@ -96,6 +96,8 @@ class TableSound {
   private context: AudioContext | null = null
   private readonly buffers = new Map<SoundEffect, AudioBuffer>()
   private master: GainNode | null = null
+  /** What a room's own sound goes through on its way to the master. */
+  private house: GainNode | null = null
   private muted: boolean | null = null
   private pendingClick: { expires: number; volume: number } | null = null
   private readonly lastPlayed = new Map<SoundEffect, number>()
@@ -165,11 +167,26 @@ class TableSound {
 
   /**
    * Where a room may send sound of its own, once a person has let audio start: it goes through
-   * the same master level, so muting the table mutes it too.
+   * the same master level, so muting the table mutes it too. A tab nobody is looking at stops drawing
+   * its room, so the room is shut off here and not by anything that waits for a picture.
    */
   output(): { context: AudioContext; master: GainNode } | null {
     if (this.context === null || this.master === null) return null
-    return { context: this.context, master: this.master }
+    if (this.house === null) {
+      const { context } = this
+      const house = context.createGain()
+      this.house = house
+      house.connect(this.master)
+      if (typeof document !== 'undefined') {
+        const away = () => document.visibilityState === 'hidden'
+        if (away()) house.gain.value = 0
+        document.addEventListener('visibilitychange', () => {
+          house.gain.cancelScheduledValues(context.currentTime)
+          house.gain.setTargetAtTime(away() ? 0 : 1, context.currentTime, away() ? 0.015 : 0.2)
+        })
+      }
+    }
+    return { context: this.context, master: this.house }
   }
 
   /**

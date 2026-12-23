@@ -63,3 +63,20 @@ export function room(context: BaseAudioContext, out: AudioNode): { near: GainNod
   rooms.set(out, made)
   return made
 }
+
+/** Nothing in here has anything to say over ten thousand hertz, so music is made at half the usual rate. */
+export const MUSIC_RATE = 24000
+
+/**
+ * Has a stretch of sound made away from the live one, and handed back whole. Forty strings and a hall are
+ * more than the live one should be working out while there is also a picture to draw: if it is ever
+ * late, everything crackles. Made ahead like this, it only ever plays a recording.
+ */
+export function ahead(
+  seconds: number,
+  play: (context: OfflineAudioContext) => void,
+): Promise<AudioBuffer> {
+  const context = new OfflineAudioContext(2, Math.ceil(seconds * MUSIC_RATE), MUSIC_RATE)
+  play(context)
+  return context.startRendering()
+}

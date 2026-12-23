@@ -3,18 +3,19 @@
  *
  * Two layers. The table: every card and chip makes its sound at the moment it is drawn landing,
  * worked out from the same public acts that move it, so a sound can never say more than the
- * felt shows. The train: a rail rhythm, a low rumble and the odd creak of the panelling, made
- * in the browser rather than fetched, and played through the game's own sound so its mute
- * silences them too.
+ * felt shows. The train: a rail rhythm, a low rumble and the wheels rolling, made in the browser
+ * rather than fetched, and played through the game's own sound so its mute silences them too.
+ * The people in it are in ambience.ts.
  */
 
 import type { SoundEffect } from '@/lib/table-sound'
 import { STYLISED_CAST } from './cast'
-import { FLIGHT, pitchedAt, STREET, streetOf } from './dealing'
+import { PACK } from './dealer-work'
+import { BURNED, FLIGHT, pitchedAt, STREET, shufflesIn, streetOf } from './dealing'
 import { CHANGE, HOP, run, SQUARE, SWEEP } from './heaps'
 import { attitudeAt, LIFTED, type Manner, settlesAt } from './motion'
 import { haltAt, passingAt, travelled } from './outside'
-import { type Act, contact, fromSeat, HERO, POT, SEATS, standsFor, tempo } from './stage'
+import { type Act, contact, DEALER, fromSeat, HERO, POT, SEATS, standsFor, tempo } from './stage'
 import type { Voice } from './voices'
 
 export interface Hit {
@@ -50,6 +51,9 @@ const down = (late: number, ends: number) => late + DOWN * (ends - late)
 const heardAt = (x: number) => x * 0.5
 const seatPan = (seat: number, out = 0.7) =>
   seat === HERO ? 0 : heardAt(fromSeat(seat, 0, 0, out)[0])
+
+/** How near the shuffling is: a little under the talk behind it. */
+const CLOSE = 1.8
 
 /** Every sound a hand makes, in time order. Pure: the same acts give the same score. */
 export function score(hand: readonly Act[]): Hit[] {
@@ -104,28 +108,29 @@ export function score(hand: readonly Act[]): Hit[] {
           for (const round of [0, 1]) {
             const leaves = act.at + pitchedAt(place, round)
             pan = place === HERO ? 0 : fromSeat(place, 0, 0, 0.7)[0] * 0.5
-            add(leaves + 0.02, 'made:flick', 0.26)
-            add(leaves + 0.04, 'card_deal', 0.34)
-            add(leaves + 0.06, 'made:glide', 0.2, FLIGHT * 0.8)
+            add(leaves + 0.02, 'made:flick', 0.2)
+            add(leaves + 0.06, 'made:glide', 0.17, FLIGHT * 0.8)
             // Down short, and the rest of the way on the felt.
-            add(leaves + FLIGHT * 0.72, 'made:land', 0.16)
+            add(leaves + FLIGHT * 0.72, 'made:land', place === HERO ? 0.27 : 0.22)
           }
         break
       }
       case 'board':
         {
           const s = STREET[streetOf(act.from)]
-          add(act.at + 0.04, 'card_slide', 0.35)
+          // One off the top and out of the way first, put down as softly as any that is dealt.
+          add(act.at + BURNED.takes, 'made:glide', 0.15, BURNED.laid - BURNED.takes)
+          add(act.at + BURNED.laid, 'made:land', 0.17)
           for (let i = 0; i < act.count; i++) {
-            add(act.at + s.lay + i * s.each, 'made:flick', 0.24)
-            add(act.at + s.lay + i * s.each, 'card_deal', 0.4)
+            add(act.at + s.lay + i * s.each - 0.03, 'made:flick', 0.18)
+            add(act.at + s.lay + i * s.each, 'made:land', 0.17)
           }
-          add(act.at + (s.turn + s.turned) / 2, 'card_flip', 0.9)
-          add(act.at + s.turned - 0.01, 'made:snap', 0.24)
-          add(act.at + s.turned, 'made:land', 0.32)
-          add(act.at + s.out, 'card_slide', 0.6)
+          add(act.at + s.turn, 'made:turn', 0.34, Math.max(0.12, s.turned - s.turn))
+          add(act.at + s.turned - 0.01, 'made:snap', 0.17)
+          add(act.at + s.turned, 'made:thump', 0.26)
+          add(act.at + s.out, 'made:glide', 0.26, s.glide + s.fan * (act.count - 1))
           for (let i = 0; i < act.count; i++)
-            add(act.at + s.out + i * s.fan + s.glide * 0.8, 'made:land', 0.3)
+            add(act.at + s.out + i * s.fan + s.glide * 0.8, 'made:land', 0.19)
         }
         break
       case 'check': {
@@ -139,12 +144,11 @@ export function score(hand: readonly Act[]): Hit[] {
         break
       }
       case 'fold':
-        add(contact(act).release - 0.05, 'made:whisk', 0.3, 0.16)
+        add(contact(act).release - 0.05, 'made:whisk', 0.2, 0.18)
         // Two of them, slowed by the felt, the second home a little before the first.
-        add(contact(act).release, 'card_slide', 0.34)
-        add(contact(act).release + 0.02, 'made:glide', 0.2, 0.5)
-        add(contact(act).release + 0.46, 'made:land', 0.13)
-        add(contact(act).release + 0.54, 'made:land', 0.17)
+        add(contact(act).release, 'made:glide', 0.28, 0.52)
+        add(contact(act).release + 0.46, 'made:land', 0.17)
+        add(contact(act).release + 0.54, 'made:thump', 0.19)
         break
       case 'bet':
       case 'allin': {
@@ -152,19 +156,19 @@ export function score(hand: readonly Act[]): Hit[] {
         const wall = act.kind === 'allin'
         const big = act.kind === 'bet' && act.big === true
         least = Math.min(least, Math.max(1, act.amount))
-        push(grip, release, act.amount, wall ? 1.25 : big ? 1 : 0.75, wall)
+        push(grip, release, act.amount, wall ? 1.4 : big ? 1.25 : 1, wall)
         bets.set(act.seat, (bets.get(act.seat) ?? 0) + act.amount)
         if (wall) {
           add(grip + 0.05, 'chip_push', 0.45)
           add(release + 0.06, 'chip_stack', 0.45)
-        } else add(release, 'chip_bet', big ? 0.42 : 0.3)
+        } else add(release, 'chip_bet', big ? 0.52 : 0.4)
         break
       }
       case 'reveal':
-        add(contact(act).grip, 'made:whisk', 0.28, 0.2)
-        add(contact(act).release - 0.2, 'card_flip', 0.9)
-        add(contact(act).release + 0.07, 'made:snap', 0.2)
-        add(contact(act).release + 0.08, 'made:land', 0.32)
+        add(contact(act).grip, 'made:whisk', 0.2, 0.22)
+        add(contact(act).release - 0.14, 'made:turn', 0.32, 0.22)
+        add(contact(act).release + 0.07, 'made:snap', 0.15)
+        add(contact(act).release + 0.08, 'made:thump', 0.3)
         break
       case 'gather': {
         // Every bet comes from its own side of the table: its columns go over, run in, and pile up.
@@ -225,6 +229,37 @@ export function score(hand: readonly Act[]): Hit[] {
         break
     }
   }
+  // Between hands he shuffles, in front of himself, and stops the moment he is wanted for something else.
+  pan = heardAt(DEALER.x)
+  for (const { at, until, heard } of shufflesIn(hand)) {
+    const { riffle, bridge, squares, strips, cuts, down: back } = heard
+    const his = (after: number, effect: Hit['effect'], volume: number, length = 0) => {
+      const left = until - (at + after)
+      if (left > 0) add(at + after, effect, volume * CLOSE, Math.min(length, left))
+    }
+    // Every card of the pack, one on another, a shade quicker towards the end of it.
+    for (let i = 0; i < PACK; i++) {
+      const k = i / PACK
+      const own = 0.7 + 0.6 * luck(at, i)
+      const purr = 0.6 + 0.4 * Math.sin(Math.PI * k)
+      his(
+        riffle[0] + (riffle[1] - riffle[0]) * (k + 0.22 * k * (1 - k)),
+        'made:edge',
+        0.13 * own * purr,
+      )
+      his(bridge[0] + (bridge[1] - bridge[0]) * k, 'made:edge', 0.035 * own * (1 - 0.6 * k))
+    }
+    his(bridge[0], 'made:fall', 0.17, bridge[1] - bridge[0])
+    for (const [i, tap] of squares.entries()) {
+      his(tap, 'made:land', 0.085 - 0.012 * i)
+      his(tap + 0.004, 'made:edge', 0.06)
+    }
+    for (const slide of [...strips, ...cuts]) {
+      his(slide - 0.1, 'made:glide', 0.12, 0.13)
+      his(slide, 'made:land', 0.07)
+    }
+    his(back, 'made:land', 0.11)
+  }
   // A chair going back as somebody gets up, and taking them again.
   for (const seat of new Set(hand.flatMap((act) => (act.kind === 'allin' ? [act.seat] : []))))
     for (const { up, down } of standsFor(seat, hand)) {
@@ -233,6 +268,38 @@ export function score(hand: readonly Act[]): Hit[] {
       if (Number.isFinite(down)) add(down + 0.4, 'made:scrape', 0.3, 0.6)
     }
   return hits.sort((a, b) => a.at - b.at)
+}
+
+/** A pot worth this many of the smallest bets has the room's attention. */
+const RICH = 50
+/**
+ * How far the rest of the carriage has gone quiet to watch, 0 to 1: all the way once somebody is all in,
+ * part of it for a pot that has grown large, and back to talking when it has been won. It follows from
+ * what has been put in by then, and from no card.
+ */
+export function hushAt(hand: readonly Act[], t: number): number {
+  const ease = (from: number, over: number) => {
+    const k = Math.min(1, Math.max(0, (t - from) / over))
+    return k * k * (3 - 2 * k)
+  }
+  let [least, pot, large, wall] = [Number.POSITIVE_INFINITY, 0, 0, 0]
+  for (const act of hand) {
+    if (act.at > t) continue
+    if (act.kind === 'bet' || act.kind === 'allin') {
+      least = Math.min(least, Math.max(1, act.amount))
+      pot += act.amount
+      if (pot >= RICH * least && large === 0) large = act.at
+      if (act.kind === 'allin' && wall === 0) wall = act.at
+    } else if (act.kind === 'win') {
+      const was = Math.max(
+        large > 0 ? 0.5 * (1 - ease(act.at, 3)) : 0,
+        wall > 0 ? 1 - ease(act.at, 3) : 0,
+      )
+      if (t - act.at < 3) return was
+      ;[pot, large, wall] = [0, 0, 0]
+    }
+  }
+  return Math.max(large > 0 ? 0.5 * ease(large, 1.5) : 0, wall > 0 ? ease(wall, 1.2) : 0)
 }
 
 /** The hits that fall in (from, to]; a long jump (a tab come back, a seek) plays none of them. */
@@ -316,6 +383,39 @@ export const JOINT_EVERY = 1.62
 const KNOCKS = [0, 0.11, 0.86, 0.97]
 
 /**
+ * Noise that goes round without a seam: the end of it is already the beginning. `dark` is how much of
+ * each moment is left over from the last, 0 for hiss and nearly 1 for a rumble.
+ */
+function loop(context: BaseAudioContext, seconds: number, dark: number): AudioBuffer {
+  const { sampleRate } = context
+  const n = Math.floor(sampleRate * seconds)
+  const join = Math.floor(sampleRate * 0.4)
+  const buffer = context.createBuffer(1, n, sampleRate)
+  const data = buffer.getChannelData(0)
+  // Level with each other however dark they are.
+  const level = 0.3 * Math.sqrt((1 + dark) / (1 - dark))
+  let x = 0
+  let grit = Math.floor(Math.random() * 1e9) | 1
+  for (let i = 0; i < n + join; i++) {
+    grit = (Math.imul(grit, 1664525) + 1013904223) | 0
+    x = dark * x + ((1 - dark) * grit) / 2147483648
+    if (i < n) data[i] = x * level
+    else {
+      const k = (i - n) / join
+      const [out, back] = [Math.cos((k * Math.PI) / 2), Math.sin((k * Math.PI) / 2)]
+      data[i - n] = x * level * out + (data[i - n] ?? 0) * back
+    }
+  }
+  return buffer
+}
+
+/** How loud each part of the train is, on the way to the master. */
+const RUMBLE = 0.085
+const ROLL = 0.105
+const AIR = 0.02
+const JOINT = 0.25
+
+/**
  * The train's own sound, built on a context the game already unlocked.
  * Returns a function to stop it.
  */
@@ -325,100 +425,105 @@ export function startTrain(
   level = 1,
   quiet: () => boolean = () => false,
   line: () => Line = () => OPEN,
+  /** How much of it there is, for whoever has something better to listen to. */
+  share: () => number = () => 1,
 ): () => void {
   const bus = context.createGain()
   bus.gain.value = 0
-  bus.gain.linearRampToValueAtTime(0.5 * level, context.currentTime + 3)
   bus.connect(out)
 
-  // A second of noise, looped, is all three layers need.
-  const noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate)
-  const data = noise.getChannelData(0)
-  let brown = 0
-  for (let i = 0; i < data.length; i++) {
-    brown = (brown + 0.02 * (Math.random() * 2 - 1)) / 1.02
-    data[i] = brown * 3.5
-  }
-  const source = (rate = 1) => {
+  // Three lengths that never come round together, and none of them keeps to its own speed for long.
+  const deep = loop(context, 9.7, 0.995)
+  const soft = loop(context, 7.3, 0.9)
+  const layer = (buffer: AudioBuffer, type: BiquadFilterType, hz: number, q: number) => {
     const node = context.createBufferSource()
-    node.buffer = noise
+    node.buffer = buffer
     node.loop = true
-    node.playbackRate.value = rate
-    return node
+    const band = context.createBiquadFilter()
+    band.type = type
+    band.frequency.value = hz
+    band.Q.value = q
+    // Its pitch only drifts: once for every few milliseconds is plenty, and far less work.
+    band.frequency.automationRate = 'k-rate'
+    const loud = context.createGain()
+    loud.gain.value = 0
+    node.connect(band).connect(loud).connect(bus)
+    node.start(0, Math.random() * 7)
+    return { node, band, loud }
   }
+  // The floor and the bogies; the wheels rolling, which is what carries; the air past the windows; and
+  // what comes back off a platform as it goes by, the same noise from nearer and higher up.
+  const rumble = layer(deep, 'lowpass', 130, 0.7)
+  const roll = layer(soft, 'bandpass', 430, 0.5)
+  const past = layer(soft, 'bandpass', 1500, 0.4)
+  const beside = layer(soft, 'bandpass', 420, 1)
+  past.node.playbackRate.value = 1.31
+  beside.node.playbackRate.value = 1.17
 
-  // The rumble: the floor, the bogies, the air past the windows.
-  const rumble = source()
-  const low = context.createBiquadFilter()
-  low.type = 'lowpass'
-  low.frequency.value = 140
-  const swell = context.createGain()
-  swell.gain.value = 0.55
-  const sway = context.createOscillator()
-  sway.frequency.value = 0.09
-  const swayDepth = context.createGain()
-  swayDepth.gain.value = 0.12
-  sway.connect(swayDepth).connect(swell.gain)
-  rumble.connect(low).connect(swell).connect(bus)
-  rumble.start()
-  sway.start()
-
-  // What comes back off a platform as it goes by: the same noise, from nearer and higher up.
-  const back = source(1.2)
-  const wall = context.createBiquadFilter()
-  wall.type = 'bandpass'
-  wall.frequency.value = 300
-  wall.Q.value = 1.1
-  const beside = context.createGain()
-  beside.gain.value = 0
-  back.connect(wall).connect(beside).connect(bus)
-  back.start()
+  // The track is never quite the same under them: it swells and settles a little, at its own pace.
+  let [heave, heaves] = [1, 0]
   /** The whole of it lower and slower as the train eases off, over a second or so and never at once. */
   const follow = ({ pace, beside: by }: Line) => {
     const now = context.currentTime
-    rumble.playbackRate.setTargetAtTime(0.76 + 0.24 * pace, now, 0.7)
-    low.frequency.setTargetAtTime(140 * (0.66 + 0.34 * pace), now, 0.7)
-    beside.gain.setTargetAtTime(0.2 * by, now, 0.5)
-    swell.gain.setTargetAtTime(0.42 + 0.13 * pace, now, 0.7)
+    bus.gain.setTargetAtTime(quiet() ? 0 : level * share(), now, 0.8)
+    if (now > heaves) {
+      heave = 0.74 + 0.52 * Math.random()
+      heaves = now + 2 + 4 * Math.random()
+    }
+    rumble.node.playbackRate.setTargetAtTime((0.76 + 0.24 * pace) * (0.97 + 0.04 * heave), now, 0.9)
+    roll.node.playbackRate.setTargetAtTime((0.72 + 0.28 * pace) * (0.96 + 0.05 * heave), now, 0.9)
+    rumble.band.frequency.setTargetAtTime(130 * (0.66 + 0.34 * pace), now, 0.7)
+    roll.band.frequency.setTargetAtTime(430 * (0.62 + 0.38 * pace) * (0.9 + 0.1 * heave), now, 1.2)
+    rumble.loud.gain.setTargetAtTime(
+      RUMBLE * (0.72 + 0.28 * pace) * (0.75 + 0.25 * heave),
+      now,
+      1.4,
+    )
+    roll.loud.gain.setTargetAtTime(ROLL * (0.45 + 0.55 * pace) * heave, now, 1.4)
+    past.loud.gain.setTargetAtTime(AIR * pace * (0.6 + 0.4 * heave), now, 1.8)
+    beside.loud.gain.setTargetAtTime(0.3 * by, now, 0.5)
   }
 
-  // The joints, scheduled a little ahead so the timing never depends on the frame rate.
+  // The joints, scheduled a little ahead so the timing never depends on the frame rate: the weight of
+  // the wheel going down, the rail's own knock, and a tick off the top of it.
   const knock = (at: number, strength: number) => {
-    const hit = source(0.7 + Math.random() * 0.15)
-    const band = context.createBiquadFilter()
-    band.type = 'bandpass'
-    band.frequency.value = 180 + Math.random() * 40
-    band.Q.value = 3
     const env = context.createGain()
-    env.gain.setValueAtTime(0, at)
-    env.gain.linearRampToValueAtTime(0.9 * strength, at + 0.006)
-    env.gain.exponentialRampToValueAtTime(0.001, at + 0.16)
-    hit.connect(band).connect(env).connect(bus)
-    hit.onended = () => env.disconnect()
-    hit.start(at, Math.random())
-    hit.stop(at + 0.2)
-  }
-  // Panelling working against itself: a slow, narrow, falling squeak, now and then.
-  const creak = (at: number) => {
-    const hit = source(1)
-    const band = context.createBiquadFilter()
-    band.type = 'bandpass'
-    band.Q.value = 28
-    const pitch = 520 + Math.random() * 380
-    band.frequency.setValueAtTime(pitch, at)
-    band.frequency.exponentialRampToValueAtTime(pitch * 0.82, at + 0.7)
-    const env = context.createGain()
-    env.gain.setValueAtTime(0, at)
-    env.gain.linearRampToValueAtTime(0.5, at + 0.25)
-    env.gain.linearRampToValueAtTime(0, at + 0.8)
-    hit.connect(band).connect(env).connect(bus)
-    hit.onended = () => env.disconnect()
-    hit.start(at, Math.random())
-    hit.stop(at + 0.85)
+    env.gain.value = JOINT * strength
+    env.connect(bus)
+    const weight = context.createOscillator()
+    weight.frequency.setValueAtTime(92 + 8 * Math.random(), at)
+    weight.frequency.exponentialRampToValueAtTime(54, at + 0.13)
+    const down = context.createGain()
+    down.gain.setValueAtTime(0, at)
+    down.gain.linearRampToValueAtTime(0.26, at + 0.007)
+    down.gain.exponentialRampToValueAtTime(0.001, at + 0.17)
+    weight.connect(down).connect(env)
+    weight.start(at)
+    weight.stop(at + 0.2)
+    for (const [hz, q, loud, fall] of [
+      [250 + 50 * Math.random(), 1.6, 1.05, 0.11],
+      [1050 + 260 * Math.random(), 1.2, 0.3, 0.03],
+    ] as const) {
+      const hit = context.createBufferSource()
+      hit.buffer = soft
+      const band = context.createBiquadFilter()
+      band.type = 'bandpass'
+      band.frequency.value = hz
+      band.Q.value = q
+      const shape = context.createGain()
+      shape.gain.setValueAtTime(0, at)
+      shape.gain.linearRampToValueAtTime(loud, at + 0.004)
+      shape.gain.exponentialRampToValueAtTime(0.001, at + fall)
+      hit.connect(band).connect(shape).connect(env)
+      hit.start(at, Math.random() * 7)
+      hit.stop(at + fall + 0.02)
+    }
+    weight.onended = () => env.disconnect()
   }
 
   let next = context.currentTime + 0.5
-  let creakAt = context.currentTime + 6 + Math.random() * 8
+  // Joints left on this stretch, and how worn they are: some miles are nearly smooth.
+  let [left, worn] = [8, 0.9]
   const timer = setInterval(() => {
     const now = context.currentTime
     const ahead = now + 0.6
@@ -428,17 +533,26 @@ export function startTrain(
     const slower = 1 / Math.max(0.3, along.pace)
     // A throttled or hidden tab comes back to the next joint, not a pile of missed ones.
     if (next < now) next += Math.ceil((now - next) / JOINT_EVERY) * JOINT_EVERY
-    if (creakAt < now) creakAt = now + 9 + Math.random() * 14
-    // Muted, or nobody looking: nothing new is scheduled, and the rumble alone hums on at zero.
+    // Muted, or nobody looking: nothing new is scheduled.
     if (quiet()) return
     while (next < ahead) {
+      if (--left < 0) {
+        left = 6 + Math.floor(Math.random() * 16)
+        worn = 0.4 + 0.65 * Math.random()
+      }
       for (const [i, offset] of KNOCKS.entries())
-        knock(next + offset * slower, i % 2 === 0 ? 1 : 0.7)
-      next += JOINT_EVERY * slower
-    }
-    if (creakAt < ahead) {
-      creak(creakAt)
-      creakAt += 9 + Math.random() * 14
+        knock(
+          next + offset * slower + 0.006 * Math.random(),
+          (i % 2 === 0 ? 1 : 0.7) * worn * (0.8 + 0.4 * Math.random()),
+        )
+      // Over points, once in a while: the wheels cross another line and are back on their own.
+      if (left === 0 && Math.random() < 0.4)
+        for (let i = 0; i < 6; i++)
+          knock(
+            next + (1.1 + 0.075 * i + 0.02 * Math.random()) * slower,
+            0.35 + 0.3 * Math.random(),
+          )
+      next += JOINT_EVERY * slower * (0.985 + 0.03 * Math.random())
     }
   }, 200)
 
@@ -447,9 +561,7 @@ export function startTrain(
     bus.gain.cancelScheduledValues(context.currentTime)
     bus.gain.setTargetAtTime(0, context.currentTime, 0.3)
     setTimeout(() => {
-      rumble.stop()
-      sway.stop()
-      back.stop()
+      for (const { node } of [rumble, roll, past, beside]) node.stop()
       bus.disconnect()
     }, 1500)
   }

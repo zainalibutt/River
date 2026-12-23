@@ -6,7 +6,8 @@
  * twice and a test can still ask what bar 40 holds. It knows nothing about the cards.
  */
 
-import { room } from './acoustics'
+import { riverMusic } from '@/lib/river-music'
+import { ahead, MUSIC_RATE, room } from './acoustics'
 
 export type Player = 'bass' | 'vibes' | 'brush' | 'ride'
 export interface Note {
@@ -114,8 +115,8 @@ export function playBar(
       }
       body.connect(tone)
       edge.connect(some).connect(tone)
-      shape.gain.linearRampToValueAtTime(0.5 * loud, when + 0.012)
-      shape.gain.exponentialRampToValueAtTime(0.14 * loud, when + lasts * 0.6)
+      shape.gain.linearRampToValueAtTime(0.16 * loud, when + 0.012)
+      shape.gain.exponentialRampToValueAtTime(0.05 * loud, when + lasts * 0.6)
       shape.gain.exponentialRampToValueAtTime(0.0008, when + lasts)
       tone.connect(shape).connect(out)
     } else if (who === 'vibes') {
@@ -134,7 +135,7 @@ export function playBar(
         bar_.start(when)
         bar_.stop(when + lasts + 0.05)
       }
-      shape.gain.linearRampToValueAtTime(0.085 * loud, when + 0.004)
+      shape.gain.linearRampToValueAtTime(0.27 * loud, when + 0.005)
       shape.gain.exponentialRampToValueAtTime(0.0006, when + lasts)
       shape.connect(out)
     } else {
@@ -146,10 +147,10 @@ export function playBar(
       band.frequency.value = who === 'brush' ? 2700 : 7200
       band.Q.value = 0.6
       if (who === 'brush') {
-        shape.gain.linearRampToValueAtTime(0.03 * loud, when + (loud === 1 ? 0.006 : lasts * 0.5))
+        shape.gain.linearRampToValueAtTime(0.05 * loud, when + (loud === 1 ? 0.006 : lasts * 0.5))
         shape.gain.linearRampToValueAtTime(0.0001, when + lasts)
       } else {
-        shape.gain.linearRampToValueAtTime(0.022 * loud, when + 0.002)
+        shape.gain.linearRampToValueAtTime(0.03 * loud, when + 0.002)
         shape.gain.exponentialRampToValueAtTime(0.0003, when + lasts)
       }
       source.connect(band).connect(shape).connect(out)
@@ -162,11 +163,16 @@ export function playBar(
 const KEY = 'river-band'
 let on: boolean | null = null
 const listeners = new Set<() => void>()
-/** Whether the record is on. It is, until somebody lifts the needle. */
+/**
+ * Whether there is music in here: the track if there is one, and this trio if there is not. Until
+ * somebody says otherwise in the carriage, it is as they left the music on the menu.
+ */
 export function bandOn(): boolean {
   if (on !== null) return on
   try {
-    on = window.localStorage.getItem(KEY) !== 'off'
+    const said = window.localStorage.getItem(KEY)
+    if (said === null) return !riverMusic.isMuted()
+    on = said !== 'off'
   } catch {
     on = true
   }
@@ -187,7 +193,7 @@ export const onBand = (listener: () => void): (() => void) => {
 }
 
 /**
- * Starts the record, and keeps it a bar or two ahead of itself. `level` is asked as it goes, so that the
+ * Starts the record, and keeps it a bar ahead of itself. `level` is asked as it goes, so that the
  * music can stand back when a pot has gone quiet. Returns a function to stop it.
  */
 export function startBand(
@@ -198,40 +204,60 @@ export function startBand(
 ): () => void {
   const volume = context.createGain()
   volume.gain.value = 0
-  // An old set at the far end of the room: no bottom to speak of, and no top either.
-  const [floor, roof, shake, wow] = [
-    context.createBiquadFilter(),
-    context.createBiquadFilter(),
-    context.createGain(),
-    context.createOscillator(),
-  ]
-  floor.type = 'highpass'
-  floor.frequency.value = 70
-  roof.type = 'lowpass'
-  roof.frequency.value = 5200
+  // The arm is a little out of true.
+  const [shake, wow] = [context.createGain(), context.createOscillator()]
   shake.gain.value = 0.9
   wow.frequency.value = 5.1
   const depth = context.createGain()
   depth.gain.value = 0.07
   wow.connect(depth).connect(shake.gain)
   wow.start()
-  floor.connect(roof).connect(shake).connect(volume)
+  shake.connect(volume)
   volume.connect(room(context, out).far)
 
-  const hiss = context.createBuffer(1, context.sampleRate * 2, context.sampleRate)
+  const hiss = context.createBuffer(1, MUSIC_RATE * 2, MUSIC_RATE)
   const data = hiss.getChannelData(0)
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
 
   const lasts = (BEATS * 60) / TEMPO
   let bar = 8 * Math.floor(Math.random() * 40)
   let next = context.currentTime + 1.2
+  // The bar after this one, made while this one is playing.
+  let [made, making]: [AudioBuffer | null, boolean] = [null, false]
+  const make = async () => {
+    making = true
+    try {
+      made = await ahead(lasts + 3.4, (away) => {
+        // An old set at the far end of the room: no bottom to speak of, and no top either.
+        const [floor, roof] = [away.createBiquadFilter(), away.createBiquadFilter()]
+        floor.type = 'highpass'
+        floor.frequency.value = 90
+        roof.type = 'lowpass'
+        roof.frequency.value = 5200
+        floor.connect(roof).connect(away.destination)
+        playBar(away, floor, hiss, bar, 0)
+      })
+      making = false
+    } catch {
+      // A browser that cannot has no trio; it is not asked again.
+    }
+  }
   const timer = setInterval(() => {
     const now = context.currentTime
     const wanted = quiet() || !bandOn() ? 0 : level()
     volume.gain.setTargetAtTime(wanted, now, 0.7)
-    if (next < now) next = now + 0.2
-    if (wanted === 0 || next > now + 1) return
-    playBar(context, floor, hiss, bar, next)
+    if (next < now + 0.05) next = now + 0.3
+    if (wanted === 0) return
+    if (made === null) {
+      if (!making) void make()
+      return
+    }
+    if (next > now + 1) return
+    const source = context.createBufferSource()
+    source.buffer = made
+    source.connect(shake)
+    source.start(next)
+    made = null
     bar += 1
     next += lasts
   }, 250)
