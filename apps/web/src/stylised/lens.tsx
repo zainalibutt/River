@@ -12,13 +12,12 @@ import { type RefObject, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { drag, facingTable, follow, letGo, mixed, nearer, turned } from './around'
 import type { Clock } from './character'
 import { chair, cuesFor, deciding, shotAt } from './director'
-import { AIR, THROUGH_LENS, VEIL } from './smoke'
+import { FLAT } from './light'
 import type { Act } from './stage'
 import type { Mood } from './train'
 
@@ -29,8 +28,30 @@ export interface LensState {
   blur: number
 }
 
+/** Set by whoever is getting the room ready, for a picture through the lens that needs no lens. */
+export const REHEARSED = { through: false }
+
 /** Below this nothing is drawn through the lens. */
 const SHARP = 0.02
+
+/**
+ * What the lens blurs. The room is drawn for it just as for the screen, so that one build of each
+ * surface does for both; and light has to be added up as light, or a lamp out of focus goes dull.
+ * So each look at the picture is turned back into light, and the sum into a picture again.
+ */
+const IN_LIGHT = /* glsl */ `
+vec4 asLight( sampler2D from, vec2 at ) {
+  vec4 c = texture2D( from, at );
+  return vec4( mix( pow( c.rgb * 0.9478672986 + 0.0521327014, vec3( 2.4 ) ), c.rgb * 0.0773993808, vec3( lessThanEqual( c.rgb, vec3( 0.04045 ) ) ) ), c.a );
+}
+void main() {`
+const AS_SEEN = 'gl_FragColor = sRGBTransferOETF( col / 41.0 );'
+
+/** Marks a target as holding a finished picture: the room is drawn into it as it is on the screen. */
+function finished(target: THREE.WebGLRenderTarget) {
+  target.texture.colorSpace = THREE.SRGBColorSpace
+  ;(target as THREE.WebGLRenderTarget & { isXRRenderTarget?: boolean }).isXRRenderTarget = true
+}
 
 const QUAD = /* glsl */ `
 varying vec2 vUv;
@@ -202,21 +223,28 @@ export function Lens({ lens }: { lens: RefObject<LensState> }) {
   const chain = useMemo(() => {
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
     const composer = new EffectComposer(gl, target)
+    finished(composer.renderTarget1)
+    finished(composer.renderTarget2)
     composer.addPass(new RenderPass(scene, camera))
     const bokeh = new BokehPass(scene, camera, { focus: 1.6, aperture: 0, maxblur: 0.008 })
-    // It draws the room again for its depths, every surface solid: smoke would be a wall.
+    const { materialBokeh } = bokeh
+    materialBokeh.fragmentShader = materialBokeh.fragmentShader
+      .replaceAll('texture2D( tColor,', 'asLight( tColor,')
+      .replace('void main() {', IN_LIGHT)
+      .replace('gl_FragColor = col / 41.0;', AS_SEEN)
+    materialBokeh.toneMapped = false
+    // It draws the room again for its depths, every surface solid: a sheet of shade would be a wall.
     const draw = bokeh.render.bind(bokeh)
     bokeh.render = (...given: Parameters<typeof draw>) => {
-      const air: THREE.Object3D[] = []
+      const flat: THREE.Object3D[] = []
       scene.traverseVisible((node) => {
-        if (node.name === AIR) air.push(node)
+        if (node.name === FLAT) flat.push(node)
       })
-      for (const node of air) node.visible = false
+      for (const node of flat) node.visible = false
       draw(...given)
-      for (const node of air) node.visible = true
+      for (const node of flat) node.visible = true
     }
     composer.addPass(bokeh)
-    composer.addPass(new OutputPass())
     return { composer, bokeh }
   }, [gl, scene, camera])
   const finish = useMemo(() => new Finish(), [])
@@ -242,11 +270,8 @@ export function Lens({ lens }: { lens: RefObject<LensState> }) {
     [chain],
   )
 
-  // Every material has three builds: for the screen, for the lens's picture (no tone mapping
-  // there, the last pass does it) and for its depth. Each is compiled the first time it is drawn,
-  // which on a big pot is a dropped half second. So whenever something arrives in the room, all
-  // of it is compiled all three ways, the first two in the background, the last by one draw.
-  const seen = useRef({ frame: 0, meshes: -1 })
+  // Nothing is built here. The way in builds every surface, and its depth, before the room is shown,
+  // and then asks for one picture through the lens, however sharp, so that all of it has been used.
   useFrame(() => {
     const { blur, focus } = lens.current
     gl.info.reset()
@@ -257,28 +282,7 @@ export function Lens({ lens }: { lens: RefObject<LensState> }) {
     // Wider open with the blur, but the subject's own depth (a face, a row of cards) stays sharp.
     if (uniforms.aperture) uniforms.aperture.value = 0.02 * open
     if (uniforms.maxblur) uniforms.maxblur.value = 0.032 * open
-    if (seen.current.frame++ % 30 === 0) {
-      let meshes = 0
-      scene.traverse((node) => {
-        if ((node as THREE.Mesh).isMesh) meshes++
-      })
-      if (meshes !== seen.current.meshes) {
-        seen.current.meshes = meshes
-        const before = gl.getRenderTarget()
-        gl.setRenderTarget(chain.composer.renderTarget1)
-        void gl.compileAsync(scene, camera).catch(() => undefined)
-        gl.setRenderTarget(null)
-        void gl.compileAsync(scene, camera).catch(() => undefined)
-        gl.setRenderTarget(before)
-        // This one is seen too, so the haze is laid on for the lens, or it flashes.
-        VEIL.value = THROUGH_LENS
-        chain.composer.render()
-        finish.lay(gl, open)
-        return
-      }
-    }
-    VEIL.value = blur < SHARP ? 1 : THROUGH_LENS
-    if (blur < SHARP) gl.render(scene, camera)
+    if (blur < SHARP && !REHEARSED.through) gl.render(scene, camera)
     else chain.composer.render()
     finish.lay(gl, open)
   }, 1)

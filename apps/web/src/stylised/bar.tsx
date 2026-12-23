@@ -8,12 +8,12 @@
  */
 
 import { useFrame } from '@react-three/fiber'
-import { Fragment, type RefObject, Suspense, useEffect, useMemo, useState } from 'react'
+import { type RefObject, Suspense, useEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { BAR, HALF, plain } from './carriage'
 import type { Drink, StylisedId } from './cast'
-import { Character, type Clock, type Lit } from './character'
+import { Character, type Clock } from './character'
 import {
   BAR_DRAW,
   BAR_SIP,
@@ -27,7 +27,6 @@ import {
   type Stand,
 } from './motion'
 
-import { HeldSmoke } from './smoke'
 import { OWN as VIEWERS, type Wardrobe } from './wardrobe'
 
 interface Shape {
@@ -207,51 +206,92 @@ export function talkAt(stretch: number): { beats: Beat[]; looks: Look[] }[] {
   return both
 }
 
-/** How far into the draw the breath is let go. */
-const LETS_GO = 2.6
-/** Seconds since the last breath of smoke began, by the clock the beats are on. */
-export function breathing(beats: readonly Beat[], tempo: number, t: number): number {
-  const last = beats.findLast((beat) => beat.keys === BAR_DRAW && beat.at + LETS_GO / tempo <= t)
-  return last === undefined ? -1 : t - last.at - LETS_GO / tempo
+/** The line the other train runs along, outside, and how far round anybody turns to look at it. */
+const OUTSIDE_AT = -4.4
+const ROUND = 114
+/** Seconds after it is called: when each of them sees it, and when it has gone. */
+const [SEES, LOSES] = [[3.3, 2.8], 17.4] as const
+/** Seconds into a drink or a draw by which the hand has come down again. */
+const LOWERED = 2.75
+
+/**
+ * What the two of them do when something draws alongside in the dark. They stop talking and turn to it,
+ * and go on looking while it is there; somebody with a glass at the lips finishes that and lowers it
+ * first. Nothing already begun is taken back, and nothing new is begun until it has gone.
+ */
+export function strangers(
+  who: number,
+  { beats, looks }: { beats: readonly Beat[]; looks: readonly Look[] },
+  start: number,
+): { beats: Beat[]; looks: Look[] } {
+  const { at, facing, has, manner } = PATRONS[who] as Patron
+  const first = start + (SEES[who] ?? 3)
+  const back = start + LOSES + who * 0.6
+  const kept = beats.filter((beat) => beat.at < first || beat.at > back + 0.8)
+  const drinks = kept.findLast((beat) => beat.keys === has && beat.at < first)
+  const sees = Math.max(first, (drinks?.at ?? Number.NEGATIVE_INFINITY) + LOWERED / manner.tempo)
+  const toward = (t: number): number => {
+    const x = Math.min(0, -2.6 + Math.max(0, t - start - 2.9) * 0.4)
+    const turn = Math.atan2(x - at[0], OUTSIDE_AT - at[2]) - facing
+    const yaw = (Math.atan2(Math.sin(turn), Math.cos(turn)) * 180) / Math.PI
+    return Math.max(-ROUND, Math.min(ROUND, yaw))
+  }
+  // A head that has to go so far round is seen to stop on the way, there and back.
+  const far = Math.abs(toward(sees)) > 80
+  const round = [sees + (far ? 0.4 : 0), start + 8.2, start + 12]
+    .filter((t, i) => i === 0 || t > sees + 1.5)
+    .map((t) => ({ at: t, yaw: toward(t), pitch: -4 }))
+  const was = looks.findLast((look) => look.at <= back) ?? { yaw: 0, pitch: 0 }
+  const halves = far ? [sees, back].map((t) => ({ at: t, yaw: toward(t) / 2, pitch: -2 })) : []
+  return {
+    beats: kept,
+    looks: [
+      ...looks.filter((look) => look.at < sees || look.at > back + 0.4),
+      ...round,
+      ...halves,
+      { ...was, at: back + 0.4 },
+    ].sort((a, b) => a.at - b.at),
+  }
 }
 
-function Patrons({ clock }: { clock: RefObject<Clock> }) {
+function Patrons({ clock, secret }: { clock: RefObject<Clock>; secret: number | null }) {
   const [stretch, setStretch] = useState(0)
   useFrame(() => {
     const now = Math.floor(clock.current.now / (STRETCH * TURN))
     if (now !== stretch) setStretch(now)
   })
-  const talk = useMemo(() => talkAt(stretch), [stretch])
-  const lit = useMemo<Lit>(() => ({ at: new THREE.Vector3(), mouth: new THREE.Vector3() }), [])
+  const talk = useMemo(() => {
+    const both = talkAt(stretch)
+    return secret === null ? both : both.map((theirs, who) => strangers(who, theirs, secret))
+  }, [stretch, secret])
   return PATRONS.map((who, i) => (
-    <Fragment key={who.id}>
-      <Character
-        id={who.id}
-        position={who.at}
-        facing={who.facing}
-        clock={clock}
-        beats={talk[i]?.beats ?? []}
-        looks={talk[i]?.looks ?? []}
-        stands={STANDING}
-        manner={who.manner}
-        worn={who.worn}
-        upright
-        carries={who.carries}
-        lit={who.carries === 'cigar' ? lit : undefined}
-      />
-      {who.carries === 'cigar' ? (
-        <HeldSmoke
-          lit={lit}
-          clock={clock}
-          facing={who.facing + 0.5}
-          since={(t) => breathing(talk[i]?.beats ?? [], who.manner.tempo, t)}
-        />
-      ) : null}
-    </Fragment>
+    <Character
+      key={who.id}
+      id={who.id}
+      position={who.at}
+      facing={who.facing}
+      clock={clock}
+      beats={talk[i]?.beats ?? []}
+      looks={talk[i]?.looks ?? []}
+      stands={STANDING}
+      manner={who.manner}
+      worn={who.worn}
+      upright
+      carries={who.carries}
+    />
   ))
 }
 
-export function Bar({ clock, empty }: { clock: RefObject<Clock>; empty?: boolean | undefined }) {
+export function Bar({
+  clock,
+  empty,
+  secret = null,
+}: {
+  clock: RefObject<Clock>
+  empty?: boolean | undefined
+  /** When the other train was last called, on the table's own clock. */
+  secret?: number | null | undefined
+}) {
   const made = useMemo(() => ({ bottles: bottles(), glow: glow() }), [])
   useEffect(
     () => () => {
@@ -270,7 +310,7 @@ export function Bar({ clock, empty }: { clock: RefObject<Clock>; empty?: boolean
       </mesh>
       {empty ? null : (
         <Suspense fallback={null}>
-          <Patrons clock={clock} />
+          <Patrons clock={clock} secret={secret} />
         </Suspense>
       )}
     </>

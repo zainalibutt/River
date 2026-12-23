@@ -57,6 +57,58 @@ export const woodTexture = (base: string, dark: string, seed: number) =>
     true,
   )
 
+/**
+ * The hide on the table's rail: a seam across it every so often and a row of stitches along each side.
+ * Anything with no lie of its own reads the bottom left corner, which is plain hide.
+ */
+export const hideTexture = () =>
+  paint(
+    1024,
+    256,
+    (g) => {
+      const r = random(19)
+      g.fillStyle = '#7a4238'
+      g.fillRect(0, 0, 1024, 256)
+      for (let i = 0; i < 2600; i++) {
+        g.fillStyle = r() > 0.5 ? 'rgba(255,220,190,0.035)' : 'rgba(0,0,0,0.06)'
+        g.fillRect(12 + r() * 1000, r() * 238, 3 + r() * 7, 2 + r() * 4)
+      }
+      const line = (y: number) => {
+        g.fillStyle = 'rgba(0,0,0,0.42)'
+        g.fillRect(0, y - 3, 1024, 7)
+        g.fillStyle = '#e0a878'
+        for (let x = 5; x < 1024; x += 32) g.fillRect(x, y - 2, 20, 4)
+      }
+      line(58)
+      line(190)
+      g.fillStyle = 'rgba(0,0,0,0.6)'
+      g.fillRect(509, 0, 6, 256)
+      g.fillStyle = 'rgba(255,220,190,0.12)'
+      g.fillRect(516, 0, 5, 256)
+      g.fillStyle = '#e0a878'
+      for (const x of [499, 524]) for (let y = 6; y < 256; y += 22) g.fillRect(x, y, 3, 13)
+    },
+    true,
+  )
+
+/** Glass with the shelf lights behind it and the lamp in front: bright at its edges, sharp on its faces. */
+export function glassMaterial(): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.14,
+    envMapIntensity: 1.3,
+  })
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+      float rim = 1.0 - abs( dot( normal, normalize( vViewPosition ) ) );
+      totalEmissiveRadiance += vColor.rgb * ( 0.05 + 0.34 * rim * rim );`,
+    )
+  }
+  return material
+}
+
 export const feltTexture = () =>
   paint(2048, 1190, (g) => {
     const [cx, cy] = [1024, 595]
@@ -135,40 +187,6 @@ export const carpetTexture = () =>
     },
     true,
   )
-
-/** Soft noise that repeats on every side, for smoke: four sizes of it laid over each other. */
-export function smokeTexture(): THREE.DataTexture {
-  const SIZE = 256
-  const next = random(41)
-  const out = new Float32Array(SIZE * SIZE)
-  let share = 0.5
-  for (const cells of [5, 11, 23, 47]) {
-    const grid = Array.from({ length: cells * cells }, next)
-    const at = (x: number, y: number) => grid[(y % cells) * cells + (x % cells)] ?? 0
-    for (let y = 0; y < SIZE; y++)
-      for (let x = 0; x < SIZE; x++) {
-        const [u, v] = [(x / SIZE) * cells, (y / SIZE) * cells]
-        const [i, j] = [Math.floor(u), Math.floor(v)]
-        const [a, b] = [u - i, v - j].map((k) => k * k * (3 - 2 * k)) as [number, number]
-        const top = at(i, j) * (1 - a) + at(i + 1, j) * a
-        const low = at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a
-        out[y * SIZE + x] = (out[y * SIZE + x] ?? 0) + share * (top * (1 - b) + low * b)
-      }
-    share /= 2
-  }
-  const bytes = new Uint8Array(SIZE * SIZE * 4)
-  out.forEach((k, i) => {
-    bytes.fill(Math.round(Math.min(1, k / 0.9375) * 255), i * 4, i * 4 + 4)
-  })
-  const texture = new THREE.DataTexture(bytes, SIZE, SIZE)
-  texture.wrapS = THREE.RepeatWrapping
-  texture.wrapT = THREE.RepeatWrapping
-  texture.minFilter = THREE.LinearMipmapLinearFilter
-  texture.magFilter = THREE.LinearFilter
-  texture.generateMipmaps = true
-  texture.needsUpdate = true
-  return texture
-}
 
 export const haloTexture = () =>
   paint(128, 128, (g) => {
@@ -480,6 +498,8 @@ export const countryMaterial = () => {
         colour = stop(colour, across, up);
         colour += snow(across, up);
         colour = rime(colour);
+        // From inside a lit room the night is a dark thing with a cold edge, and does not ask to be looked at.
+        colour *= mix(vec3(1.0), vec3(0.62, 0.70, 0.84), frost);
 
         // The carriage in its own window: warm and faint.
         float shade = exp(-pow(vWorld.x * 0.8, 2.0)) * exp(-pow((vWorld.y - 1.82) * 7.0, 2.0));

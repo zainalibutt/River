@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { POOLS, WALLS } from './light'
 
 /**
  * The line the train runs on. It eases off twice every few minutes, past a country halt and then
@@ -95,5 +96,22 @@ export function litThroughGlass(shader: THREE.WebGLProgramParametersWithUniforms
         totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.62, 0.30 ) * 2.4 * passing.w * throughGlass( passing.xyz, 0.16, normal );
       if ( moonlit > 0.001 )
         totalEmissiveRadiance += diffuseColor.rgb * vec3( 0.36, 0.54, 1.0 ) * moonlit * throughGlass( vInside + vec3( -11.0, 9.0, -24.0 ), 0.2, normal );`,
+    )
+}
+
+/** The walls, the ceiling and everything fixed to them: the same, and the wall lamps' pools in the dark between. */
+export function litInTheRoom(shader: THREE.WebGLProgramParametersWithUniforms) {
+  litThroughGlass(shader)
+  shader.uniforms.walls = WALLS
+  shader.fragmentShader = shader.fragmentShader
+    .replace('float throughGlass(', `uniform float walls;\n${POOLS}\nfloat throughGlass(`)
+    .replace(
+      '#include <aomap_fragment>',
+      /* glsl */ `#include <aomap_fragment>
+      float dark = gloom( vInside );
+      reflectedLight.directDiffuse *= dark;
+      reflectedLight.indirectDiffuse *= dark;
+      reflectedLight.indirectSpecular *= dark;
+      totalEmissiveRadiance += diffuseColor.rgb * pools( vInside, normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz ) ) * walls;`,
     )
 }

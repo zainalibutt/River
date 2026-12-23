@@ -5,10 +5,12 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { type RefObject, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { Ashes, Corners } from './ashes'
 import { Bar } from './bar'
 import {
   buildCarriage,
   buildChair,
+  buildGlass,
   FAR,
   feltGeometry,
   HALF,
@@ -19,16 +21,19 @@ import {
   SILL,
 } from './carriage'
 import type { Clock } from './character'
-import { FACE, LAMP } from './light'
-import { litThroughGlass, moonAt, OUTSIDE, POSTS, passingAt } from './outside'
+import { type Door, type Drawn, drawnIn } from './coming'
+import { Doors } from './coming-doors'
+import { FACE, LAMP, poolTexture, SCONCES, WALLS } from './light'
+import { litInTheRoom, litThroughGlass, moonAt, OUTSIDE, POSTS, passingAt } from './outside'
 import { FELT } from './rig'
-import { Smoke } from './smoke'
 import { HERO, HERO_AT, SEATS } from './stage'
 import {
   carpetTexture,
   countryMaterial,
   feltTexture,
+  glassMaterial,
   haloTexture,
+  hideTexture,
   paneTexture,
   woodTexture,
 } from './surfaces'
@@ -54,10 +59,13 @@ const PUSHED = 0.3
 function Chairs({
   clock,
   back,
+  drawn,
   trim,
 }: {
   clock: RefObject<Clock>
   back: ((place: number, t: number) => number) | undefined
+  /** Where a chair is instead, while somebody is coming to it or leaving it. */
+  drawn: ((place: number, t: number) => Drawn | null) | undefined
   trim: THREE.Texture
 }) {
   const parts = useMemo(() => buildChair(), [])
@@ -73,15 +81,23 @@ function Chairs({
     // The viewer's own is the last of them.
     const chairs = [...SEATS, { index: HERO, ...HERO_AT }]
     chairs.forEach((seat, i) => {
-      const off = (back?.(seat.index, clock.current.now) ?? 0) * PUSHED
+      const up = back?.(seat.index, clock.current.now) ?? 0
+      const off = up * PUSHED - (1 - up) * drawnIn(seat.index)
       at.position.set(seat.x - Math.sin(seat.facing) * off, 0, seat.z - Math.cos(seat.facing) * off)
       at.rotation.y = seat.facing
+      const moved = drawn?.(seat.index, clock.current.now) ?? null
+      if (moved !== null) {
+        const [c, d] = [Math.cos(seat.facing), Math.sin(seat.facing)]
+        at.position.x = seat.x + moved.side * c - moved.back * d
+        at.position.z = seat.z - moved.side * d - moved.back * c
+        at.rotation.y += moved.turn
+      }
       at.updateMatrix()
       for (const mesh of meshes.current) mesh?.setMatrixAt(i, at.matrix)
     })
     for (const mesh of meshes.current) if (mesh !== null) mesh.instanceMatrix.needsUpdate = true
   })
-  return (['velvet', 'trim', 'brass'] as const).map((surface, i) => (
+  return (['leather', 'trim', 'brass'] as const).map((surface, i) => (
     <instancedMesh
       key={surface}
       ref={(mesh) => {
@@ -91,8 +107,14 @@ function Chairs({
       receiveShadow={surface !== 'brass'}
       frustumCulled={false}
     >
-      {surface === 'velvet' ? (
-        velvet
+      {surface === 'leather' ? (
+        <meshPhysicalMaterial
+          color="#4a1016"
+          roughness={0.56}
+          clearcoat={0.22}
+          clearcoatRoughness={0.55}
+          side={THREE.DoubleSide}
+        />
       ) : surface === 'brass' ? (
         brass
       ) : (
@@ -103,16 +125,6 @@ function Chairs({
 }
 
 /** The Night Train: a private card carriage crossing open country in the small hours. */
-
-const SCONCES: readonly (readonly [number, number, number])[] = [
-  [-1.025, 1.52, FAR + 0.14],
-  [1.025, 1.52, FAR + 0.14],
-  [-1.025, 1.52, NEAR - 0.14],
-  [1.025, 1.52, NEAR - 0.14],
-  [-HALF + 0.14, 1.6, -0.95],
-  [-HALF + 0.14, 1.6, 0.75],
-  [HALF - 0.14, 1.6, 1.0],
-]
 
 function Lamps({ clock }: { clock: RefObject<Clock> }) {
   const swing = useRef<THREE.Group>(null)
@@ -192,15 +204,17 @@ function Lamps({ clock }: { clock: RefObject<Clock> }) {
           <mesh geometry={made.hung}>
             <meshStandardMaterial color="#b9863f" metalness={1} roughness={0.25} />
           </mesh>
+          {/* Green glass: nearly black from outside with a little light through it, and white within. */}
           <mesh geometry={made.canopy}>
-            <meshStandardMaterial
-              color="#1f5a4a"
-              emissive="#ffb061"
-              emissiveIntensity={0.17}
+            <meshLambertMaterial
+              color="#0a3a2b"
+              emissive="#1d6b45"
+              emissiveIntensity={0.1}
               flatShading
-              side={THREE.DoubleSide}
-              roughness={0.25}
             />
+          </mesh>
+          <mesh geometry={made.canopy}>
+            <meshBasicMaterial color={[1.25, 0.74, 0.34]} side={THREE.BackSide} />
           </mesh>
           <mesh position={[0, -0.02, 0]} rotation={[0, 0, Math.PI / 2]}>
             <capsuleGeometry args={[0.035, 0.6, 4, 10]} />
@@ -263,16 +277,22 @@ export interface Mood {
 function useDimmer(mood: RefObject<Mood> | undefined) {
   const room = useRef<THREE.Group>(null)
   const scene = useThree((s) => s.scene)
-  useFrame(() => {
+  useFrame(({ camera }) => {
     const dim = mood?.current.dim ?? 0
+    // From out on the line the room is one lit window among many, and has to look like one.
+    const out = THREE.MathUtils.smoothstep(camera.position.z, NEAR, NEAR + 4)
     room.current?.traverse((node) => {
       const light = node as THREE.Light
       if (!light.isLight) return
       light.userData.base ??= light.intensity
-      light.intensity = light.userData.base * (1 - 0.62 * dim)
+      light.intensity =
+        light.userData.base *
+        (1 - 0.62 * dim) *
+        (1 + (light.type === 'DirectionalLight' ? 0 : 1.6 * out))
     })
     scene.environmentIntensity = 1 - 0.5 * dim
     FACE.value = 1 - 0.25 * dim
+    WALLS.value = 0.27 * (1 - 0.62 * dim) * (1 + 2.5 * out)
     LAMP.value.set(0, 1.42, 0)
   })
   return room
@@ -283,12 +303,20 @@ export function Train({
   bench,
   mood,
   back,
+  drawn,
+  doors,
+  secret,
 }: {
   clock: RefObject<Clock>
+  /** When the other train was last called, for the guests at the bar. */
+  secret?: number | null | undefined
   bench?: boolean
   mood?: RefObject<Mood> | undefined
   /** How far out of the way a place's chair is at a moment, 0 to 1. */
   back?: ((place: number, t: number) => number) | undefined
+  drawn?: ((place: number, t: number) => Drawn | null) | undefined
+  /** How far each door is open at a moment, 0 to 1. */
+  doors?: ((door: Door, t: number) => number) | undefined
 }) {
   const room = useDimmer(mood)
   const made = useMemo(() => {
@@ -301,8 +329,12 @@ export function Train({
       carpet,
       country: frosted(countryMaterial()),
       felt: feltTexture(),
+      hide: hideTexture(),
+      glass: buildGlass(),
+      shine: glassMaterial(),
       pane: paneTexture(),
       top: feltGeometry(),
+      pool: poolTexture(),
     }
   }, [])
   useFrame(() => {
@@ -316,9 +348,13 @@ export function Train({
         made.trim,
         made.carpet,
         made.felt,
+        made.hide,
+        made.glass,
+        made.shine,
         made.pane,
         made.country,
         made.top,
+        made.pool,
         ...Object.values(made.parts),
       ])
         thing.dispose()
@@ -330,8 +366,8 @@ export function Train({
   const scene = useThree((s) => s.scene)
   useEffect(() => {
     scene.background = new THREE.Color('#05070c')
-    // The far side of the room is seen through all the smoke between.
-    scene.fog = new THREE.Fog('#241a1b', 2.2, 11)
+    // The far side of the room falls away into the dark.
+    scene.fog = new THREE.Fog('#120c0e', 2.2, 11)
     return () => {
       scene.fog = null
     }
@@ -351,7 +387,7 @@ export function Train({
         />
         <Lightformer
           form="rect"
-          intensity={1.1}
+          intensity={0.4}
           color="#6c8fd8"
           position={[0, 1.6, -4]}
           scale={[7, 1.2, 1]}
@@ -382,13 +418,14 @@ export function Train({
         />
       </Environment>
       <group ref={room}>
-        <hemisphereLight args={['#3a4f7c', '#4a2a1c', 0.36]} />
-        <pointLight position={[0, 1.9, 2.5]} intensity={0.9} decay={1.4} color="#ffe6cc" />
-        <directionalLight position={[-2.2, 2.6, -4]} intensity={2.1} color="#7ea2f0" />
-        <pointLight position={[-2.5, 1.75, -1.2]} intensity={2.6} color="#ff9a4d" />
-        <pointLight position={[-2.4, 1.75, 2.1]} intensity={2.2} color="#ff9a4d" />
-        <pointLight position={[2.4, 1.75, 2.1]} intensity={2.2} color="#ff9a4d" />
-        <pointLight position={[2.72, 2.0, -1.05]} intensity={1.5} color="#ffa04f" />
+        <hemisphereLight args={['#2f4474', '#3a2016', 0.26]} />
+        <pointLight position={[0, 1.9, 2.5]} intensity={0.7} decay={1.4} color="#ffdcb8" />
+        {/* A shade under level: from any higher it skims whatever lies flat, and red cards turn violet. */}
+        <directionalLight position={[-2.2, -0.2, -4]} intensity={0.8} color="#6d95f0" />
+        <pointLight position={[-2.5, 1.75, -1.2]} intensity={1.5} color="#ff9a4d" />
+        <pointLight position={[-2.4, 1.75, 2.1]} intensity={1.2} color="#ff9a4d" />
+        <pointLight position={[2.4, 1.75, 2.1]} intensity={1.2} color="#ff9a4d" />
+        <pointLight position={[2.72, 2.0, -1.05]} intensity={1.0} color="#ffa04f" />
         <Lamps clock={clock} />
       </group>
       {/* The table lamp has the only shadow, soft because the lamp is long. */}
@@ -397,30 +434,42 @@ export function Train({
         angle={1.12}
         penumbra={0.75}
         decay={1.6}
-        intensity={11.5}
-        color="#ffe0bd"
+        intensity={13.5}
+        color="#ffdcb2"
+        map={made.pool}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0003}
         shadow-normalBias={0.045}
         shadow-radius={4}
         shadow-camera-near={0.4}
-        shadow-camera-far={4}
+        shadow-camera-far={5.5}
       />
       {/* What the felt and the cards throw back up into a face. */}
       <pointLight position={[0, 0.98, 0.1]} intensity={1.35} decay={1.3} color="#ffe2c4" />
       <Passing clock={clock} bench={bench} />
-      {!bench && <Smoke clock={clock} />}
-      <Bar clock={clock} empty={bench} />
+      {bench ? null : (
+        <>
+          <Ashes clock={clock} />
+          <Corners />
+        </>
+      )}
+      <Bar clock={clock} empty={bench} secret={secret} />
 
-      <Chairs clock={clock} back={back} trim={made.trim} />
+      <Chairs clock={clock} back={back} drawn={drawn} trim={made.trim} />
       <mesh geometry={parts.wood} receiveShadow>
-        <meshStandardMaterial map={made.wood} roughness={0.42} onBeforeCompile={litThroughGlass} />
+        <meshStandardMaterial map={made.wood} roughness={0.42} onBeforeCompile={litInTheRoom} />
       </mesh>
       <mesh geometry={parts.trim} receiveShadow>
-        <meshStandardMaterial map={made.trim} roughness={0.32} side={THREE.DoubleSide} />
+        <meshStandardMaterial
+          map={made.trim}
+          roughness={0.32}
+          side={THREE.DoubleSide}
+          onBeforeCompile={litInTheRoom}
+        />
       </mesh>
       <mesh geometry={parts.brass}>{brass}</mesh>
+      <mesh geometry={made.glass} material={made.shine} />
       {parts.velvet && (
         <mesh geometry={parts.velvet} receiveShadow>
           {velvet}
@@ -428,7 +477,8 @@ export function Train({
       )}
       <mesh geometry={parts.leather} receiveShadow>
         <meshPhysicalMaterial
-          color="#331512"
+          map={made.hide}
+          color="#6e5a55"
           roughness={0.58}
           clearcoat={0.14}
           clearcoatRoughness={0.45}
@@ -437,7 +487,12 @@ export function Train({
         />
       </mesh>
       <mesh geometry={parts.cloth}>
-        <meshStandardMaterial color="#8c7355" roughness={0.95} side={THREE.DoubleSide} />
+        <meshStandardMaterial
+          color="#6d5842"
+          roughness={0.95}
+          side={THREE.DoubleSide}
+          onBeforeCompile={litInTheRoom}
+        />
       </mesh>
       <mesh geometry={made.top} position={[0, FELT, 0]} receiveShadow>
         <meshStandardMaterial
@@ -453,7 +508,7 @@ export function Train({
           map={made.carpet}
           color="#8d8088"
           roughness={1}
-          onBeforeCompile={litThroughGlass}
+          onBeforeCompile={litInTheRoom}
         />
       </mesh>
       {[FAR - 0.05, NEAR + 0.05].map((z) => (
@@ -467,10 +522,7 @@ export function Train({
           <planeGeometry args={[HALF * 2, HEAD - SILL + 0.2]} />
         </mesh>
       ))}
-      <mesh position={[-HALF + 0.066, 1.42, -0.1]} rotation-y={Math.PI / 2}>
-        <planeGeometry args={[0.45, 0.79]} />
-        <meshBasicMaterial map={made.pane} />
-      </mesh>
+      <Doors clock={clock} open={doors} wood={made.wood} trim={made.trim} pane={made.pane} />
     </group>
   )
 }
