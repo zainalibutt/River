@@ -120,37 +120,27 @@ export function settle(drink: THREE.Object3D, now: number): void {
   }
 }
 
-/**
- * How a hand takes each drink, in metres: the height the fingers close round, the drink's
- * radius there, the height of its rim, and how far over it goes to be drunk from. A stem is
- * pinched; a tumbler fills the hand; a flute is tipped further than a cup.
- */
+/** The size of each thing as a hand, a mouth and a neighbour's sleeve meet it, in metres. */
 export interface Hold {
-  grip: number
-  radius: number
   rim: number
   /** The rim's own radius: its near edge, not its middle, meets the lip. */
   lip: number
-  tip: number
   /** What it stands on, saucer included: the room it needs on the felt. */
   foot: number
 }
 export const HOLD: Readonly<Record<Drink, Hold>> = {
-  tumbler: { grip: 0.022, radius: 0.037, rim: 0.084, lip: 0.038, tip: 0.82, foot: 0.036 },
-  martini: { grip: 0.045, radius: 0.004, rim: 0.15, lip: 0.054, tip: 0.95, foot: 0.036 },
-  flute: { grip: 0.05, radius: 0.004, rim: 0.21, lip: 0.026, tip: 1.15, foot: 0.032 },
-  tea: { grip: -0.004, radius: 0.016, rim: 0.062, lip: 0.048, tip: 0.85, foot: 0.06 },
-  mug: { grip: 0.041, radius: 0.037, rim: 0.084, lip: 0.037, tip: 1.05, foot: 0.037 },
-  cup: { grip: -0.012, radius: 0.012, rim: 0.046, lip: 0.033, tip: 0.95, foot: 0.026 },
-  espresso: { grip: -0.006, radius: 0.014, rim: 0.056, lip: 0.029, tip: 0.95, foot: 0.031 },
-  // The dish it lies in, for whatever has to keep clear of it: the fingers find the cigar themselves.
-  cigar: { grip: 0, radius: 0.008, rim: 0.03, lip: 0.045, tip: 0, foot: 0.047 },
+  tumbler: { rim: 0.084, lip: 0.038, foot: 0.036 },
+  martini: { rim: 0.15, lip: 0.054, foot: 0.036 },
+  flute: { rim: 0.21, lip: 0.026, foot: 0.032 },
+  tea: { rim: 0.062, lip: 0.048, foot: 0.06 },
+  cup: { rim: 0.08, lip: 0.0365, foot: 0.028 },
+  // The dish it lies in, for whatever has to keep clear of it.
+  cigar: { rim: 0.04, lip: 0.045, foot: 0.047 },
 }
+/** The handle of a teacup: how far out from the middle of the cup, how high, and how large round. */
+export const HANDLE = { out: 0.0565, up: 0.04, ring: 0.0145, tube: 0.0036 }
 /** What a cup stands on: it stays on the felt when the cup is lifted. */
 export const SAUCER = 'saucer'
-
-/** The sip gesture's tilt, in radians at full tip. */
-export const TIP = 1.05
 
 /** The brass holder a drink stands in, let into the crest of the rail: `top` is level with its lip. */
 export function makeHolder(kind: Drink): THREE.Mesh {
@@ -175,48 +165,159 @@ export function makeHolder(kind: Drink): THREE.Mesh {
   return holder
 }
 
-/** The section of the brass dish a cigar is left in, in metres. */
-export const DISH: readonly THREE.Vector2[] = (
-  [
-    [0, 0.004],
-    [0.032, 0.004],
-    [0.04, 0.016],
-    [0.046, 0.018],
-    [0.047, 0.014],
-    [0.038, 0],
-    [0, 0],
-  ] as const
-).map(([x, y]) => new THREE.Vector2(x, y))
-export function makeDish(): THREE.Mesh {
-  const dish = new THREE.Mesh(new THREE.LatheGeometry([...DISH], 28), gilt)
-  dish.name = 'dish'
-  dish.castShadow = true
-  dish.receiveShadow = true
-  return dish
+/** A cigar along +Z: how far its lit end is before the fingers that hold it, and the end for the mouth behind. */
+export const CIGAR = { mouth: 0.064, lit: 0.063, glow: 'glow' }
+/** How one lies in its dish, from the middle of that: how far back toward the hand, how high, and how far down at the lit end. */
+export const LAID = { back: 0.064, high: 0.046, down: 0.15 }
+
+/** A shape turned about +Z with a colour to every point of it. */
+function rolled(
+  profile: Profile,
+  colour: (h: number, around: number, into: THREE.Color) => THREE.Color,
+  segments = 16,
+): THREE.BufferGeometry {
+  const geometry = turn(profile, segments).rotateX(Math.PI / 2)
+  const at = geometry.getAttribute('position')
+  const colours = new Float32Array(at.count * 3)
+  const one = new THREE.Color()
+  for (let i = 0; i < at.count; i++)
+    colour(at.getZ(i) * 100, Math.atan2(at.getY(i), at.getX(i)), one).toArray(colours, i * 3)
+  geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3))
+  return geometry
 }
 
-/** A cigar along +Z, its lit end forward and the end for the mouth this far behind its middle. */
-export const CIGAR = { mouth: 0.04, lit: 0.052, glow: 'glow' }
-export function makeCigar(): THREE.Group {
+const speck = (a: number, b: number) => {
+  const x = Math.sin(a * 91.7 + b * 47.3) * 43758.5453
+  return x - Math.floor(x)
+}
+
+/** The brass dish a cigar is left in, its rest toward -Z, with the evening's ash in the bottom of it. */
+export function makeDish(): THREE.Group {
   const group = new THREE.Group()
-  const add = (from: number, to: number, thick: number, material: THREE.Material) => {
-    const geometry = new THREE.CylinderGeometry(thick, thick, to - from, 10)
-    const mesh = new THREE.Mesh(
-      geometry.rotateX(Math.PI / 2).translate(0, 0, (from + to) / 2),
-      material,
-    )
+  group.name = 'dish'
+  const bowl = turn(
+    [
+      [0, 1.45],
+      [3.1, 1.5],
+      [3.6, 1.9],
+      [4.0, 2.75],
+      [4.3, 2.95],
+      [4.6, 2.8],
+      [4.65, 2.5],
+      [4.2, 1.6],
+      [2.4, 1.05],
+      [1.9, 0.75],
+      [2.9, 0.25],
+      [3.0, 0],
+      [0, 0],
+    ],
+    36,
+  )
+  // A little trough over the lip, for it to lie in.
+  const [half, long] = [0.0084, 0.026]
+  const trough = new THREE.CylinderGeometry(half, half, long, 14, 1, true, -Math.PI / 2, Math.PI)
+  trough
+    .rotateX(Math.PI / 2)
+    .rotateX(LAID.down)
+    .translate(0, LAID.high - 0.0047, -0.041)
+  const foot = new THREE.BoxGeometry(0.009, 0.007, 0.012).translate(0, 0.0305, -0.0425)
+  for (const geometry of [bowl, trough, foot]) {
+    const mesh = new THREE.Mesh(geometry, gilt)
+    mesh.castShadow = true
+    mesh.receiveShadow = true
     group.add(mesh)
-    return mesh
   }
-  add(-CIGAR.mouth, 0.038, 0.0078, pour('#3b2013', 1))
-  add(-0.012, -0.002, 0.0081, gilt)
-  add(0.038, 0.049, 0.0074, pour('#8f8a84', 1))
-  const glow = add(0.047, CIGAR.lit, 0.0076, new THREE.MeshBasicMaterial({ color: '#ff5a1e' }))
-  glow.name = CIGAR.glow
+  // A low heap that thins out to nothing at its edge.
+  const ash = new THREE.RingGeometry(0, 0.027, 26, 5).rotateX(-Math.PI / 2)
+  const at = ash.getAttribute('position')
+  const colours = new Float32Array(at.count * 3)
+  for (let i = 0; i < at.count; i++) {
+    const [x, z] = [at.getX(i), at.getZ(i)]
+    const out = Math.hypot(x, z) / 0.027
+    const [wide, high] = [1 + 0.1 * Math.sin(Math.atan2(z, x) * 3 + 1), (1 - out * out) * 0.004]
+    const lump = speck(Math.round(x * 2000), Math.round(z * 2000))
+    at.setXYZ(i, x * wide, 0.0151 + high * (0.6 + 0.7 * lump), z * wide)
+    const grey = (0.035 + 0.075 * lump) * (1 - 0.5 * out)
+    colours.set([grey, grey * 0.97, grey * 0.93], i * 3)
+  }
+  ash.setAttribute('color', new THREE.BufferAttribute(colours, 3))
+  ash.computeVertexNormals()
+  const dust = new THREE.Mesh(
+    ash,
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
+  )
+  dust.receiveShadow = true
+  group.add(dust)
   return group
 }
 
-export function makeDrink(kind: Drink): THREE.Group {
+/** The leaf of a cigar, rolled on the slant, and what has burned of it. */
+export function makeCigar(): THREE.Group {
+  const group = new THREE.Group()
+  const [leaf, vein] = [new THREE.Color('#5b3219'), new THREE.Color('#2f170b')]
+  const [pale, dark] = [new THREE.Color('#a39d94'), new THREE.Color('#4c4845')]
+  const rows = Array.from({ length: 21 }, (_, i) => -5.5 + i * 0.5)
+  const body = rolled(
+    [
+      [0, -6.34],
+      [0.38, -6.4],
+      [0.52, -6.28],
+      [0.64, -6.0],
+      ...rows.map((h) => [0.72 + 0.006 * Math.sin(h * 3.1), h] as const),
+      [0.71, 4.95],
+    ],
+    (h, around, into) => {
+      // The edge of the wrapper goes round it like the stripe on a barber's pole.
+      const seam = Math.abs(((h / 2.1 + around / (2 * Math.PI) + 40) % 1) - 0.5)
+      const worn = 0.35 * speck(Math.round(h * 2), Math.round(around * 3))
+      const singed = Math.max(0, (h - 4.5) / 0.45)
+      return into
+        .copy(leaf)
+        .lerp(vein, Math.min(1, Math.max(0, 1 - seam * 9) * 0.7 + worn + singed))
+    },
+  )
+  const ash = rolled(
+    [
+      [0.7, 5.05],
+      [0.71, 5.3],
+      [0.68, 5.42],
+      [0.7, 5.62],
+      [0.66, 5.85],
+      [0.6, 6.12],
+      [0.4, 6.26],
+      [0, 6.2],
+    ],
+    (h, around, into) =>
+      into
+        .copy(pale)
+        .lerp(dark, Math.min(1, speck(Math.round(h * 9), Math.round(around * 2.6)) * 0.9)),
+  )
+  const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 })
+  for (const geometry of [body, ash]) {
+    const mesh = new THREE.Mesh(geometry, matte)
+    mesh.castShadow = true
+    group.add(mesh)
+  }
+  const band = turn([[0.735, -3.35], [0.755, -3.3], [0.755, -2.45], [0.735, -2.4]], 20).rotateX(Math.PI / 2) // biome-ignore format: a band
+  group.add(new THREE.Mesh(band, gilt))
+  // Fire along the edge of what is left, and in the cracks at the end of the ash.
+  const glow = new THREE.Mesh(
+    turn([[0.7, 4.93], [0.725, 4.97], [0.722, 5.05], [0.69, 5.09]], 18).rotateX(Math.PI / 2), // biome-ignore format: a ring
+    new THREE.MeshBasicMaterial({ color: '#ff5a1e' }),
+  )
+  glow.name = CIGAR.glow
+  group.add(glow)
+  return group
+}
+
+/** Which way a cigar points in its dish, its lit end down and toward +Z turned by `heading`, and where its middle is. */
+export function laidIn(heading: number, turn: THREE.Quaternion, at: THREE.Vector3): void {
+  turn.setFromEuler(new THREE.Euler(LAID.down, heading, 0, 'YXZ'))
+  at.set(-Math.sin(heading) * LAID.back, LAID.high, -Math.cos(heading) * LAID.back)
+}
+
+/** `ear` is how far round the handle of a teacup is, from +Z toward +X. */
+export function makeDrink(kind: Drink, ear = 0): THREE.Group {
   const group = new THREE.Group()
   group.name = `drink:${kind}`
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
@@ -323,91 +424,34 @@ export function makeDrink(kind: Drink): THREE.Group {
       gilt,
     )
     const handle = new THREE.Mesh(
-      new THREE.TorusGeometry(0.014, 0.0035, 6, 14, Math.PI * 1.3),
+      new THREE.TorusGeometry(HANDLE.ring, HANDLE.tube, 8, 22, Math.PI * 1.5),
       china,
     )
-    handle.position.set(0.05, 0.04, 0)
-    handle.rotation.z = -Math.PI * 0.65
+    handle.castShadow = true
+    handle.position.set(Math.sin(ear) * HANDLE.out, HANDLE.up, Math.cos(ear) * HANDLE.out)
+    handle.rotation.set(0, ear - Math.PI / 2, -Math.PI * 0.75, 'YXZ')
     group.add(handle)
     group.add(liquid([2.2, 2.4], [4.2, 5.4], 6.1, '#7a3f1a', 1))
-  } else if (kind === 'mug') {
-    add(
-      turn(
-        [
-          [0, 0],
-          [3.5, 0],
-          [3.7, 0.4],
-          [3.7, 8.4],
-          [3.25, 8.4],
-          [3.25, 1],
-          [0, 1],
-        ],
-        24,
-      ),
-      pour('#e3b34a', 1),
-    )
-    const handle = new THREE.Mesh(
-      new THREE.TorusGeometry(0.022, 0.0052, 8, 16, Math.PI),
-      pour('#e3b34a', 1),
-    )
-    handle.position.set(0.037, 0.045, 0)
-    handle.rotation.z = -Math.PI / 2
-    group.add(handle)
-    group.add(liquid([3.15, 1], [3.2, 7.1], 8.3, '#3b2216', 1))
   } else if (kind === 'cup') {
     add(
       turn(
         [
           [0, 0],
-          [2.3, 0],
-          [2.6, 0.5],
-          [3.3, 4.6],
-          [3.0, 4.6],
-          [2.3, 0.9],
+          [2.6, 0],
+          [3.1, 0.6],
+          [3.4, 4],
+          [3.65, 7.8],
+          [3.57, 8],
+          [3.35, 7.8],
+          [3.1, 4],
+          [2.7, 0.9],
           [0, 0.9],
         ],
         22,
       ),
       pour('#3d4a45', 1),
     )
-    group.add(liquid([2.25, 0.9], [2.75, 3.6], 4.5, '#b9a35a', 1))
-  } else {
-    add(
-      turn(
-        [
-          [0, 0],
-          [3.0, 0],
-          [3.1, 0.5],
-          [2.8, 0.8],
-          [0, 0.8],
-        ],
-        26,
-      ),
-      china,
-    ).name = SAUCER
-    add(
-      turn(
-        [
-          [0, 0.8],
-          [1.6, 0.8],
-          [2.55, 3.0],
-          [2.9, 5.6],
-          [2.62, 5.6],
-          [2.28, 3.0],
-          [0, 1.4],
-        ],
-        24,
-      ),
-      china,
-    )
-    const handle = new THREE.Mesh(
-      new THREE.TorusGeometry(0.011, 0.003, 6, 12, Math.PI * 1.2),
-      china,
-    )
-    handle.position.set(0.03, 0.033, 0)
-    handle.rotation.z = -Math.PI * 0.6
-    group.add(handle)
-    group.add(liquid([1.5, 2.0], [2.45, 4.8], 5.5, '#2a160d', 1))
+    group.add(liquid([2.7, 0.9], [3.22, 6.3], 7.9, '#b9a35a', 1))
   }
   return group
 }

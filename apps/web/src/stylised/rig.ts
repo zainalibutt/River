@@ -206,10 +206,42 @@ function poseHand(arm: Arm, pitch: number, yaw: number, roll: number) {
   qHand.multiply(qStep.setFromAxisAngle(arm.outAxis, roll * RAD))
 }
 
-function solveArm(rig: Rig, arm: Arm, pose: Pose) {
+/** A hand on something it is holding: where the wrist is and how it is turned, in the sitter's own frame. */
+export interface Grasped {
+  at: THREE.Vector3
+  turn: THREE.Quaternion
+  /** How far the arm is given to it: 0 not at all. */
+  w: number
+  /** How far the elbow is out from the ribs, from 0 to 1, so that the wrist need not break. */
+  elbow: number
+  /** Every joint of the fingers from the first to the little one, and then the thumb's. */
+  joints: THREE.Quaternion[]
+}
+
+const faced = new THREE.Quaternion()
+const carriedTo = new THREE.Vector3()
+const wasAt = new THREE.Vector3()
+/** A place by the face of somebody sitting straight, moved to where their head has got to. */
+function withHead(rig: Rig, place: THREE.Vector3, w: number) {
+  faced.identity()
+  carriedTo.set(0, 0, 0)
+  wasAt.set(0, 0, 0)
+  for (const name of ['pelvis', 'spine', 'chest', 'neck', 'head']) {
+    const bone = must(rig.bones, name)
+    wasAt.add(name === 'pelvis' ? rig.seat : bone.position)
+    carriedTo.add(dirA.copy(bone.position).applyQuaternion(faced))
+    faced.multiply(bone.quaternion)
+  }
+  place.lerp(dirB.copy(place).sub(wasAt).applyQuaternion(faced).add(carriedTo), w)
+}
+
+function solveArm(rig: Rig, arm: Arm, pose: Pose, on?: Grasped) {
   const r = arm.side === 'r'
   target.set(r ? pose.rx : pose.lx, r ? pose.ry : pose.ly, r ? pose.rz : pose.lz).add(arm.wrist)
+  const atFace = THREE.MathUtils.clamp(r ? pose.rh : pose.lh, 0, 1)
+  if (atFace > 0) withHead(rig, target, atFace)
   target.y = Math.max(target.y, tableFloor(target.z))
+  if (on !== undefined) target.lerp(on.at, on.w)
 
   // Where the shoulder has got to once the trunk has moved.
   trunk.identity()
@@ -268,7 +300,8 @@ function solveArm(rig: Rig, arm: Arm, pose: Pose) {
     sum += w * k
     all += w
   }
-  swing(Math.max(0, (sum / all - IDLE) / (1 - IDLE)))
+  const kept = Math.max(0, (sum / all - IDLE) / (1 - IDLE))
+  swing(on === undefined ? kept : kept + Math.max(0, on.elbow - kept) * on.w)
 
   dirA.copy(elbow).sub(shoulder).normalize()
   dirB.copy(target).sub(elbow).normalize()
@@ -283,6 +316,8 @@ function solveArm(rig: Rig, arm: Arm, pose: Pose) {
   // or the wrist would have to break to keep the palm level.
   const raised = THREE.MathUtils.smoothstep(target.y, 0.94, 1.06)
   if (raised > 0) qHand.slerp(qTurn.copy(qFore).multiply(arm.inLine).multiply(qHand), raised)
+  if (atFace > 0) qHand.premultiply(qTurn.identity().slerp(faced, atFace))
+  if (on !== undefined) qHand.slerp(on.turn, on.w)
   // Half of the wrist's turn belongs to the forearm, or the skin wrings at the cuff.
   qHand.premultiply(qStep.copy(qFore).invert())
   const t = dirA.set(qHand.x, qHand.y, qHand.z).dot(arm.foreAxis)
@@ -322,6 +357,9 @@ function solveArm(rig: Rig, arm: Arm, pose: Pose) {
       qStep.setFromAxisAngle(arm.curlAxis, (grip * 14 + held * 16) * RAD * (i === 0 ? 1 : 0.4)),
     )
   })
+  if (on !== undefined)
+    for (const [i, joint] of [...arm.fingers.flat(), ...arm.thumb].entries())
+      joint.quaternion.slerp(on.joints[i] as THREE.Quaternion, on.w)
 }
 
 const turn = (bone: THREE.Object3D, pitch: number, yaw: number, roll: number) =>
@@ -375,7 +413,8 @@ export function applyPose(rig: Rig, pose: Pose): void {
   // getting up brings the hips over the feet before they go up.
   const over = THREE.MathUtils.smoothstep(pose.plant, 0, 1)
   const scoot = Math.max(0, pose.lean - 3) * 0.0032 * (1 - pose.plant)
-  bone('pelvis').position.z = rig.seat.z + scoot + over * STOOD
+  // The hands stay on what they are on: only the body comes in with the chair.
+  bone('pelvis').position.z = rig.seat.z + scoot + pose.drawn * (1 - over) + over * STOOD
   bone('pelvis').position.y = rig.seat.y + pose.rise * RISE
   standOn(rig, pose)
   // A breath opens the chest over a back that stays where it is, and the head rides level on it.
@@ -410,6 +449,11 @@ export function applyPose(rig: Rig, pose: Pose): void {
   if (rig.face !== null)
     for (const [name, index] of Object.entries(rig.face.names))
       rig.face.weights[index] = THREE.MathUtils.clamp(pose[name as keyof Pose] ?? 0, 0, 1.2)
+}
+
+/** The right arm again, for a hand that has hold of something: the body has to have been posed already. */
+export function reachWith(rig: Rig, pose: Pose, on: Grasped): void {
+  solveArm(rig, rig.arms.r, pose, on)
 }
 
 /** Where palms have to be to stand behind chips they are pushing, in the sitter's own frame. */
@@ -448,17 +492,18 @@ export function palmOf(rig: Rig, side: Side, into: THREE.Vector3): THREE.Vector3
  *
  * The chips keep to their own line on the felt and the arms are brought to them, measured on this
  * very pose, so the palm is against the chips whoever's palm it is. `under` is how far the hands
- * have to stay up for what is left of the stack.
+ * have to stay up for what is left of the stack. `left` is for somebody whose right hand is full.
  */
-export function brace(rig: Rig, pose: Pose, push: Push, under: number): void {
+export function brace(rig: Rig, pose: Pose, push: Push, under: number, left = false): void {
+  const pushing = left ? (['l'] as const) : push.both ? (['r', 'l'] as const) : (['r'] as const)
   for (let pass = 0; pass < 5; pass++) {
     let short = 0
     rig.root.updateWorldMatrix(true, true)
     if (rig.root.parent === null) inSeat.identity()
     else inSeat.copy(rig.root.parent.matrixWorld).invert()
-    for (const side of push.both ? (['r', 'l'] as const) : (['r'] as const)) {
+    for (const side of pushing) {
       palmOf(rig, side, palmAt).applyMatrix4(inSeat)
-      const aside = push.both ? (side === 'r' ? -SPREAD : SPREAD) : 0
+      const aside = pushing.length > 1 ? (side === 'r' ? -SPREAD : SPREAD) : 0
       const dx = (push.x + aside - palmAt.x) * push.w
       const dy = (FELT + HEEL + under - palmAt.y) * push.w
       const dz = (push.z - palmAt.z) * push.w
