@@ -620,7 +620,7 @@ const BEAM_FRAGMENT = /* glsl */ `
   }
 `
 
-/** Lamplight in the smoke behind our own glass, which is what there is to steer by. */
+/** Lamplight round our own glass, which is what there is to steer by. */
 const GLOW_FRAGMENT = /* glsl */ `
   varying vec3 vWorld;
   uniform float lit;
@@ -880,7 +880,7 @@ export function Arrival({ at }: { at: () => number }) {
     const fog = scene.fog as THREE.Fog | null
     if (fog === null) return
     inside.current ??= { colour: fog.color.clone(), near: fog.near, far: fog.far }
-    // The room's own smoke is only as deep as the room: from out here it would hide all of it.
+    // The dark the room falls away into is only as deep as the room: from out here it would hide all of it.
     const k = 1 - smooth((t - 8) / (ARRIVAL - 8))
     fog.near = inside.current.near + k * 60
     fog.far = inside.current.far + k * 240

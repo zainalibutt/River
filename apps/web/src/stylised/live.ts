@@ -23,6 +23,8 @@ export interface TableState {
   hand: readonly Act[]
   /** The end of the last hand, so nobody's head snaps round when the next one starts. */
   past: readonly Act[]
+  /** As much of the last hand as was played out, for a camera that may still be in the middle of it. */
+  last?: readonly Act[]
   /** What every place had behind, and what was in the middle, before the first act. */
   stacks: readonly number[]
   pot: number
@@ -87,6 +89,11 @@ export class LiveTable {
     )
     this.state = {
       past,
+      // Closed by the moment it was dealt over, which stays put if the new hand turns out to start later.
+      last: [
+        ...this.state.hand.filter((act) => act.at <= now && act.kind !== 'deal'),
+        { at: now, kind: 'deal', places: [] },
+      ],
       hand: [{ at: now, kind: 'deal', places: [...places] }],
       stacks: Array.from({ length: PLACES }, (_, i) => stacks[i] ?? 0),
       pot,
@@ -208,8 +215,9 @@ export class LiveTable {
     this.firstLook(late)
   }
 
-  turn(now: number, seat: number): void {
-    this.put({ at: Math.max(now, this.clear), kind: 'turn', seat })
+  /** `waited` when the table is waiting for them now, whatever is still being drawn in or dealt. */
+  turn(now: number, seat: number, waited = false): void {
+    this.put({ at: waited ? now : Math.max(now, this.clear), kind: 'turn', seat })
   }
 
   commit(now: number, seat: number, amount: number, shove = false): void {

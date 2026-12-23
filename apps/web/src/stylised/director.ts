@@ -156,6 +156,7 @@ export function deciding(hand: readonly Act[]): readonly (readonly [from: number
         (later) =>
           later.kind === 'reveal' ||
           later.kind === 'win' ||
+          later.kind === 'deal' ||
           ('seat' in later &&
             later.seat === HERO &&
             later.kind !== 'turn' &&
@@ -167,7 +168,26 @@ export function deciding(hand: readonly Act[]): readonly (readonly [from: number
   return spans
 }
 
-export function cuesFor(hand: readonly Act[]): Cue[] {
+/**
+ * The shots of what is happening. Given the last hand as well, with this one after it, a shot of that
+ * one that was still running when the cards were dealt goes home from where it had got to.
+ */
+export function cuesFor(acts: readonly Act[]): Cue[] {
+  const from = acts.findIndex((act, i) => i > 0 && act.kind === 'deal')
+  const deal = acts[from]
+  if (from <= 0 || deal === undefined) return cuesOf(acts)
+  const before = cuesOf(acts.slice(0, from)).flatMap((cue) =>
+    cue.from < deal.at && cue.to + (cue.back ?? MOVE) > deal.at
+      ? [cue.to > deal.at ? { ...cue, to: deal.at, back: HOMEWARD } : cue]
+      : [],
+  )
+  const now = cuesOf(acts.slice(from))
+  if (before.length === 0) return now
+  const heads = (t: number) => [...(before[0]?.heads?.(t) ?? []), ...(now[0]?.heads?.(t) ?? [])]
+  return [...before, ...now].map((cue) => ({ ...cue, heads }))
+}
+
+function cuesOf(hand: readonly Act[]): Cue[] {
   const cues: Cue[] = []
   const reveals = hand.filter((act) => act.kind === 'reveal')
   const onFeet = (seat: number) => {

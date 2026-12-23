@@ -58,6 +58,8 @@ type RiverVenueProps = {
   onSit?: ((seat: number) => void) | undefined
   /** Whether the table is waiting for the viewer. The stylised room only. */
   turn?: boolean | undefined
+  /** When their clock runs out, if only the house would be kept waiting. */
+  until?: number | null | undefined
   /** The viewer's own two cards. Only the stylised room draws them, and only to the viewer. */
   own?: readonly Card[] | undefined
   /** How far the felt has got, so the HUD tells nobody the ending first. The stylised room only. */

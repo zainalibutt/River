@@ -11,6 +11,8 @@ export interface TableNews {
   own?: Faces['own'] | undefined
   /** The viewer is holding their cards up to look at them. */
   looking?: boolean | undefined
+  /** The table is waiting for the viewer, if it is known whom it is waiting for. */
+  turn?: boolean | undefined
   seats: number
   heroSeat: number | null
   handNumber: number
@@ -122,7 +124,7 @@ export class TableFeed {
     }
 
     live.look(now, news.looking === true)
-    this.holdTheCamera(now)
+    this.holdTheCamera(now, news.turn)
     const last = mine.at(-1)?.truth
     const middle =
       last === undefined ? null : last.pot + last.bets.reduce((total, bet) => total + bet.amount, 0)
@@ -130,8 +132,13 @@ export class TableFeed {
     return live.version !== before
   }
 
-  /** While the viewer still has cards any moment could be theirs, so the camera keeps to the chair. */
-  private holdTheCamera(now: number): void {
+  /**
+   * The camera keeps to the chair while the viewer decides. Told nothing about whose turn it is, any
+   * moment could be theirs for as long as they have cards. Told, it is free until they are asked, and
+   * the director brings it home when they are: held for the whole hand, it never filmed anything.
+   */
+  private holdTheCamera(now: number, turn: boolean | undefined): void {
+    if (turn === false) return
     const { hand } = this.live.state
     const deal = hand.find((act) => act.kind === 'deal')
     if (deal?.kind !== 'deal' || deal.places?.includes(HERO) !== true) return
@@ -140,7 +147,9 @@ export class TableFeed {
     const own = hand.filter((act) => 'seat' in act && act.seat === HERO)
     // Nor for somebody who has folded, or has everything in already.
     if (own.some((act) => act.kind === 'fold' || act.kind === 'allin')) return
-    if (own.findLast((act) => act.kind !== 'look')?.kind === 'turn') return
-    this.live.turn(now, HERO)
+    const last = own.findLast((act) => act.kind !== 'look')
+    if (last?.kind === 'turn') return
+    // After whatever their hands are still busy with, a blind perhaps, or that would seem the answer.
+    this.live.turn(Math.max(now, last?.at ?? now), HERO, turn === true)
   }
 }

@@ -2,20 +2,33 @@
 
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import type { Card } from '@river/engine'
-import { type RefObject, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  memo,
+  type RefObject,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import * as THREE from 'three'
 import type { HoleSeat, SeatChips } from '@/components/river-venue-scene'
 import type { AnimationCue } from '@/lib/animation'
 import type { ChipMoment } from '@/lib/chip-flow'
-import { ArrivalShot, Arriving, firstArrival } from './arriving'
+import { ArrivalShot, firstArrival } from './arriving'
 import { type Clock, fetchCast } from './character'
 import { boardUp } from './dealing'
 import { Dressing } from './dressing'
 import { TableFeed } from './feed'
+import { Frames } from './frames'
 import { Filming, type View } from './lens'
 import { PRINTED } from './light'
 import { placeOf } from './live'
+import { calls, FILM, filmed, journey } from './loading'
+import { Warming } from './loading-room'
 import { RISE } from './motion'
+import { CONDUCTOR } from './pieces'
 import { FELT } from './rig'
 import { Soundtrack } from './soundtrack'
 import { arrange, companyOf, HERO, HERO_AT, risenAt, SEATS } from './stage'
@@ -41,6 +54,8 @@ interface Props {
   own?: readonly Card[] | undefined
   /** Whether the table is waiting for the viewer. */
   turn?: boolean | undefined
+  /** When the viewer's clock runs out, if they are the only one at the table who is not of the house. */
+  until?: number | null | undefined
   chipMoments?: readonly ChipMoment[] | undefined
   board?: readonly Card[] | undefined
   seatChips?: readonly SeatChips[] | undefined
@@ -53,6 +68,8 @@ interface Props {
 }
 
 const NONE: readonly number[] = []
+/** How long the dark takes to close over a film that is being left, in milliseconds. */
+const DIP = 220
 const code = (card: Card | undefined) => (card === undefined ? null : `${card.rank}${card.suit}`)
 
 /** How far from the middle of the picture a name plate may stand, the edge being 1. */
@@ -132,12 +149,39 @@ function Room({
   sittableSeats = [],
   onSit,
   onFelt,
+  turn = false,
   still,
   view,
-}: Props & { still: boolean; view: RefObject<View> }) {
+  open,
+  onOpen,
+  onFail,
+}: Props & {
+  still: boolean
+  view: RefObject<View>
+  /** Whether it is being drawn yet. */
+  open: boolean
+  onOpen: () => void
+  onFail: (why: Error) => void
+}) {
   const clock = useRef<Clock>({ now: 0 })
+  // The hand goes on while the room is being built, so that nobody walks in on the past.
+  useEffect(() => {
+    if (open) return
+    let last = performance.now()
+    const timer = window.setInterval(() => {
+      const now = performance.now()
+      clock.current.now += (now - last) / 1000
+      last = now
+    }, 50)
+    return () => window.clearInterval(timer)
+  }, [open])
   const [feed] = useState(() => new TableFeed())
   const [state, setState] = useState(feed.live.state)
+  useEffect(() => {
+    // For whoever is measuring what is filmed at a real table.
+    if (process.env.NODE_ENV !== 'production')
+      Object.assign(window, { riverTable: { live: feed.live, clock: clock.current } })
+  }, [feed])
   const seats = seatIds.length
 
   const looking = heroSeat !== null && heldPeeks.includes(heroSeat)
@@ -155,6 +199,7 @@ function Room({
       board,
       own: left === null || right === null ? null : [left, right],
       looking,
+      turn,
     })
     if (changed) setState(feed.live.state)
   }, [
@@ -170,6 +215,7 @@ function Room({
     left,
     right,
     looking,
+    turn,
   ])
 
   // What the felt has got to, for whatever is drawn over it: it must not give away an ending the
@@ -196,10 +242,33 @@ function Room({
     [occupiedSeats, heroSeat, seats],
   )
   const up = useMemo(() => risenAt([...state.past, ...state.hand]), [state.past, state.hand])
+
+  const film = useMemo(() => [...(state.last ?? []), ...state.hand], [state.last, state.hand])
+
+  const [here, setHere] = useState<ReadonlySet<number>>(() => new Set())
+  const onSeated = useCallback((place: number) => setHere((was) => new Set(was).add(place)), [])
+  const expected = useMemo(
+    () => [CONDUCTOR, ...places.filter((place) => place === HERO || SEATS[place] !== undefined)],
+    [places],
+  )
+  const arrived = expected.filter((place) => here.has(place)).length
+  useEffect(() => journey.tell('people', arrived, expected.length), [arrived, expected])
+  // Once it has opened it stays open: whoever sits down later is waited for in an empty chair.
+  const all = useRef(false)
+  all.current ||= arrived >= expected.length
   return (
     <>
-      <NightTable state={state} clock={clock} occupied={places} mood={mood} />
-      <Filming hand={state.hand} clock={clock} still={still} mood={mood} view={view} />
+      <NightTable
+        state={state}
+        clock={clock}
+        occupied={places}
+        watched={open}
+        still={still}
+        mood={mood}
+        onSeated={open ? undefined : onSeated}
+      />
+      {open ? null : <Warming seated={all.current} onWarm={onOpen} onFail={onFail} />}
+      <Filming hand={film} clock={clock} still={still} mood={mood} view={view} />
       <Soundtrack hand={state.hand} clock={clock} mood={mood} />
       <Plates seatIds={seatIds} seatRefs={seatRefs} heroSeat={heroSeat} clock={clock} up={up} />
       {sittableSeats.map((seat) => {
@@ -217,21 +286,67 @@ function Room({
   )
 }
 
-/** The Night Train, given exactly what the game gives its other rooms. */
-export function NightTrainVenue(props: Props) {
+/**
+ * The Night Train, given exactly what the game gives its other rooms. Kept from being drawn again
+ * with the controls, which count somebody's clock down ten times a second.
+ */
+export const NightTrainVenue = memo(function NightTrainVenue(props: Props) {
   const [still, setStill] = useState(false)
   const [turned, setTurned] = useState(false)
   // Somebody at the glass cannot see the table: it goes on, but is drawn no larger than it need be.
   const [away, setAway] = useState(false)
-  const [way, setWay] = useState<'none' | 'loading' | 'in'>(() =>
-    firstArrival() ? 'loading' : 'none',
-  )
-  const arrived = useCallback(() => setWay('none'), [])
-  // Nobody misses a hand for a view: once they have cards, they are in their chair.
-  const dealt = (props.own?.length ?? 0) > 0
+  /** Whether everything has been built, and there are pictures to be had. */
+  const [open, setOpen] = useState(false)
+  /** Whether the way in is still to be filmed, or is being. */
+  const [owed, setOwed] = useState(firstArrival)
+  const turn = props.turn ?? false
+  const until = props.until ?? null
+  // Asked once a turn: what is let finish is not cut short a moment later.
+  const called = useMemo(() => calls(turn, until, Date.now(), journey.left(FILM)), [turn, until])
+  const wanted = useRef(called)
+  wanted.current = called
+  const onOpen = useCallback(() => {
+    setOpen(true)
+    journey.enter('ready')
+    // The table comes before the view. The film keeps for the next time the room is opened.
+    if (!filmed(true, wanted.current)) setOwed(false)
+  }, [])
+  const film = useCallback(() => journey.enter('film'), [])
+  const arrived = useCallback(() => {
+    journey.enter('home')
+    setOwed(false)
+  }, [])
+  /** Out of the film and into the chair, by way of the dark rather than across half the valley. */
+  const leave = useCallback(() => {
+    if (journey.progress.phase === 'film') journey.enter('dip')
+  }, [])
   useEffect(() => {
-    if (dealt) arrived()
-  }, [dealt, arrived])
+    journey.tell('code', 1, 1)
+    journey.skip = leave
+    const stop = journey.subscribe(() => {
+      if (journey.progress.phase === 'dip') window.setTimeout(() => setOwed(false), DIP)
+    })
+    return () => {
+      stop()
+      journey.skip = () => {}
+    }
+  }, [leave])
+  useEffect(() => {
+    if (called) leave()
+  }, [called, leave])
+  // The first picture from the chair has been drawn by the time the dark begins to lift.
+  useEffect(() => {
+    if (!open || owed || journey.progress.phase === 'home') return
+    let frames = 0
+    let timer = requestAnimationFrame(function look() {
+      if (++frames > 3) journey.enter('in')
+      else timer = requestAnimationFrame(look)
+    })
+    return () => cancelAnimationFrame(timer)
+  }, [open, owed])
+  // Thrown from here it reaches whoever put the room up, and they have another table to show.
+  const [broken, setBroken] = useState<Error | null>(null)
+  if (broken !== null) throw broken
   const view = useRef<View>({ turned: false, home: () => {}, changed: setTurned })
   // The carriage is set for this many at the table, and built again if that changes.
   const others = Math.max(1, props.seatIds.length - 1)
@@ -260,7 +375,10 @@ export function NightTrainVenue(props: Props) {
         className="river-venue over-shoulder"
         // The stage around it is scaled to the window; its own layout size is the one to fill.
         resize={{ offsetSize: true }}
-        shadows
+        // Said by name: the usual soft kind is changed for this one at the first picture, and every
+        // surface in the room is then built a second time.
+        shadows="percentage"
+        frameloop={open ? 'always' : 'never'}
         dpr={away ? 0.1 : [1, 1.5]}
         gl={{
           antialias: true,
@@ -268,24 +386,32 @@ export function NightTrainVenue(props: Props) {
           ...PRINTED,
         }}
         onCreated={(state) => {
-          if (process.env.NODE_ENV !== 'production') Object.assign(window, { riverScene: state })
+          if (process.env.NODE_ENV !== 'production')
+            Object.assign(window, { riverScene: state, riverLoading: journey })
         }}
       >
         <Suspense fallback={null}>
-          <Room key={who.join()} {...props} still={still} view={view} />
-          {way === 'none' ? null : <ArrivalShot onStart={() => setWay('in')} onDone={arrived} />}
+          <Room
+            key={who.join()}
+            {...props}
+            still={still}
+            view={view}
+            open={open}
+            onOpen={onOpen}
+            onFail={setBroken}
+          />
+          {owed ? <ArrivalShot open={open} onStart={film} onDone={arrived} /> : null}
         </Suspense>
       </Canvas>
-      {way === 'none' ? (
+      {process.env.NODE_ENV === 'production' ? null : <Frames />}
+      {open && !owed ? (
         <Dressing
           turned={turned}
           onHome={() => view.current.home()}
-          called={props.turn ?? false}
+          called={called}
           onAway={setAway}
         />
-      ) : (
-        <Arriving started={way === 'in'} onDone={arrived} />
-      )}
+      ) : null}
     </>
   )
-}
+})

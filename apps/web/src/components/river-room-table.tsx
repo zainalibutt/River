@@ -13,8 +13,10 @@ import type { ClientRoomCommand, ServerMessage } from '@river/server/wire'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import dynamic from 'next/dynamic'
 import {
+  Component,
   type CSSProperties,
   type FormEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -139,6 +141,8 @@ const LOOK_INTERVAL_MS = 1_200
 /** A Tab released this soon is a tap: it moves to your actions instead of reading the table. */
 const TAB_TAP_MS = 250
 
+const NOWHERE: readonly number[] = []
+
 /** How many chip moments the running list keeps. The scene only reads the newest few. */
 const CHIP_HISTORY = 16
 
@@ -161,6 +165,27 @@ const RiverVenue = THREE_D_SWITCH
       ssr: false,
     })
   : null
+
+/** What is over the carriage while it loads. Fetched with the table, so that it is there at once. */
+const carriageScreen =
+  process.env.NODE_ENV !== 'production' && THREE_D_SWITCH && TRAIN_ROOM
+    ? () => import('@/stylised/loading-screen').then((module) => module.LoadingScreen)
+    : null
+const CarriageScreen = carriageScreen === null ? null : dynamic(carriageScreen, { ssr: false })
+
+/** A 3D room that will not open is no reason to lose the table: whoever put it up shows the 2D one. */
+class VenueGuard extends Component<{ onFail: () => void; children: ReactNode }> {
+  override state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  override componentDidCatch() {
+    this.props.onFail()
+  }
+  override render() {
+    return this.state.failed ? null : this.props.children
+  }
+}
 
 /** How soon a dropped table tries again, and the longest it waits between tries. */
 /** How long somebody else's quick look holds their cards up: the length of a look. */
@@ -192,15 +217,15 @@ function browserFairnessSeed(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-function useTurnRemaining(deadline: number | null): number | null {
+function useTurnRemaining(deadline: number | null, every: number): number | null {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (deadline === null) return
     const update = () => setNow(Date.now())
     update()
-    const interval = window.setInterval(update, 100)
+    const interval = window.setInterval(update, every)
     return () => window.clearInterval(interval)
-  }, [deadline])
+  }, [deadline, every])
   return deadline === null ? null : Math.max(0, deadline - now)
 }
 
@@ -276,6 +301,17 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   // switch on, it still only takes tables its ring can seat.
   const [graphicsMode, setGraphicsMode] = useState<'two' | 'three'>('two')
   const [heroDealt, setHeroDealt] = useState(true)
+  useEffect(() => {
+    void carriageScreen?.()
+  }, [])
+  /** The carriage's curtain is up: opening the room stops the page, so it comes second. */
+  const [curtain, setCurtain] = useState(false)
+  const curtainUp = useCallback(() => setCurtain(true), [])
+  const flatAgain = useCallback(() => {
+    setGraphicsMode('two')
+    setCurtain(false)
+    setNotice('The 3D room would not open. The table goes on here.')
+  }, [])
   const supportsThree = TRAIN_ROOM
     ? view.seats.length >= 2 && view.seats.length <= 9
     : supports3DPlayerCount(view.seats.length)
@@ -1079,16 +1115,19 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
       afterShowdown.current = []
       for (const apply of waiting) apply()
     }
-    const tick = window.setInterval(() => {
-      const elapsed = tableNow() - showdownStartsAt
-      if (elapsed >= showdown.show.totalMs) {
-        finish()
-        return
-      }
-      setShowdownAtMs(elapsed < 0 ? -1 : elapsed)
-    }, 50)
+    const tick = window.setInterval(
+      () => {
+        const elapsed = tableNow() - showdownStartsAt
+        if (elapsed >= showdown.show.totalMs) {
+          finish()
+          return
+        }
+        setShowdownAtMs(elapsed < 0 ? -1 : elapsed)
+      },
+      activeGraphicsMode === 'two' ? 50 : 100,
+    )
     return () => window.clearInterval(tick)
-  }, [showdown, showdownStartsAt])
+  }, [showdown, showdownStartsAt, activeGraphicsMode])
 
   // What the felt, your hand, the phone and the action menu show: until the showdown reaches its
   // award, the stacks as they were before the pot was paid, so a grown stack or a seat marked out
@@ -1174,6 +1213,12 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   const selfSeat = view.seats.find((seat) => seat.playerId === view.selfId) ?? null
   const seatedCount = view.seats.filter((seat) => seat.playerId !== null && seat.stack > 0).length
   const isHost = view.hostPlayerId === view.selfId
+  // This component is drawn ten times a second while anybody's clock runs, and twenty during a
+  // showdown. What the 3D room is given stays the same object until it is a different answer.
+  const occupiedSeats = useMemo(
+    () => seats.filter((seat) => seat.playerId !== null).map((seat) => seat.seat),
+    [seats],
+  )
   useEffect(() => {
     viewRef.current = view
   }, [view])
@@ -1185,6 +1230,15 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   }, [repFlash])
 
   const localTurn = view.currentActor?.playerId === view.selfId
+
+  /** When the viewer's clock runs out, if nobody else at the table would be kept waiting by them. */
+  const ownClock =
+    localTurn &&
+    view.seats.every(
+      ({ playerId }) => playerId === null || playerId === view.selfId || isBotPlayerId(playerId),
+    )
+      ? view.turnDeadlineMs
+      : null
 
   // One panel at a time: opening History over Settings stacked two modals.
   const openPanel = (panel: 'history' | 'settings' | 'verify') => {
@@ -1247,7 +1301,12 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     const timer = window.setTimeout(() => setPresetNotice(null), 2600)
     return () => window.clearTimeout(timer)
   }, [presetNotice])
-  const turnRemaining = useTurnRemaining(view.turnDeadlineMs)
+  const turnRemaining = useTurnRemaining(
+    view.turnDeadlineMs,
+    // Each count draws all the controls again, which the 3D room feels as a late frame. There the
+    // sweep of the clock is a stylesheet's, and only whole seconds are read.
+    activeGraphicsMode === 'two' ? 100 : 500,
+  )
   const _urgency =
     localTurn &&
     turnRemaining !== null &&
@@ -1257,6 +1316,20 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     selectedSeat === null ? null : view.seats.find((seat) => seat.seat === selectedSeat)
   const selectedPlayerId = selected?.playerId ?? null
   const entryBuyIn = affordableBuyIn(balance, DEFAULT_STAKE.minBuyIn, DEFAULT_STAKE.defaultBuyIn)
+  const watching = selfSeat === null && entryBuyIn !== null
+  const sittableSeats = useMemo(
+    () =>
+      watching
+        ? view.seats.filter((seat) => seat.playerId === null).map((seat) => seat.seat)
+        : NOWHERE,
+    [watching, view.seats],
+  )
+  const onSit = useCallback(
+    (seat: number) => {
+      if (entryBuyIn !== null) command({ kind: 'sit', seat, buyIn: entryBuyIn })
+    },
+    [entryBuyIn, command],
+  )
   /*
    * The table seats you.
    *
@@ -1577,35 +1650,32 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           style={{ transform: `scale(${stageScale})` }}
         >
           {activeGraphicsMode === 'three' && RiverVenue !== null ? (
-            <RiverVenue
-              cues={cues}
-              venueId={venueId}
-              occupiedSeats={seats
-                .filter((seat) => seat.playerId !== null)
-                .map((seat) => seat.seat)}
-              holeSeats={holeSeats}
-              handNumber={view.handNumber}
-              heldPeeks={heldPeeks}
-              chipMoments={chipMoments}
-              board={view.board}
-              seatChips={seatChips}
-              seatIds={sceneSeatIds}
-              seatRefs={seatRefs}
-              room={roomId}
-              heroSeat={selfSeat?.seat ?? null}
-              own={selfSeat?.hole ?? undefined}
-              turn={localTurn}
-              onFelt={onFelt}
-              handSerial={handsFinished}
-              sittableSeats={
-                selfSeat !== null || entryBuyIn === null
-                  ? []
-                  : view.seats.filter((seat) => seat.playerId === null).map((seat) => seat.seat)
-              }
-              onSit={(seat) => {
-                if (entryBuyIn !== null) command({ kind: 'sit', seat, buyIn: entryBuyIn })
-              }}
-            />
+            <VenueGuard onFail={flatAgain}>
+              {CarriageScreen !== null && !curtain ? null : (
+                <RiverVenue
+                  cues={cues}
+                  venueId={venueId}
+                  occupiedSeats={occupiedSeats}
+                  holeSeats={holeSeats}
+                  handNumber={view.handNumber}
+                  heldPeeks={heldPeeks}
+                  chipMoments={chipMoments}
+                  board={view.board}
+                  seatChips={seatChips}
+                  seatIds={sceneSeatIds}
+                  seatRefs={seatRefs}
+                  room={roomId}
+                  heroSeat={selfSeat?.seat ?? null}
+                  own={selfSeat?.hole ?? undefined}
+                  turn={localTurn}
+                  until={ownClock}
+                  onFelt={onFelt}
+                  handSerial={handsFinished}
+                  sittableSeats={sittableSeats}
+                  onSit={onSit}
+                />
+              )}
+            </VenueGuard>
           ) : (
             <Table2D
               view={feltView}
@@ -1626,6 +1696,16 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
               bigBlind={bigBlind}
             />
           )}
+          {activeGraphicsMode === 'three' && CarriageScreen !== null ? (
+            <VenueGuard onFail={flatAgain}>
+              <CarriageScreen
+                turn={localTurn}
+                until={ownClock}
+                onUp={curtainUp}
+                onStuck={flatAgain}
+              />
+            </VenueGuard>
+          ) : null}
           <div className={`hud-layer${platesHeld ? ' plates-held' : ''}`}>
             <nav className="hud-corner hud-corner-left" aria-label="Table menu">
               {/* Leaving hands the stack back and goes to the club. Held, because
@@ -1655,7 +1735,12 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                       ? undefined
                       : 'The nine-player table is 2D until its 3D chairs are ready.'
                   }
-                  onClick={() => setGraphicsMode((mode) => (mode === 'two' ? 'three' : 'two'))}
+                  onClick={() => {
+                    // What the last room said about its dealing is not true of the next one.
+                    setFelt(null)
+                    setCurtain(false)
+                    setGraphicsMode((mode) => (mode === 'two' ? 'three' : 'two'))
+                  }}
                 >
                   {activeGraphicsMode === 'two' ? '2D' : '3D'}
                 </button>

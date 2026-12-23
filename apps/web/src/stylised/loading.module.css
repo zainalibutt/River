@@ -1,0 +1,375 @@
+.screen {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  color: #f3e6cc;
+  user-select: none;
+}
+/* The table wants the viewer: the controls come through, over whatever is still going on here. */
+.behind {
+  z-index: 0;
+  pointer-events: none;
+}
+.screen::before,
+.screen::after {
+  content: "";
+  /* Each is a picture of its own, only moved: painting the page again as they open is a late frame. */
+  will-change: transform;
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  height: 11%;
+  background: #04060b;
+}
+.screen::before {
+  top: 0;
+}
+.screen::after {
+  bottom: 0;
+}
+.dark {
+  position: absolute;
+  inset: 0;
+  background: #04060b;
+}
+
+/* ---- the night it is drawn on. Only moved and faded, so that it runs while the page is busy. */
+.night {
+  position: absolute;
+  inset: 11% 0;
+  overflow: hidden;
+  background: linear-gradient(#04070f 0%, #081120 46%, #12243a 74%, #0a1422 100%);
+  animation: arrive 1.1s ease-out both;
+}
+.stars {
+  position: absolute;
+  inset: 0 0 45%;
+  opacity: 0.7;
+  background-image:
+    radial-gradient(1.2px 1.2px at 22px 34px, #dce8ff, transparent),
+    radial-gradient(1px 1px at 118px 92px, #9fb6da, transparent),
+    radial-gradient(1.4px 1.4px at 190px 26px, #f6edd9, transparent),
+    radial-gradient(1px 1px at 246px 138px, #8fa8d0, transparent),
+    radial-gradient(1px 1px at 72px 168px, #b9cbea, transparent);
+  background-size: 290px 210px;
+  mask-image: linear-gradient(#000, transparent);
+}
+.moon {
+  position: absolute;
+  right: 17%;
+  top: 15%;
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 42% 40%, #fbf3df 0 38%, #ddd9cf 70%);
+  box-shadow:
+    0 0 60px 18px rgb(214 226 246 / 26%),
+    0 0 220px 90px rgb(120 158 208 / 20%);
+}
+.far,
+.near {
+  position: absolute;
+  left: 0;
+  width: 200%;
+}
+.far {
+  bottom: 18%;
+  height: 44%;
+  fill: #14273d;
+  animation: by 150s linear infinite;
+}
+.near {
+  bottom: 9%;
+  height: 25%;
+  fill: #081019;
+  animation: by 34s linear infinite;
+}
+.snow {
+  position: absolute;
+  inset: -30% -30% 0 0;
+  pointer-events: none;
+  opacity: 0.55;
+  background-image:
+    radial-gradient(1.6px 1.6px at 30px 40px, #e6efff, transparent),
+    radial-gradient(1.2px 1.2px at 132px 148px, #c4d3ec, transparent),
+    radial-gradient(2.2px 2.2px at 214px 70px, #f2f6ff, transparent),
+    radial-gradient(1.3px 1.3px at 78px 226px, #cfdcf2, transparent),
+    radial-gradient(1.8px 1.8px at 262px 250px, #dfe9fb, transparent);
+  background-size: 300px 300px;
+  animation: snow 9s linear infinite;
+}
+
+/* ---- the name of it, where the film has it, so that it stays put when the night goes real */
+.title {
+  position: absolute;
+  z-index: 3;
+  left: 7%;
+  top: 20%;
+  text-align: left;
+  text-shadow: 0 2px 24px rgb(2 6 16 / 70%);
+  animation: arrive 1.4s 0.1s ease-out both;
+}
+.name {
+  display: block;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 62px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.line2 {
+  display: block;
+  margin-top: 14px;
+  font-size: 16px;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: #d9b275;
+}
+
+/* ---- the line, and how far along it the train has come */
+.way {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  bottom: 20.2%;
+}
+.ride {
+  position: relative;
+  height: 60px;
+  transition: transform 0.7s cubic-bezier(0.25, 0.6, 0.35, 1);
+}
+.engine {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  width: 470px;
+  height: 60px;
+  overflow: visible;
+}
+.steel {
+  fill: #03060b;
+  stroke: #33485f;
+  stroke-width: 0.6;
+}
+.line {
+  fill: #b9863f;
+}
+.pane {
+  fill: #ffbd6b;
+  animation: lamps 7s ease-in-out infinite;
+}
+.lamp {
+  fill: #fff2d2;
+}
+.beam {
+  position: absolute;
+  left: calc(100% - 20px);
+  bottom: 2px;
+  width: 360px;
+  height: 54px;
+  background: linear-gradient(90deg, rgb(255 232 184 / 46%), transparent);
+  clip-path: polygon(0 46%, 100% 0, 100% 100%, 0 56%);
+}
+.smoke {
+  position: absolute;
+  right: 48px;
+  bottom: 48px;
+}
+.smoke i {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -34px -22px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(176 200 226 / 46%), transparent 68%);
+  animation: puff 4.2s linear infinite;
+}
+.rail,
+.done {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 60px;
+  height: 2px;
+}
+.rail {
+  background: rgb(150 176 206 / 26%);
+}
+.done {
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, rgb(217 178 117 / 0%), #d9b275 60%, #ffe2ab);
+  transition: transform 0.7s cubic-bezier(0.25, 0.6, 0.35, 1);
+}
+.said {
+  position: absolute;
+  top: 82px;
+  left: 7%;
+  right: 7%;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 17px;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: #d9b275;
+}
+/* The viewer's own cards and chips stand where the words were. */
+.behind .said span:first-child {
+  visibility: hidden;
+}
+.said [role="progressbar"] {
+  font-size: 32px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  color: #f3e6cc;
+}
+
+/* ---- the film: the drawing gives way to it, and the bars open as the camera sits down */
+.screen[data-phase="film"] .dark,
+.screen[data-phase="film"] .snow {
+  animation: leave 1.5s ease-in-out forwards;
+}
+.screen[data-phase="film"] .way {
+  animation: leave 0.7s ease-in forwards;
+}
+.screen[data-phase="film"] .title {
+  animation: title-away 1.6s 3s ease-in-out forwards;
+}
+.screen[data-phase="film"]::before {
+  animation: open-up 1.7s 10s cubic-bezier(0.6, 0, 0.3, 1) forwards;
+}
+.screen[data-phase="film"]::after {
+  animation: open-down 1.7s 10s cubic-bezier(0.6, 0, 0.3, 1) forwards;
+}
+.past {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.skip {
+  position: absolute;
+  right: 3.4%;
+  bottom: 3.8%;
+  font-size: 13px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  opacity: 0.66;
+}
+.past:focus-visible .skip {
+  opacity: 1;
+  text-decoration: underline;
+}
+
+/* ---- left early: a blink of dark while the camera changes places, then the table */
+.screen[data-cut] .night,
+.screen[data-cut] .snow,
+.screen[data-cut] .way,
+.screen[data-cut] .title {
+  display: none;
+}
+.screen[data-phase="dip"] .dark {
+  animation: arrive 0.2s ease-in both;
+}
+.screen[data-phase="in"] {
+  pointer-events: none;
+  animation: leave 0.75s ease-out forwards;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes title-away {
+  to {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@keyframes by {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes snow {
+  to {
+    transform: translate(-300px, 300px);
+  }
+}
+@keyframes lamps {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+@keyframes puff {
+  from {
+    transform: translate(0, 0) scale(0.3);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  to {
+    transform: translate(-210px, -62px) scale(2.3);
+    opacity: 0;
+  }
+}
+@keyframes open-up {
+  to {
+    transform: translateY(-101%);
+  }
+}
+@keyframes open-down {
+  to {
+    transform: translateY(101%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .far,
+  .near,
+  .snow,
+  .pane,
+  .smoke i {
+    animation: none;
+  }
+  .smoke {
+    display: none;
+  }
+}
+
+/* ---- the table's own controls, painted once before they are wanted. Not hidden: what is hidden is not painted. */
+.controls {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0.01;
+  pointer-events: none;
+}
+
+.place {
+  position: absolute;
+}
+
+.told {
+  position: absolute;
+  inset-block: 0;
+  width: 100%;
+}
