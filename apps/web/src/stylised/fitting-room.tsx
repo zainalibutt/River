@@ -1,17 +1,23 @@
 'use client'
 
-import { Environment, Lightformer } from '@react-three/drei'
+import { Environment, Lightformer, useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { type RefObject, useEffect, useMemo, useRef } from 'react'
+import { type RefObject, useCallback, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { block, grain, plain, rod } from './carriage'
+import { STYLISED_CAST } from './cast'
 import { Character, type Clock } from './character'
+import { makeCoin, perform, rigOf } from './emote-body'
+import { type Doing, doingAt, roundAt } from './emotes'
+import { CHAIN, layChain, SWAYS } from './fitting-extras'
+import { supply } from './fitting-pictures'
+import { ready } from './fitting-ready'
 import { FACE, LAMP } from './light'
-import type { Look as Glance, Manner, Stand } from './motion'
+import type { Look as Glance, Manner, Pose, Stand } from './motion'
 import { carpetTexture, countryMaterial, haloTexture, woodTexture } from './surfaces'
-import { JACKETS, type Wardrobe } from './wardrobe'
+import { BUILDS, JACKETS, type Wardrobe } from './wardrobe'
 
 /**
  * The dressing compartment, two doors down from the table: a carpeted step, a triple glass with bulbs
@@ -21,7 +27,11 @@ import { JACKETS, type Wardrobe } from './wardrobe'
 /** What the camera has come in to look at. */
 export type Focus = 'whole' | 'face' | 'chest'
 const SHOTS: Record<Focus, { at: THREE.Vector3; aim: THREE.Vector3; fov: number }> = {
-  whole: { at: new THREE.Vector3(0.5, 1.28, 4.35), aim: new THREE.Vector3(0.56, 1.0, 0), fov: 30 },
+  whole: {
+    at: new THREE.Vector3(0.5, 1.3, 4.35),
+    aim: new THREE.Vector3(0.56, 1.05, 0),
+    fov: 31.5,
+  },
   chest: { at: new THREE.Vector3(0.2, 1.55, 2.35), aim: new THREE.Vector3(0.3, 1.42, 0), fov: 28 },
   face: { at: new THREE.Vector3(0.12, 1.72, 1.75), aim: new THREE.Vector3(0.2, 1.7, 0), fov: 25 },
 }
@@ -247,17 +257,182 @@ function useGlass() {
   return glass
 }
 
+/**
+ * Lights the room before anybody is let in. Everything in it is got ready to be drawn, both straight and in
+ * the glass, while the page goes on answering; drawn cold, all of that would be one long stop.
+ */
+function Opening({ glass, onReady }: { glass: readonly Reflector[]; onReady: () => void }) {
+  const state = useRef({ frames: 0, ready: false })
+  // Somebody may leave before it is ready, and there is then nothing left to draw it with.
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+    }
+  }, [])
+  useFrame(({ gl, scene, camera }) => {
+    const now = state.current
+    if (now.ready) {
+      gl.render(scene, camera)
+      return
+    }
+    // The light the room is in is itself drawn in the first frame or two.
+    if (++now.frames !== 3) return
+    const target = glass[0]?.getRenderTarget() ?? null
+    const before = gl.getRenderTarget()
+    gl.setRenderTarget(target)
+    gl.compile(scene, camera)
+    gl.setRenderTarget(null)
+    gl.compile(scene, camera)
+    gl.setRenderTarget(before)
+    void ready(gl).then(() => {
+      if (!here.current) return
+      now.ready = true
+      gl.render(scene, camera)
+      onReady()
+    })
+  }, 1)
+  return null
+}
+
+/** A thing on a string: how fast it swings, how soon it stops, and how far it will go. */
+const SWING = {
+  chain: { pull: 62, stop: 3.4, far: 0.034 },
+  ear: { pull: 130, stop: 4.2, far: 0.55 },
+}
+
+/**
+ * Everything that comes after the body has been posed for a frame: what is being done in front of the
+ * glass, and what hangs off somebody and is left behind when they move. Mounted after the body and with
+ * it, so that it is always asked after it.
+ */
+function Moved({
+  id,
+  figure,
+  clock,
+  pose,
+  doing,
+}: {
+  id: Wardrobe['build']
+  figure: RefObject<THREE.Group | null>
+  clock: RefObject<Clock>
+  pose: RefObject<Pose | null>
+  doing: RefObject<readonly Doing[]>
+}) {
+  const { scene } = useGLTF(STYLISED_CAST[id].asset)
+  useEffect(() => supply(id, scene), [id, scene])
+  const coin = useMemo(() => {
+    const piece = new THREE.Mesh(
+      makeCoin(),
+      new THREE.MeshStandardMaterial({ color: '#f0c05a', emissive: '#7a4e10', emissiveIntensity: 0.5, metalness: 0.85, roughness: 0.3, flatShading: true }), // biome-ignore format: one thing
+    )
+    piece.visible = false
+    piece.frustumCulled = false
+    return piece
+  }, [])
+  useEffect(
+    () => () => {
+      coin.removeFromParent()
+      coin.geometry.dispose()
+      coin.material.dispose()
+    },
+    [coin],
+  )
+  const made = useRef<{ body: THREE.Object3D; rig: ReturnType<typeof rigOf> } | null>(null)
+  const swing = useRef({
+    was: null as THREE.Vector3 | null,
+    speed: new THREE.Vector3(),
+    chain: { at: new THREE.Vector3(), v: new THREE.Vector3() },
+    ear: { at: new THREE.Vector3(), v: new THREE.Vector3() },
+  })
+  const room = useMemo(
+    () => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), push: new THREE.Vector3(), turn: new THREE.Quaternion() }), // biome-ignore format: one thing
+    [],
+  )
+  useFrame((_, dt) => {
+    const root = figure.current?.getObjectByName('root')
+    const body = root?.parent
+    if (root === undefined || body === null || body === undefined || pose.current === null) return
+    if (made.current?.body !== body) {
+      made.current = { body, rig: rigOf(body, scene) }
+      root.add(coin)
+    }
+    const { rig } = made.current
+    perform(rig, pose.current, doing.current, clock.current.now, coin)
+    // The skirts of a coat are cut from the same cloth as the rest of it.
+    for (const part of rig.bones.get('pelvis')?.children ?? []) {
+      const mesh = part as THREE.Mesh
+      const cloth = mesh.isMesh ? mesh.geometry.userData.cloth : undefined
+      if (cloth !== undefined && mesh.material !== cloth) mesh.material = cloth
+    }
+    // What hangs is pushed by the head being taken out from over it, and by the train.
+    body.updateMatrixWorld(true)
+    const now = swing.current
+    const head = rig.bones.get('head')
+    if (head === undefined) return
+    const step = Math.min(dt, 0.05)
+    head.getWorldPosition(room.a).add(room.b.set(0, 0.1, 0.12).applyQuaternion(head.getWorldQuaternion(room.turn))) // biome-ignore format: one sum
+    now.was ??= room.a.clone()
+    if (step > 0) {
+      room.b.subVectors(room.a, now.was).divideScalar(step).clampLength(0, 3)
+      room.push.subVectors(room.b, now.speed).multiplyScalar(-1)
+      now.speed.copy(room.b)
+    }
+    now.was.copy(room.a)
+    const t = clock.current.now
+    const rock = 0.055 * Math.sin(t * 2.3) + 0.04 * Math.sin(t * 3.7 + 1)
+    for (const [what, scale] of [
+      ['chain', 0.42],
+      ['ear', 5.5],
+    ] as const) {
+      // biome-ignore format: a pair
+      const { pull, stop, far } = SWING[what]
+      const { at, v } = now[what]
+      v.addScaledVector(room.push.setY(0), scale)
+      v.x += rock * step * scale * 2.4
+      // In short steps, or a slow frame would throw it.
+      for (let i = 0; i < 4; i++) {
+        v.addScaledVector(at, (-pull * step) / 4).multiplyScalar(Math.exp((-stop * step) / 4))
+        at.addScaledVector(v, step / 4).clampLength(0, far)
+      }
+    }
+    body.getWorldQuaternion(room.turn).invert()
+    body.traverse((node) => {
+      if (node.name === CHAIN) {
+        const chain = node as THREE.InstancedMesh
+        chain.userData.driven = true
+        layChain(chain, room.push.copy(now.chain.at).applyQuaternion(room.turn))
+      } else if (node.name === SWAYS) {
+        // Straight down, whichever way the head is held, and then whatever it is swinging by.
+        const holder = node.parent as THREE.Object3D
+        holder.getWorldQuaternion(room.turn).invert()
+        room.push.set(-now.ear.at.x, -1, -now.ear.at.z).applyQuaternion(room.turn).normalize()
+        node.quaternion.setFromUnitVectors(DOWN, room.push)
+      }
+    })
+  })
+  return null
+}
+const DOWN = new THREE.Vector3(0, -1, 0)
+
 export function FittingRoom({
+  onReady,
   worn,
   focus,
   turn,
   clock,
+  doing,
 }: {
+  /** Once it can be seen. */
+  onReady: () => void
   worn: Wardrobe
   focus: Focus
   /** How far round the viewer has turned them, in radians. */
   turn: RefObject<number>
   clock: RefObject<Clock>
+  /** What they have been asked to do, or have done of themselves, and when. */
+  doing: RefObject<readonly Doing[]>
 }) {
   const made = useMemo(() => {
     const wood = woodTexture('#5a3620', '#241008', 3)
@@ -285,9 +460,13 @@ export function FittingRoom({
   const glass = useGlass()
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const figure = useRef<THREE.Group>(null)
-  const seen = useRef({ at: SHOTS.whole.at.clone(), aim: SHOTS.whole.aim.clone(), fov: 30, turn: turn.current }) // biome-ignore format: one thing
+  const seen = useRef({ at: SHOTS.whole.at.clone(), aim: SHOTS.whole.aim.clone(), fov: 30, turn: turn.current, round: 0, back: false }) // biome-ignore format: one thing
   const eyes = useMemo<Glance>(() => ({ at: -1e6, yaw: 0, pitch: 0 }), [])
   const looks = useMemo(() => [eyes], [eyes])
+  const pose = useRef<Pose | null>(null)
+  const posed = useCallback((now: Pose) => {
+    pose.current = now
+  }, [])
   useFrame((_, dt) => {
     const step = Math.min(dt, 0.1)
     clock.current.now += step
@@ -298,17 +477,29 @@ export function FittingRoom({
     now.at.lerp(to.at, 1 - Math.exp(-step * 3.4))
     now.aim.lerp(to.aim, 1 - Math.exp(-step * 3.4))
     now.fov += (to.fov - now.fov) * (1 - Math.exp(-step * 3.4))
-    now.turn += (turn.current - now.turn) * (1 - Math.exp(-step * 9))
+    const told = doing.current.filter(({ until }) => until === undefined)
+    const round = roundAt(doingAt(told, clock.current.now))
+    // Left off half way round, the step is wherever it had got to, and goes home from there no faster than it came.
+    if (round === 0 && now.round !== 0) {
+      now.turn += Math.atan2(Math.sin(now.round), Math.cos(now.round))
+      now.back = true
+    }
+    now.round = round
+    const left = turn.current - now.turn
+    const by = left * (1 - Math.exp(-step * 9))
+    now.turn += now.back ? Math.max(-2.2 * step, Math.min(2.2 * step, by)) : by
+    if (Math.abs(left) < 0.02) now.back = false
     camera.position.copy(now.at)
     camera.fov = now.fov
     camera.near = 0.1
     camera.far = 60
     camera.lookAt(now.aim)
     camera.updateProjectionMatrix()
-    if (figure.current !== null) figure.current.rotation.y = now.turn
+    const facing = now.turn + round
+    if (figure.current !== null) figure.current.rotation.y = facing
     // They keep an eye on whoever is looking, as far round as a neck goes.
-    const round = Math.atan2(Math.sin(now.turn), Math.cos(now.turn))
-    const far = Math.abs(round) > 1.6 ? 0 : -Math.max(-FOLLOWS, Math.min(FOLLOWS, round))
+    const away = Math.atan2(Math.sin(facing), Math.cos(facing))
+    const far = Math.abs(away) > 1.6 ? 0 : -Math.max(-FOLLOWS, Math.min(FOLLOWS, away))
     const wanted = (far * 180) / Math.PI
     eyes.yaw += (wanted - eyes.yaw) * (1 - Math.exp(-step * 5))
     FACE.value = 0.92
@@ -316,6 +507,7 @@ export function FittingRoom({
   }, -1)
   return (
     <>
+      <Opening glass={glass} onReady={onReady} />
       <color attach="background" args={['#0b0708']} />
       <Environment frames={1} resolution={128}>
         <Lightformer position={[0, 1.6, -3]} scale={[3, 3, 1]} intensity={1.6} color="#ffbf80" />
@@ -445,9 +637,19 @@ export function FittingRoom({
           manner={AT_THE_GLASS}
           worn={worn}
           upright
+          onPose={posed}
+        />
+        <Moved
+          key={`${worn.build} moved`}
+          id={worn.build}
+          figure={figure}
+          clock={clock}
+          pose={pose}
+          doing={doing}
         />
       </group>
     </>
   )
 }
 const NOTHING: readonly never[] = []
+for (const build of BUILDS) useGLTF.preload(STYLISED_CAST[build].asset)

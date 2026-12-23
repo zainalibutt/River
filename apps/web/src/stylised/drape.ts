@@ -7,6 +7,7 @@
  */
 
 import * as THREE from 'three'
+import { clothOf } from './fitting-cloth'
 import type { Wardrobe } from './wardrobe'
 import { JACKETS } from './wardrobe'
 
@@ -39,10 +40,10 @@ function girth(body: THREE.Object3D, hip: THREE.Vector3Like): number[] {
   body.traverse((node) => {
     const mesh = node as THREE.SkinnedMesh
     if (!mesh.isSkinnedMesh || !mesh.name.endsWith('_body')) return
-    const [points, index] = [mesh.geometry.getAttribute('position'), mesh.geometry.index]
-    if (index === null) return
-    for (let i = 0; i < index.count; i++) {
-      at.fromBufferAttribute(points as THREE.BufferAttribute, index.getX(i)).sub(hip)
+    const points = mesh.geometry.getAttribute('position')
+    // Everything they have on, whether it is drawn with the body or by itself.
+    for (const i of (mesh.userData.worn ?? []) as readonly number[]) {
+      at.fromBufferAttribute(points as THREE.BufferAttribute, i).sub(hip)
       if (at.y < 0.035 || at.y > 0.13 || Math.abs(at.x) > 0.24 || Math.abs(at.z) > 0.24) continue
       const k = Math.round((Math.atan2(at.x, at.z) / (Math.PI * 2)) * ROUND + ROUND) % ROUND
       out[k] = Math.max(out[k] ?? 0, Math.hypot(at.x, at.z))
@@ -90,6 +91,8 @@ export function drape(
   }
   const [wide, tall] = [cut.folds > 0 ? 88 : 40, cut.folds > 0 ? 18 : 9]
   const points: THREE.Vector3[] = []
+  /** Where each is on the cloth it is cut from: round, and up from the floor of the pose it was made in. */
+  const laid: [number, number][] = []
   for (let r = 0; r <= tall; r++) {
     const v = r / tall
     const y = TOP + (cut.to - TOP) * v
@@ -107,15 +110,23 @@ export function drape(
       const reach =
         Math.max(hang, y < 0 ? under : hang + (under - hang) * (1 - y / TOP)) * (1 + fold)
       points.push(new THREE.Vector3(Math.sin(a) * reach, y + lift, Math.cos(a) * reach - train))
+      laid.push([(a > Math.PI ? a - Math.PI * 2 : a) * 0.15, y + hip.y])
     }
   }
   const row = wide + 1
   const corners: THREE.Vector3[] = []
+  const uv: number[] = []
   for (let r = 0; r < tall; r++)
     for (let c = 0; c < wide; c++) {
       const [p, q, s, t] = [r * row + c, r * row + c + 1, (r + 1) * row + c, (r + 1) * row + c + 1]
       // Both faces of the cloth: it can be seen into.
-      for (const k of [p, s, q, q, s, t, p, q, s, q, t, s]) corners.push(points[k] as THREE.Vector3)
+      const first = laid[p]?.[0] ?? 0
+      for (const k of [p, s, q, q, s, t, p, q, s, q, t, s]) {
+        corners.push(points[k] as THREE.Vector3)
+        const [round, up] = laid[k] ?? [0, 0]
+        // The join is down the back, where a coat has one.
+        uv.push(round + (first - round > 0.4 ? Math.PI * 0.3 : 0), up)
+      }
     }
   const made = new THREE.BufferGeometry().setFromPoints(corners)
   made.computeVertexNormals()
@@ -127,5 +138,8 @@ export function drape(
   }
   made.setAttribute('color', new THREE.BufferAttribute(colours, 3))
   made.setAttribute('finish', new THREE.BufferAttribute(finish, 2))
+  made.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  if (worn.weave !== 'plain')
+    made.userData.cloth = clothOf(worn.weave, JACKETS[worn.jacket]?.jacket ?? '#16171d')
   return made
 }
