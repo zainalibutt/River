@@ -1014,7 +1014,7 @@ describe('the sound', () => {
     expect(score(DEMO_HAND)).toEqual(a)
     for (let i = 1; i < a.length; i++)
       expect(a[i]?.at ?? 0).toBeGreaterThanOrEqual(a[i - 1]?.at ?? 0)
-    expect(a.some((hit) => hit.effect === 'card_deal')).toBe(true)
+    expect(a.some((hit) => hit.effect === 'made:land')).toBe(true)
     expect(a.some((hit) => hit.effect === 'pot_push')).toBe(true)
   })
 
@@ -1055,12 +1055,15 @@ describe('what players idly do', () => {
     for (const id of CAST_IDS) {
       const { manner } = STYLISED_CAST[id]
       let last = poseAt(manner, beats, [], 0)
+      // Asked once for each of them: the question costs more than the pose.
+      let [most, when] = [0, 0]
       for (let t = 1 / 120; t < 120; t += 1 / 120) {
         const pose = poseAt(manner, beats, [], t)
         const moved = Math.hypot(pose.rx - last.rx, pose.ry - last.ry, pose.rz - last.rz)
-        expect(moved, `${id} at ${t.toFixed(2)}`).toBeLessThan(0.03)
+        if (!(moved <= most || Number.isNaN(most))) [most, when] = [moved, t]
         last = pose
       }
+      expect(most, `${id} at ${when.toFixed(2)}`).toBeLessThan(0.03)
     }
   })
 

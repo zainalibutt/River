@@ -1,17 +1,26 @@
 'use client'
 
-import { type RefObject, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useFrame } from '@react-three/fiber'
+import {
+  memo,
+  type RefObject,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import * as THREE from 'three'
-import { STYLISED_CAST } from './cast'
-import { Character, type Clock, type Grip, type Lit } from './character'
+import { Character, type Clock, type Grip } from './character'
+import { type Coming, chairAt, type Door, doorAt, seatedAt, type Walk, walkOf } from './coming'
+import { useCompany, useManners } from './coming-table'
 import { dealerBeats } from './dealing'
 import { deciding } from './director'
 import type { TableState } from './live'
-import { breathedOut } from './motion'
 import { Cards, Chips, CONDUCTOR, type Hands, pushAt } from './pieces'
 import { dealerSees, ghostLooks, salute } from './secret'
 import { Secret } from './secret-train'
-import { HeldSmoke } from './smoke'
 import {
   banter,
   beatsFor,
@@ -24,6 +33,7 @@ import {
   SEATS,
   standsFor,
 } from './stage'
+import { Memory } from './told'
 import { type Mood, Train } from './train'
 import { onWear, PLAIN, wardrobe } from './wardrobe'
 
@@ -33,8 +43,15 @@ function Player({
   clock,
   hands,
   secret,
+  walks,
+  fades,
+  leaving,
 }: {
   place: number
+  /** Everybody's comings and goings. */
+  walks: readonly Walk[]
+  fades: boolean
+  leaving: boolean
   secret: number | null
   state: TableState
   clock: RefObject<Clock>
@@ -54,47 +71,51 @@ function Player({
     hands.set(place, hand)
     return () => void hands.delete(place)
   }, [hands, place, hand])
-  const acts = useMemo(() => {
+  // Nothing on the felt waits for the hand of somebody who is not in their chair.
+  useFrame(() => {
+    const there = seatedAt(walks, place, clock.current.now)
+    if (there !== hands.has(place)) {
+      if (there) hands.set(place, hand)
+      else hands.delete(place)
+    }
+  }, -1)
+  const all = useMemo(() => {
     const all = [...state.past, ...state.hand]
     return [...all, ...banter(all)].sort((a, b) => a.at - b.at)
   }, [state.past, state.hand])
-  const beats = useMemo(() => beatsFor(place, acts), [place, acts])
+  const [memory] = useState(() => new Memory())
+  const { acts, stands: up, greets, sees, cut } = useManners(place, walks, all)
+  const { beats, stands } = useMemo(() => {
+    const news = {
+      beats: cut([...beatsFor(place, acts), ...greets].sort((a, b) => a.at - b.at)),
+      stands: [...up, ...standsFor(place, acts)],
+    }
+    return memory.take(news, clock.current.now)
+  }, [place, acts, greets, cut, up, clock, memory])
   const looks = useMemo(() => {
-    const theirs = looksFor(place, acts)
+    const theirs = sees(looksFor(place, acts))
     return secret === null ? theirs : ghostLooks(place, acts, theirs, secret)
-  }, [place, acts, secret])
-  const stands = useMemo(() => standsFor(place, acts), [place, acts])
-  const push = useMemo(() => (t: number) => pushAt(state.hand, place, t), [state.hand, place])
-  const manner = STYLISED_CAST[seat?.id ?? 'sato'].manner
-  const smokes = place !== HERO && seat !== undefined && STYLISED_CAST[seat.id].drink === 'cigar'
-  const lit = useMemo<Lit>(() => ({ at: new THREE.Vector3(), mouth: new THREE.Vector3() }), [])
+  }, [place, acts, secret, sees])
+  const push = useMemo(() => (t: number) => pushAt(acts, place, t), [acts, place])
   if (seat === undefined) return null
-  const burning = smokes && seat.drink !== null
   return (
-    <>
-      <Character
-        id={seat.id}
-        position={[seat.x, 0, seat.z]}
-        facing={seat.facing}
-        clock={clock}
-        beats={beats}
-        looks={looks}
-        stands={stands}
-        hand={hand}
-        push={push}
-        drinkAt={seat.drink}
-        worn={place === HERO ? worn : undefined}
-        lit={burning ? lit : undefined}
-      />
-      {burning ? (
-        <HeldSmoke
-          lit={lit}
-          clock={clock}
-          facing={seat.facing + 0.5}
-          since={(t) => breathedOut(manner, beats, stands, t)}
-        />
-      ) : null}
-    </>
+    <Character
+      id={seat.id}
+      position={[seat.x, 0, seat.z]}
+      facing={seat.facing}
+      clock={clock}
+      beats={beats}
+      looks={looks}
+      stands={stands}
+      hand={hand}
+      push={push}
+      drinkAt={seat.drink}
+      worn={place === HERO ? worn : undefined}
+      walks={walks}
+      seat={place}
+      fades={fades}
+      leaving={leaving}
+    />
   )
 }
 
@@ -145,16 +166,39 @@ function Conductor({
   )
 }
 
+/** Put beside somebody who has to be fetched: says so once they are in their chair. */
+function Seated({
+  place,
+  onSeated,
+}: {
+  place: number
+  onSeated: (place: number) => (() => void) | undefined
+}) {
+  useEffect(() => onSeated(place), [place, onSeated])
+  return null
+}
+
 /** The whole room with a hand in it, whoever is telling it what happened. */
-export function NightTable({
-  state,
+export const NightTable = memo(function NightTable({
+  state: told,
   clock,
   occupied = [...SEATS.map((seat) => seat.index), HERO],
   mood,
   secret: called = null,
+  onSeated,
+  watched = false,
+  still = false,
+  comings,
 }: {
+  /** Whether anybody who takes a seat from now on is seen to come in, and still, whether they only appear. */
+  watched?: boolean
+  still?: boolean
+  /** The same known beforehand, for a bench. */
+  comings?: readonly Coming[] | undefined
   state: TableState
   clock: RefObject<Clock>
+  /** Told of each place as whoever sits there arrives, the conductor's among them. */
+  onSeated?: ((place: number) => void) | undefined
   occupied?: readonly number[]
   mood?: RefObject<Mood> | undefined
   /** When the other train comes, for a bench that wants to see it at a known time. */
@@ -162,26 +206,63 @@ export function NightTable({
 }) {
   const [secret, setSecret] = useState(called)
   const hands = useMemo<Hands>(() => new Map(), [])
+  const { walks, present, fading, state, onBody } = useCompany(
+    occupied,
+    told,
+    clock,
+    watched && !still,
+    comings,
+    watched && still,
+  )
+  const say = useCallback((place: number) => void onSeated?.(place), [onSeated])
   const calm = useMemo(() => deciding([...state.past, ...state.hand]), [state.past, state.hand])
   /** How far each chair has been pushed back by somebody getting out of it. */
-  const back = useMemo(() => risenAt([...state.past, ...state.hand]), [state.past, state.hand])
+  const back = useMemo(
+    () =>
+      risenAt(
+        [...state.past, ...state.hand].filter(
+          (act) => !('seat' in act) || seatedAt(walks, act.seat, act.at),
+        ),
+      ),
+    [state.past, state.hand, walks],
+  )
+  const drawn = useMemo(
+    () => (place: number, t: number) => {
+      const walk = walkOf(walks, place, t)
+      return walk === undefined ? null : chairAt(walk, t)
+    },
+    [walks],
+  )
+  const doors = useMemo(() => (door: Door, t: number) => doorAt(walks, door, t), [walks])
   return (
     <>
-      <Train clock={clock} mood={mood} back={back} />
+      <Train clock={clock} mood={mood} back={back} drawn={drawn} doors={doors} secret={secret} />
       <Secret clock={clock} mood={mood} start={secret} calm={calm} onCall={setSecret} />
-      {occupied.map((place) =>
+      {present.map((place) =>
         place <= HERO ? (
           // Somebody still being fetched leaves an empty chair, not an empty room.
           <Suspense key={place} fallback={null}>
-            <Player place={place} state={state} clock={clock} hands={hands} secret={secret} />
+            <Player
+              place={place}
+              state={state}
+              clock={clock}
+              hands={hands}
+              secret={secret}
+              walks={walks}
+              fades={still && watched}
+              leaving={fading.includes(place)}
+            />
+            <Seated place={place} onSeated={onBody} />
+            {onSeated ? <Seated place={place} onSeated={say} /> : null}
           </Suspense>
         ) : null,
       )}
       <Suspense fallback={null}>
         <Conductor state={state} clock={clock} hands={hands} secret={secret} />
+        {onSeated ? <Seated place={CONDUCTOR} onSeated={say} /> : null}
       </Suspense>
       <Chips state={state} clock={clock} hands={hands} />
       <Cards state={state} clock={clock} hands={hands} />
     </>
   )
-}
+})

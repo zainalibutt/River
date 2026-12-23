@@ -283,12 +283,12 @@ export const DEMO_HAND: readonly Act[] = [
   { at: 0.2, kind: 'bet', seat: 4, amount: 50 },
   { at: 0.5, kind: 'bet', seat: 5, amount: 100 },
   { at: 1.6, kind: 'deal' },
-  { at: 3.9, kind: 'look', seat: HERO, until: 5.4 },
-  { at: 5.2, kind: 'mood', seat: 1, gesture: 'peek' },
-  { at: 5.5, kind: 'mood', seat: 3, gesture: 'peek' },
-  { at: 6.1, kind: 'mood', seat: 2, gesture: 'peek' },
-  { at: 6.9, kind: 'mood', seat: 0, gesture: 'peek' },
-  { at: 7.4, kind: 'mood', seat: 4, gesture: 'peek' },
+  { at: 5, kind: 'look', seat: HERO, until: 6.4 },
+  { at: 5.3, kind: 'mood', seat: 4, gesture: 'peek' },
+  { at: 6.3, kind: 'mood', seat: 0, gesture: 'peek' },
+  { at: 6.6, kind: 'mood', seat: 1, gesture: 'peek' },
+  { at: 7.0, kind: 'mood', seat: 3, gesture: 'peek' },
+  { at: 7.4, kind: 'mood', seat: 2, gesture: 'peek' },
   { at: 8.0, kind: 'mood', seat: 5, gesture: 'peek' },
   { at: 6.6, kind: 'turn', seat: HERO },
   { at: 8.2, kind: 'bet', seat: HERO, amount: 100 },
@@ -308,11 +308,11 @@ export const DEMO_HAND: readonly Act[] = [
   { at: 26.8, kind: 'bet', seat: HERO, amount: 200 },
   { at: 28.4, kind: 'gather' },
   { at: 29.6, kind: 'board', from: 0, count: 3 },
-  { at: 31.9, kind: 'turn', seat: HERO },
-  { at: 32.5, kind: 'check', seat: HERO },
-  { at: 32.7, kind: 'turn', seat: 1 },
-  { at: 33.2, kind: 'check', seat: 1 },
-  { at: 34.0, kind: 'turn', seat: 2 },
+  { at: 32.7, kind: 'turn', seat: HERO },
+  { at: 33.3, kind: 'check', seat: HERO },
+  { at: 33.5, kind: 'turn', seat: 1 },
+  { at: 34, kind: 'check', seat: 1 },
+  { at: 34.3, kind: 'turn', seat: 2 },
   { at: 35.4, kind: 'bet', seat: 2, amount: 750 },
   { at: 37.8, kind: 'turn', seat: 3 },
   { at: 38.4, kind: 'bet', seat: 3, amount: 750 },
@@ -323,7 +323,7 @@ export const DEMO_HAND: readonly Act[] = [
   { at: 45.6, kind: 'fold', seat: 1 },
   { at: 47.8, kind: 'gather' },
   { at: 49.2, kind: 'board', from: 3, count: 1 },
-  { at: 51.2, kind: 'turn', seat: 2 },
+  { at: 51.5, kind: 'turn', seat: 2 },
   { at: 52.6, kind: 'check', seat: 2 },
   { at: 54.2, kind: 'turn', seat: 3 },
   { at: 55.8, kind: 'allin', seat: 3, amount: 8700 },
@@ -377,7 +377,20 @@ export function contact(act: Act): { grip: number; release: number } {
   return { grip: act.at, release: act.at + 0.8 }
 }
 
-/** He watches whoever is to act, and the board when it comes. */
+/** When the cards on the table are drawn in after a hand, or null while nobody has won it. */
+export function drawnInAt(hand: readonly Act[]): number | null {
+  const deal = hand.findLast((act) => act.kind === 'deal')
+  const wins = hand.filter(
+    (act) => act.kind === 'win' && act.at >= (deal?.at ?? Number.NEGATIVE_INFINITY),
+  )
+  const first = wins[0]
+  if (first === undefined) return null
+  // Not before the pot is where it is going; and if cards were shown, not before they have been read.
+  const read = hand.some((act) => act.kind === 'reveal' && act.at <= first.at) ? 2.6 : 1.5
+  return Math.max(first.at + read, ...wins.map((act) => contact(act).release + 0.25))
+}
+
+/** He watches whoever is to act, the board when it comes, and his own hands when they are full. */
 export function dealerLooks(hand: readonly Act[]): Look[] {
   const looks: Look[] = [{ at: -1, yaw: 0, pitch: 8 }]
   const toward = (at: number, point: Spot) => {
@@ -398,6 +411,8 @@ export function dealerLooks(hand: readonly Act[]): Look[] {
     else if (act.kind === 'gather' || act.kind === 'deal') toward(act.at, [0, FELT, -0.3])
     else if (act.kind === 'win') face(act.at + 0.2, act.seat)
   }
+  const drawn = drawnInAt(hand)
+  if (drawn !== null) toward(drawn - 0.15, [0, FELT, -0.3])
   return looks.sort((a, b) => a.at - b.at)
 }
 

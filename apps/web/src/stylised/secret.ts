@@ -7,7 +7,7 @@
  */
 
 import { type Beat, type Channel, gestureLength, type Keys, type Look, type Pose } from './motion'
-import { type Act, angleTo, DEALER, type Spot } from './stage'
+import { type Act, DEALER, HERO, HERO_AT, SEATS, type Spot } from './stage'
 
 /** Seconds from being called to the night being as it was. */
 export const LENGTH = 28
@@ -98,9 +98,43 @@ export function lightsUp(
 /** Where the other train runs: outside the far windows. */
 const LINE = -4.4
 
+/** How far round somebody looks at it, in degrees: chin on the shoulder, for whoever has their back to it. */
+const ROUND = 114
+
+/** Degrees round to somewhere along the line outside, from straight ahead of a chair. */
+function bearing(from: { x: number; z: number; facing: number }, x: number): number {
+  const turn = Math.atan2(x - from.x, LINE - from.z) - from.facing
+  return (Math.atan2(Math.sin(turn), Math.cos(turn)) * 180) / Math.PI
+}
+
 /**
- * Everybody who has nothing to do turns to see it, and turns back. Somebody the table is waiting for
- * goes on with what they were doing, and anything that happens on the felt takes a head back at once.
+ * The angle to a point beyond the glass from a chair, further round than anybody looks at the table.
+ * Whoever has to look behind them picks a shoulder and keeps to it.
+ */
+function overShoulder(from: { x: number; z: number; facing: number }, x: number, side: number) {
+  let yaw = bearing(from, x)
+  if (Math.abs(yaw) > 90 && Math.sign(yaw) !== side) yaw = side * ROUND
+  return { yaw: Math.max(-ROUND, Math.min(ROUND, yaw)), pitch: -4 }
+}
+
+/** How long somebody's own business keeps them, once they have done it. */
+const KEPT = 2.4
+/** When a seat is wanted at the table: from being asked until they have answered, and a moment after. */
+function wanted(seat: number, acts: readonly Act[]): (readonly [from: number, to: number])[] {
+  return acts
+    .filter((act) => 'seat' in act && act.seat === seat)
+    .map((act, i, own) => {
+      const next = own[i + 1]
+      if (act.kind === 'turn')
+        return [act.at, next === undefined ? Number.POSITIVE_INFINITY : next.at] as const
+      return [act.at, (act.kind === 'look' ? act.until : act.at) + KEPT] as const
+    })
+}
+
+/**
+ * Everybody who has nothing to do turns to see it, all the way round if they must, and goes on looking
+ * whatever the others do. Somebody the table is waiting for goes on with what they were doing, and looks
+ * when they have done it.
  */
 export function ghostLooks(
   seat: number,
@@ -108,20 +142,34 @@ export function ghostLooks(
   looks: readonly Look[],
   start: number,
 ): Look[] {
-  const waited = acts.findLast((act) => act.at <= start && 'seat' in act && act.seat === seat)
-  const called = acts.findLast((act) => act.kind === 'turn' && act.at <= start)
-  if (called !== undefined && 'seat' in called && called.seat === seat && waited === called)
-    return [...looks]
-  const late = ((seat * 37) % 10) * 0.09
-  const seen = (at: number, x: number): Look => ({
-    at: start + at + late,
-    ...angleTo(seat, [x, 1.5, LINE]),
-  })
-  const back = start + 17.2 + late * 1.6
+  const at = seat === HERO ? HERO_AT : SEATS[seat]
+  if (at === undefined) return [...looks]
+  const busy = wanted(seat, acts)
+  const free = (t: number) => busy.every(([from, to]) => t < from || t >= to)
+  // Whoever is facing it sees it first, and the rest turn to see what they are looking at.
+  const behind = Math.abs(bearing(at, -1.3)) > 80
+  const late = (behind ? 0.5 : 0) + ((seat * 37) % 10) * 0.07
+  const side = bearing(at, -1.3) < 0 ? -1 : 1
+  const seen = (t: number): Look => {
+    const x = Math.min(0, -2.6 + Math.max(0, t - start - 2.9) * 0.4)
+    return { at: t, ...overShoulder(at, x, side) }
+  }
+  const back = start + 17.2 + late * 1.4
+  const watching = [2.6, 6.4, 11]
+    .map((after) => start + after + late)
+    .concat(busy.map(([, to]) => to).filter((to) => to > start + 2.6 + late && to < back - 1.5))
+    .filter(free)
+  if (watching.length === 0) return [...looks]
+  const since = Math.min(...watching)
+  const kept = looks.filter((look) => look.at < since || look.at >= back || !free(look.at))
   const was = looks.findLast((look) => look.at <= back) ?? { at: 0, yaw: 0, pitch: 6 }
-  return [...looks, seen(2.9, -2.6), seen(6.4, -0.7), seen(11, 0), { ...was, at: back }].sort(
-    (a, b) => a.at - b.at,
-  )
+  // Neither round nor back in one go: a head that turns that far is seen to stop on the way.
+  const [first, last] = [seen(since), seen(back)]
+  const half = (look: Look, at: number): Look => ({ ...look, at, yaw: look.yaw * 0.5 })
+  const round = watching.map((t) => (t === since && behind ? { ...first, at: t + 0.34 } : seen(t)))
+  if (behind) round.push(half(first, since))
+  if (free(back)) round.push(...(behind ? [half(last, back)] : []), { ...was, at: back + 0.34 })
+  return [...kept, ...round].sort((a, b) => a.at - b.at)
 }
 
 /** Two fingers to the peak of a cap, a small bow, and down. */
@@ -199,14 +247,26 @@ export function salute(beats: readonly Beat[], start: number): Beat[] {
 
 /** He looks round at the glass too, unless he is in the middle of something. */
 export function dealerSees(looks: readonly Look[], start: number): Look[] {
-  const seen = (at: number, x: number): Look => {
-    const [dx, dz] = [x - DEALER.x, LINE - DEALER.z]
-    const yaw = Math.atan2(dx, dz) * (180 / Math.PI)
-    return { at: start + at, yaw: Math.max(-66, Math.min(66, yaw)), pitch: -3 }
-  }
+  // It is right behind him, and comes from his right.
+  const seen = (at: number, x: number): Look => ({
+    at: start + at,
+    ...overShoulder(DEALER, x, -1),
+  })
   const back = start + 16.6
   const was = looks.findLast((look) => look.at <= back) ?? { at: 0, yaw: 0, pitch: 8 }
-  return [...looks, seen(4.2, -2.6), { ...was, at: back }].sort((a, b) => a.at - b.at)
+  // Cards on the felt he has to look at; who is thinking about what can wait.
+  const work = looks.filter((look) => look.at > start + 3.4 && look.at < back && look.pitch > 15)
+  const again = work
+    .map((look) => look.at + 2.4)
+    .filter((at) => at < back - 1.5 && !work.some((look) => look.at < at && look.at > at - 2.3))
+  return [
+    ...looks.filter((look) => look.at <= start + 3.4 || look.at >= back || look.pitch > 15),
+    // Round in two goes, as anybody would.
+    { ...seen(3.4, -2.6), yaw: -ROUND / 2 },
+    seen(3.8, -2.6),
+    ...again.map((at) => seen(at - start, 0)),
+    { ...was, at: back },
+  ].sort((a, b) => a.at - b.at)
 }
 
 /** The lamp, near enough: the glass and the frame round it. */

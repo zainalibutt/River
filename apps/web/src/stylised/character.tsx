@@ -4,23 +4,19 @@ import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { type RefObject, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
-import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { copyBody } from './body-copy'
 import { type Drink, STYLISED_CAST, type StylisedId } from './cast'
+import type { Walk } from './coming'
+import { useFade } from './coming-fade'
+import { movingAt, planted, walkBody, walkPose } from './coming-walk'
 import { drape, HEM } from './drape'
+import { hold, holding, LIES } from './held'
+import { partFingers } from './held-hand'
 import { FACE, FACE_LIGHT, LAMP } from './light'
-import {
-  type Beat,
-  dry,
-  type Look,
-  type Manner,
-  type Pose,
-  poseAt,
-  SIP_AT,
-  type Stand,
-} from './motion'
+import { type Beat, dry, type Look, type Manner, type Pose, poseAt, type Stand } from './motion'
 import {
   CIGAR,
-  HOLD,
+  laidIn,
   makeCigar,
   makeDish,
   makeDrink,
@@ -28,7 +24,6 @@ import {
   SAUCER,
   SHARED,
   settle,
-  TIP,
 } from './props'
 import { applyPose, brace, createRig, FELT, type Push, palmOf, RAIL } from './rig'
 import { dress, type Wardrobe } from './wardrobe'
@@ -183,7 +178,6 @@ export interface CharacterProps {
   manner?: Manner | undefined
   /** What never leaves their right hand, for somebody with no table to put it on. */
   carries?: Drink | undefined
-  lit?: Lit | undefined
   /** Where their drink stands, in their own frame; null for nothing to drink. */
   drinkAt?: { x: number; z: number } | null
   /** Where the right hand holds things, filled each frame for the chips to follow. */
@@ -194,19 +188,20 @@ export interface CharacterProps {
   upright?: boolean | undefined
   /** The chips the hands are pushing at a moment, if any. */
   push?: ((t: number) => Push | null) | undefined
+  /** Everybody's comings and goings, and which of the places is theirs. */
+  walks?: readonly Walk[] | undefined
+  seat?: number | undefined
+  /** Brought softly into view, for a viewer who has asked for less movement. */
+  fades?: boolean | undefined
+  /** Whether they have given up their seat, and are to be faded out of it. */
+  leaving?: boolean | undefined
 }
 
 /**
- * A player's right hand as the chips see it: where the palm is, and how tall a pile it has to
- * keep clear beneath it. The chips write the height; the arm lifts to clear it.
+ * The hand a player acts with, as the chips see it: where the palm is, and how tall a pile it has to
+ * keep clear beneath it. The chips write the height; the arm lifts to clear it. It is the right hand,
+ * unless that has a glass or a cigar in it.
  */
-/** A cigar in somebody's hand, for the smoke to come off. */
-export interface Lit {
-  /** Its burning end, and the lips. */
-  at: THREE.Vector3
-  mouth: THREE.Vector3
-}
-
 export interface Grip {
   at: THREE.Vector3
   under: number
@@ -234,7 +229,10 @@ export function Character({
   upright = false,
   manner: own,
   carries,
-  lit,
+  walks,
+  seat,
+  fades = false,
+  leaving = false,
   drinkAt: place = BY_HAND,
 }: CharacterProps) {
   const member = STYLISED_CAST[id]
@@ -247,8 +245,8 @@ export function Character({
     [own, drinks, member.manner],
   )
   const { scene } = useGLTF(member.asset)
-  const { body, rig, drink, saucer, holder, head, mouth } = useMemo(() => {
-    const body = clone(scene)
+  const { body, rig, has, made, saucer, holder, parted } = useMemo(() => {
+    const body = copyBody(scene)
     body.traverse((node) => {
       const mesh = node as THREE.SkinnedMesh
       if (!mesh.isSkinnedMesh) return
@@ -272,16 +270,26 @@ export function Character({
       mesh.frustumCulled = false
     })
     const rig = createRig(body)
-    const head = rig.bones.get('head') ?? null
-    const mouth = MOUTH
-    const drink = drinks === undefined || smokes ? null : makeDrink(drinks)
+    const has = drinks === undefined ? null : holding(rig, drinks, id)
+    const made = drinks === undefined ? null : smokes ? makeCigar() : makeDrink(drinks, has?.ear)
+    // Something goes between two fingers that were modelled as one.
+    let parted: THREE.BufferGeometry | null = null
+    if (smokes)
+      body.traverse((node) => {
+        const mesh = node as THREE.SkinnedMesh
+        if (!mesh.isSkinnedMesh || !mesh.name.endsWith('_body')) return
+        const cut = partFingers(mesh, rig)
+        if (cut === mesh.geometry) return
+        parted = cut
+        mesh.geometry = cut
+      })
     // A saucer stays where it stands; only the cup goes to the mouth.
-    const saucer = drink?.getObjectByName(SAUCER) ?? null
-    if (saucer !== null) drink?.remove(saucer)
+    const saucer = made?.getObjectByName(SAUCER) ?? null
+    if (saucer !== null) made?.remove(saucer)
     const stands = drinks !== undefined && carries === undefined
     const holder = !stands ? null : smokes ? makeDish() : makeHolder(drinks)
-    return { body, rig, drink, saucer, holder, head, mouth }
-  }, [scene, drinks, smokes, carries, away])
+    return { body, rig, has, made, saucer, holder, parted: parted as THREE.BufferGeometry | null }
+  }, [scene, id, drinks, smokes, carries, away])
   useEffect(
     () => () => {
       // The geometry is the cache's; the skeleton, and the texture its bones are sent in, are ours.
@@ -289,11 +297,11 @@ export function Character({
         const mesh = node as THREE.SkinnedMesh
         if (!mesh.isSkinnedMesh) return
         mesh.skeleton.dispose()
-        if (DRESSED in mesh.geometry.attributes) mesh.geometry.dispose()
+        if (DRESSED in mesh.geometry.attributes || mesh.geometry === parted) mesh.geometry.dispose()
       })
       // So is the drink, made here: its geometry, and its materials but the shared glass.
-      for (const made of [drink, saucer, holder])
-        made?.traverse((node) => {
+      for (const thing of [made, saucer, holder])
+        thing?.traverse((node) => {
           const mesh = node as THREE.Mesh
           if (!mesh.isMesh) return
           mesh.geometry.dispose()
@@ -301,7 +309,7 @@ export function Character({
             if (!SHARED.has(material)) material.dispose()
         })
     },
-    [body, drink, saucer, holder],
+    [body, made, saucer, holder, parted],
   )
 
   useEffect(() => {
@@ -327,118 +335,37 @@ export function Character({
 
   const held = useMemo(
     () => ({
-      hand: new THREE.Vector3(),
-      turn: new THREE.Quaternion(),
-      along: new THREE.Vector3(),
-      back: new THREE.Vector3(),
-      rest: new THREE.Vector3(),
-      tilt: new THREE.Quaternion(),
-      side: new THREE.Vector3(),
-      foot: new THREE.Vector3(),
-      lips: new THREE.Vector3(),
-      toward: new THREE.Vector3(),
-      rim: new THREE.Vector3(),
+      /** Where it stands, or lies, when nobody has it: in the sitter's own frame. */
+      place: new THREE.Vector3(),
+      laid: new THREE.Quaternion(),
+      /** Which way the body faces, and where it is; and the way its chair does. */
+      root: new THREE.Vector3(),
+      square: new THREE.Quaternion().setFromAxisAngle(UP, facing),
+      turn: new THREE.Quaternion().setFromAxisAngle(UP, facing),
+      back: new THREE.Quaternion(),
+      thing: { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() },
+      other: new THREE.Vector3(),
+      glow: made?.getObjectByName(CIGAR.glow) as THREE.Mesh | undefined,
     }),
-    [],
+    [facing, made],
   )
-  /** The drink in the hand as the arm now is: its foot in `held.hand`, its turn in its quaternion. */
-  const grasp = (pose: Pose) => {
-    if (drink === null) return
-    const c = Math.cos(facing)
-    const d = Math.sin(facing)
-    body.updateMatrixWorld(true)
-    const arm = rig.arms.r
-    arm.hand.getWorldPosition(held.hand)
-    arm.hand.getWorldQuaternion(held.turn)
-    held.along.copy(arm.outAxis).applyQuaternion(held.turn)
-    held.back.copy(arm.backAxis).applyQuaternion(held.turn)
-    // Its axis in the curl of the fingers, a palm's thickness and its own radius off the hand,
-    // and turned about the place the fingers close, not about its foot.
-    const how = HOLD[drinks ?? 'tumbler']
-    held.hand.addScaledVector(held.along, 0.045).addScaledVector(held.back, -(how.radius + 0.013))
-    // It tips toward the mouth wherever the hand has brought it.
-    held.side.set(c, 0, -d)
-    if (head !== null && pose.tip > 0) {
-      held.lips.copy(mouth)
-      head.localToWorld(held.lips)
-      held.toward.subVectors(held.lips, held.hand).setY(0)
-      if (held.toward.lengthSq() > 1e-6) held.side.crossVectors(held.toward.normalize(), UP)
-    }
-    held.tilt.setFromAxisAngle(held.side, -pose.tip * TIP * how.tip)
-    drink.quaternion.setFromAxisAngle(UP, facing).premultiply(held.tilt)
-    held.foot.set(0, -how.grip, 0).applyQuaternion(drink.quaternion)
-    held.hand.add(held.foot)
-  }
-
-  const cigar = useMemo(() => {
-    if (!smokes) return null
-    const [first, middle] = [body.getObjectByName('index2_r'), body.getObjectByName('middle2_r')]
-    if (first === undefined || middle === undefined) return null
-    const made = makeCigar()
-    return { made, first, middle, glow: made.getObjectByName(CIGAR.glow) as THREE.Mesh }
-  }, [body, smokes])
-  useEffect(
-    () => () =>
-      cigar?.made.traverse((node) => {
-        const mesh = node as THREE.Mesh
-        if (!mesh.isMesh) return
-        mesh.geometry.dispose()
-        if (!SHARED.has(mesh.material as THREE.Material))
-          (mesh.material as THREE.Material).dispose()
-      }),
-    [cigar],
-  )
-  /** Where a drink or a dish stands: on the rail, by the chair. */
-  const standing = () => {
-    const [c, d] = [Math.cos(facing), Math.sin(facing)]
-    return held.rest.set(
-      position[0] + drinkAt.x * c + drinkAt.z * d,
-      STAND,
-      position[2] - drinkAt.x * d + drinkAt.z * c,
-    )
-  }
-
-  /** Between the first two fingers, across them, the mouth's end on the palm's side. */
-  const smoke = () => {
-    if (cigar === null) return
-    body.updateMatrixWorld(true)
-    const { made } = cigar
-    const arm = rig.arms.r
-    cigar.first.getWorldPosition(made.position)
-    cigar.middle.getWorldPosition(held.rim)
-    made.position.lerp(held.rim, 0.5)
-    arm.hand.getWorldQuaternion(held.turn)
-    held.back.copy(arm.backAxis).applyQuaternion(held.turn)
-    held.along.copy(arm.outAxis).applyQuaternion(held.turn)
-    held.back.addScaledVector(held.along, 0.35).normalize()
-    made.quaternion.setFromUnitVectors(FORWARD, held.back)
-    made.position.addScaledVector(held.back, 0.012)
-    // Kept there while the hand does something else, it is pushed up through the fingers by the felt.
-    const under = FELT + 0.004 - (made.position.y - held.back.y * CIGAR.mouth)
-    if (under > 0 && held.back.y > 0.3)
-      made.position.addScaledVector(held.back, under / held.back.y)
-  }
-
-  /** In its dish: across the lip, the lit end down in the brass and away from them, the other out for the hand. */
-  const laid = () => {
-    const [c, d] = [Math.cos(facing), Math.sin(facing)]
-    held.along.set(-LAID.out * c + LAID.in * d, -LAID.down, LAID.out * d + LAID.in * c).normalize()
-    held.tilt.setFromUnitVectors(FORWARD, held.along)
-    return standing()
-      .addScaledVector(held.along.setY(0), -LAID.back)
-      .setY(STAND + LAID.high)
+  useFade([body, made, saucer, holder], fades, leaving)
+  /** From the sitter's own frame to the room's. */
+  const inRoom = (point: THREE.Vector3) => {
+    point.applyQuaternion(held.turn)
+    return point.add(held.root)
   }
 
   const fingers = useMemo(() => {
-    const thumb = body.getObjectByName('thumb3_r')
-    const first = body.getObjectByName('index3_r')
-    return thumb === undefined || first === undefined ? null : ([thumb, first] as const)
+    const pinch = (side: 'l' | 'r') =>
+      [body.getObjectByName(`thumb3_${side}`), body.getObjectByName(`index3_${side}`)] as const
+    return { l: pinch('l'), r: pinch('r') }
   }, [body])
 
   /** The middle of a palm, against which chips are pushed. */
-  const palm = (into: THREE.Vector3) => {
+  const palm = (into: THREE.Vector3, side: 'l' | 'r') => {
     body.updateMatrixWorld(true)
-    palmOf(rig, 'r', into)
+    palmOf(rig, side, into)
   }
 
   useFrame(() => {
@@ -448,166 +375,101 @@ export function Character({
     pose.gp += down
     if (carries !== undefined) {
       pose.drum = 0
-      pose.hold = 1
+      pose.reach = pose.hold = pose.lift = 1
     }
-    if (pose.reach > 0) {
-      pose.rx += (drinkAt.x - SIP_AT.x) * pose.reach
-      pose.rz += (drinkAt.z - SIP_AT.z) * pose.reach
-    }
+    const { now } = clock.current
+    const moving = walks === undefined || seat === undefined ? null : movingAt(walks, seat, now)
+    const where = moving ?? { x: position[0], z: position[2], facing }
+    held.root.set(where.x, position[1], where.z)
+    held.turn.setFromAxisAngle(UP, where.facing)
+    body.position.copy(held.root)
+    body.quaternion.copy(held.turn)
+    for (const thing of [body, made]) if (thing !== null) thing.visible = moving?.hidden !== true
+    if (moving === null) planted(rig)
+    else walkPose(rig, pose, moving, now, has !== null)
     applyPose(rig, pose)
-    const out = Math.max(pose.hold, THREE.MathUtils.smoothstep(pose.reach, 0, 1))
-    if (drink !== null && carries === undefined && out > 0 && pose.tip < 0.3) {
-      // While it is on the felt the hand goes to the glass where it stands, wherever the chair has
-      // put it, and is there before the fingers close: the gesture's own reach only brings the arm near.
-      standing()
-      const share = Math.min(1, out) * (1 - Math.max(0, pose.tip) / 0.3)
-      for (let pass = 0; pass < 2; pass++) {
-        grasp(pose)
-        held.rim.subVectors(held.rest, held.hand).multiplyScalar(share)
-        body.getWorldQuaternion(held.turn).invert()
-        held.rim.applyQuaternion(held.turn)
-        pose.rx += held.rim.x
-        pose.ry += held.rim.y
-        pose.rz += held.rim.z
-        applyPose(rig, pose)
+    if (moving !== null) walkBody(rig, pose, moving)
+    // What a drink stands in comes with it.
+    for (const under of [holder, saucer])
+      if (under !== null) under.visible = moving === null || pose.lift < 0.3
+    if (has !== null && made !== null) {
+      held.place.set(drinkAt.x, STAND, drinkAt.z)
+      if (smokes) {
+        laidIn(LIES, held.laid, held.other)
+        held.place.add(held.other)
       }
-    }
-    if (drink !== null && head !== null && pose.tip > 0 && pose.hold > 0) {
-      // The gesture brings the hand up; the rim is then taken the rest of the way to the lips by
-      // moving the arm, measured on this pose, so every drink meets the mouth whatever its size.
-      grasp(pose)
-      const how = HOLD[drinks ?? 'tumbler']
-      held.rim.set(0, how.rim, 0).applyQuaternion(drink.quaternion).add(held.hand)
-      held.lips.copy(mouth)
-      head.localToWorld(held.lips)
-      // The near edge of the rim to the lip: its middle stands that far out from the face.
-      held.toward.subVectors(held.rim, held.lips).setY(0)
-      if (held.toward.lengthSq() > 1e-6)
-        held.lips.addScaledVector(held.toward.normalize(), how.lip * 0.8)
-      // A sip left off half way lets go of the lips as it lets go of the glass.
-      const w = Math.min(1, pose.tip / 0.3) * THREE.MathUtils.smoothstep(pose.hold, 0, 1)
-      held.lips.sub(held.rim).multiplyScalar(w)
-      body.getWorldQuaternion(held.turn).invert()
-      held.lips.applyQuaternion(held.turn)
-      pose.rx += held.lips.x
-      pose.ry += held.lips.y
-      pose.rz += held.lips.z
-      applyPose(rig, pose)
-      // A small cup brings the fingers to the mouth with it: the hand keeps a fist's width off the
-      // face, and the cup stops that much short of the lip rather than the knuckles going in.
-      body.updateMatrixWorld(true)
-      rig.arms.r.hand.getWorldPosition(held.rim)
-      held.lips.copy(mouth)
-      head.localToWorld(held.lips)
-      held.toward.subVectors(held.rim, held.lips)
-      const gap = held.toward.length()
-      if (gap < CLEAR && gap > 1e-6) {
-        held.toward.multiplyScalar(((CLEAR - gap) / gap) * w).applyQuaternion(held.turn)
-        pose.rx += held.toward.x
-        pose.ry += held.toward.y
-        pose.rz += held.toward.z
-        applyPose(rig, pose)
+      if (moving !== null) {
+        // From the chair's frame into that of somebody not yet in it.
+        held.place.applyQuaternion(held.square)
+        held.place.x += position[0] - held.root.x
+        held.place.z += position[2] - held.root.z
+        held.place.applyQuaternion(held.back.copy(held.turn).invert())
+        held.laid.premultiply(held.square).premultiply(held.back)
       }
-    }
-    if (cigar !== null) {
-      // The fingers go to it where it lies, and take it back there.
-      const near = carries === undefined ? THREE.MathUtils.smoothstep(pose.reach, 0, 1) : 0
-      for (let pass = 0; near > 0 && pass < 3; pass++) {
-        smoke()
-        held.rim
-          .subVectors(laid(), cigar.made.position)
-          .multiplyScalar(near)
-          .applyQuaternion(body.getWorldQuaternion(held.turn).invert())
-        pose.rx += held.rim.x
-        pose.ry += held.rim.y
-        pose.rz += held.rim.z
-        applyPose(rig, pose)
+      hold(rig, pose, has, held.place, held.laid, held.thing)
+      const stood = held.other.set(drinkAt.x, STAND, drinkAt.z).applyQuaternion(held.square)
+      stood.x += position[0]
+      stood.y += position[1]
+      stood.z += position[2]
+      for (const under of [holder, saucer]) {
+        under?.position.copy(stood)
+        under?.rotation.set(0, facing + (smokes ? LIES : 0), 0)
       }
-      smoke()
-      held.lips.copy(MOUTH)
-      head?.localToWorld(held.lips)
-      lit?.mouth.copy(held.lips)
-      if (pose.tip > 0) {
-        // Brought to the lips by its end, wherever the fingers have it.
-        held.rim.set(0, 0, -CIGAR.mouth).applyQuaternion(cigar.made.quaternion)
-        held.lips
-          .sub(held.rim.add(cigar.made.position))
-          .multiplyScalar(THREE.MathUtils.smoothstep(pose.tip, 0.4, 1))
-        held.lips.applyQuaternion(body.getWorldQuaternion(held.turn).invert())
-        pose.rx += held.lips.x
-        pose.ry += held.lips.y
-        pose.rz += held.lips.z
-        applyPose(rig, pose)
-        smoke()
+      if (held.glow !== undefined) {
+        const drawn = THREE.MathUtils.smoothstep(pose.tip, 0.9, 1)
+        const flicker = 1.1 + 0.35 * Math.sin(clock.current.now * 1.3)
+        ;(held.glow.material as THREE.MeshBasicMaterial).color.setRGB(
+          flicker + 0.9 * drawn,
+          0.16 + 0.22 * drawn,
+          0.02 + 0.03 * drawn,
+        )
       }
-      const inHand = THREE.MathUtils.smoothstep(pose.hold, 0.3, 0.7)
-      if (inHand < 1) {
-        cigar.made.position.lerp(laid(), 1 - inHand)
-        cigar.made.quaternion.slerp(held.tilt, 1 - inHand)
-      }
-      holder?.position.copy(standing())
-      const drawn = THREE.MathUtils.smoothstep(pose.tip, 0.9, 1) * inHand
-      const flicker = 1.1 + 0.35 * Math.sin(clock.current.now * 1.3)
-      ;(cigar.glow.material as THREE.MeshBasicMaterial).color.setRGB(
-        flicker + 0.9 * drawn,
-        0.16 + 0.22 * drawn,
-        0.02 + 0.03 * drawn,
-      )
-      lit?.at.set(0, 0, CIGAR.lit).applyQuaternion(cigar.made.quaternion).add(cigar.made.position)
     }
     if (hand !== undefined) {
-      palm(hand.at)
+      const side = pose.left > 0.5 ? 'l' : 'r'
+      palm(hand.at, side)
       const pushed = push?.(clock.current.now) ?? null
       if (pushed !== null && pushed.w > 0) {
-        brace(rig, pose, pushed, hand.under)
-        palm(hand.at)
+        brace(rig, pose, pushed, hand.under, side === 'l')
+        palm(hand.at, side)
       } else if (hand.under > 0) {
         // On the way there and back the hand goes over what is still standing, not through it.
         const short = FELT + hand.under + PALM - hand.at.y
         if (short > 0) {
-          pose.ry += Math.min(LIFT, short)
+          pose[`${side}y`] += Math.min(LIFT, short)
           applyPose(rig, pose)
-          palm(hand.at)
+          palm(hand.at, side)
         }
       }
-      if (fingers !== null) {
-        fingers[0].getWorldPosition(hand.pinch)
-        fingers[1].getWorldPosition(held.rim)
-        hand.pinch.lerp(held.rim, 0.5)
+      // The body has moved under a hand that is still holding something.
+      if (has !== null && (pose.reach > 0 || pose.lift > 0 || pose.near > 0))
+        hold(rig, pose, has, held.place, held.laid, held.thing)
+      const [thumb, first] = fingers[side]
+      if (thumb !== undefined && first !== undefined) {
+        thumb.getWorldPosition(hand.pinch)
+        first.getWorldPosition(held.other)
+        hand.pinch.lerp(held.other, 0.5)
       }
       if (hand.left !== undefined) {
         palmOf(rig, 'l', hand.left)
         hand.holds = THREE.MathUtils.clamp(-pose.lr / 55, 0, 1)
       }
     }
+    // Last of all, where the hand has ended up with it.
+    if (made !== null) {
+      made.position.copy(inRoom(held.thing.position))
+      made.quaternion.copy(held.turn).multiply(held.thing.quaternion)
+      if (!smokes) settle(made, now)
+    }
     onPose?.(pose)
-    if (drink === null) return
-    // Where it stands, and where it would be in the hand: between them by how far it is held.
-    standing()
-    holder?.position.copy(held.rest)
-    if (saucer !== null) {
-      saucer.position.copy(held.rest)
-      saucer.rotation.set(0, facing, 0)
-    }
-    const k = THREE.MathUtils.clamp(pose.hold, 0, 1)
-    if (k <= 0.001) {
-      drink.position.copy(held.rest)
-      drink.quaternion.setFromAxisAngle(UP, facing)
-      settle(drink, clock.current.now)
-      return
-    }
-    grasp(pose)
-    drink.position.lerpVectors(held.rest, held.hand, k)
-    settle(drink, clock.current.now)
   })
 
   return (
     <>
       <primitive object={body} position={position} rotation={[0, facing, 0]} />
-      {drink === null ? null : <primitive object={drink} />}
+      {made === null ? null : <primitive object={made} />}
       {saucer === null ? null : <primitive object={saucer} />}
       {holder === null ? null : <primitive object={holder} />}
-      {cigar === null ? null : <primitive object={cigar.made} />}
     </>
   )
 }
@@ -632,7 +494,6 @@ export function fixing(seed: number, t: number): readonly [aside: number, down: 
     THREE.MathUtils.lerp(from(n - 1, 2), from(n, 2), k),
   ]
 }
-const FORWARD = new THREE.Vector3(0, 0, 1)
 /** From the middle of the palm down to the top of what it passes over. */
 const PALM = 0.014
 /** The most the arm will rise for a pile. */
@@ -641,13 +502,6 @@ const LIFT = 0.16
 const BY_HAND = { x: -0.34, z: 0.4 }
 /** What a drink stands on: the floor of its holder. */
 const STAND = RAIL.top + 0.002
-/** How a cigar lies in its dish: which way its lit end points, how far back its middle is, and how high. */
-const LAID = { out: 0.86, in: 0.5, down: 0.24, back: 0.04, high: 0.0245 }
-/** How near the lips the hand's own pivot may come. */
-const CLEAR = 0.085
-/** The lower lip in the head bone's own frame, in metres. Measured on every member's pucker shape: within 7 mm of each other. */
-const MOUTH: Readonly<THREE.Vector3> = new THREE.Vector3(0, 0.046, 0.116)
-
 /** Whoever is at the table, and the man who deals to them, fetched while it is still empty. */
 export function fetchCast(who: readonly StylisedId[]): void {
   for (const id of [...who, 'albin' as const]) useGLTF.preload(STYLISED_CAST[id].asset)

@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { Arrival } from './arrival'
 import { EVERYONE, STYLISED_CAST, type StylisedId } from './cast'
 import { Character, type Clock } from './character'
+import { comingsOf } from './coming'
 import { Dressing } from './dressing'
 import { EngineTable } from './engine-table'
 import { Fitting } from './fitting'
@@ -24,6 +25,7 @@ import {
   DEMO_SHOWN,
   DEMO_STACKS,
   fromSeat,
+  HERO,
   SEATS,
 } from './stage'
 import { NightTable } from './table'
@@ -152,6 +154,14 @@ for (const seat of SEATS) {
   }
 }
 
+/** The conductor at his work: from across the table, from either side, and his hands alone. */
+Object.assign(SEAT_SHOTS, {
+  dealer: { at: [0.06, 1.34, 0.42], aim: [0.02, 0.98, -0.95], fov: 38 },
+  dealerL: { at: [0.88, 1.3, -0.02], aim: [0.02, 0.98, -0.92], fov: 38 },
+  dealerR: { at: [-0.88, 1.3, -0.02], aim: [0.02, 0.98, -0.92], fov: 38 },
+  dealerH: { at: [0.1, 1.2, 0.02], aim: [0.02, 0.82, -0.68], fov: 34 },
+} satisfies Record<string, Shot>)
+
 const BENCH = { x: 0, z: 0 }
 
 type Mode = 'table' | 'solo' | 'engine'
@@ -241,6 +251,13 @@ export function StylisedLab() {
   }, [])
 
   const secret = query.get('secret') === null ? null : Number(query.get('secret'))
+  // ?coming=in3@0.5,out4@20 : who comes in, who goes, and when; with &still=1 they only appear and fade.
+  const comings = useMemo(() => comingsOf(query.get('coming')), [query])
+  const seated = [...SEATS.map(({ index }) => index), HERO].filter((place) => {
+    const own = comings?.filter((one) => one.place === place) ?? []
+    const last = own.findLast((one) => one.at <= shown) ?? own[0]
+    return last === undefined || (last.kind === 'in') === last.at <= shown
+  })
   const solo = mode === 'solo'
   const fitting = query.get('mode') === 'fitting' && mode !== 'table'
   // ?stand=1 : up at once, and down again at ten seconds; &beaten=1, having lost.
@@ -298,7 +315,7 @@ export function StylisedLab() {
   return (
     <main style={{ position: 'fixed', inset: 0, background: '#07080b' }}>
       <Canvas
-        shadows
+        shadows="percentage"
         dpr={[1, 1.5]}
         gl={{
           antialias: true,
@@ -338,7 +355,13 @@ export function StylisedLab() {
               seed={query.get('seed') ?? 'lab'}
             />
           ) : (
-            <NightTable state={DEMO} clock={clock} mood={MOOD} secret={secret} />
+            <NightTable
+              state={DEMO}
+              clock={clock}
+              mood={MOOD}
+              secret={secret}
+              {...(still && comings ? { occupied: seated, watched: true, still } : { comings })}
+            />
           )}
           <Inspect wire={wire} bones={bones} />
         </Suspense>

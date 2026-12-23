@@ -6,10 +6,10 @@ import * as THREE from 'three'
 import { tableSound } from '@/lib/table-sound'
 import { room } from './acoustics'
 import type { Clock } from './character'
+import { FLAT } from './light'
 import { ghostAt, hitsLamp, LENGTH, lightsUp, pressed, untilMidnight } from './secret'
 import { ghostMaterial, ghostSheets } from './secret-glass'
 import { haunt } from './secret-sound'
-import { AIR } from './smoke'
 import type { Mood } from './train'
 
 /** Further than this, in pixels, and it was the room being turned, not the lamp being touched. */
@@ -196,12 +196,12 @@ export function Secret({
   return (
     <mesh
       ref={mesh}
-      name={AIR}
+      name={FLAT}
       geometry={made.sheets}
       material={made.glass}
       visible={false}
       frustumCulled={false}
-      // Under the smoke, which is in the room, and over the country, which is not.
+      // Over the country, and under whatever is see-through in the room.
       renderOrder={-10}
     />
   )
