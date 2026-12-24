@@ -631,37 +631,6 @@
 }
 
 /*
- * The corner rows.
- *
- * The hand-history pill, the invite strip and the chat toggle were once each
- * pinned to top 54px / right 96px independently, so all three occupied the
- * same band and the corner rendered as one illegible stack - COPY INVITE was
- * under CHAT, and the history pill was entirely underneath the table code.
- *
- * Both corners are flex rows now and no child carries its own anchor, so the
- * old neutralising rules went with the positions they neutralised. A control
- * that joins a row inherits the corner treatment near the top of this file
- * and lands dressed.
- */
-.hud-corner {
-  position: absolute;
-  z-index: 22;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.hud-corner-left {
-  top: 54px;
-  left: 96px;
-}
-
-.hud-corner-right {
-  top: 54px;
-  right: 96px;
-}
-
-/*
  * The challenge strip steps back while an overlay is up.
  *
  * It shares the right edge with the shop and chat panels, so an open panel

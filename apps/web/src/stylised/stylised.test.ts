@@ -952,7 +952,8 @@ describe('the game table feeding the room', () => {
     )
     feed.tell(9, news({ stacks: blinds, moments: [first], holeSeats: hands }))
     feed.tell(10, news({ stacks: blinds, moments: [first], holeSeats: hands }))
-    expect(cuesFor(feed.live.state.hand).length).toBe(1)
+    // The whole table, and the one hand turned over.
+    expect(cuesFor(feed.live.state.hand).length).toBe(2)
   })
 
   it('keeps the camera in the chair for as long as the viewer has cards', () => {

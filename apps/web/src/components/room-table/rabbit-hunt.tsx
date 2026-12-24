@@ -17,14 +17,14 @@ export function RabbitHunt({
     return (
       <div className="rabbit-hunt">
         <button type="button" onClick={onHunt}>
-          RABBIT HUNT
+          <span className="cased">RABBIT HUNT</span>
         </button>
         <span>See what would have come</span>
       </div>
     )
   return (
     <section className="rabbit-hunt shown" aria-label="The cards that would have come">
-      <span>WOULD HAVE COME</span>
+      <span>Would have come</span>
       <div className="rabbit-cards">
         {rabbit.cards.map((card) => (
           <PlayingCard key={`${card.rank}${card.suit}`} card={card} />

@@ -1,8 +1,8 @@
 'use client'
 
-import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
+import { CarriagePicture } from '@/components/carriage-picture'
 import { RiverHandHistory } from '@/components/river-hand-history'
 import { RiverWordmark } from '@/components/river-wordmark'
 import { createRiverAuthClient, ensureRiverSession, loadBrowserAuthConfig } from '@/lib/auth'
@@ -127,15 +127,7 @@ export function PlayerRecordPage() {
 
       <div className="club-stage">
         {/* Decorative, as on the menu: the room behind the page. */}
-        <Image
-          className="club-stage-image"
-          src="/menu/rooftop.jpg"
-          alt=""
-          aria-hidden="true"
-          fill
-          priority
-          sizes="100vw"
-        />
+        <CarriagePicture />
         <section
           className="club-folio club-scene record-folio"
           aria-live="polite"

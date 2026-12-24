@@ -1,6 +1,7 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
+import { MenuIcon } from '@/components/menu-icons'
 import { riverMusic } from '@/lib/river-music'
 
 const subscribe = (listener: () => void) => riverMusic.subscribe(listener)
@@ -13,14 +14,24 @@ export function RiverMusicControl({ variant = 'label' }: { variant?: 'label' | '
   return (
     <button
       type="button"
-      className={variant === 'setting' ? 'club-setting-toggle' : 'club-home-tool'}
+      className={
+        variant === 'setting'
+          ? 'club-setting-toggle'
+          : `rc-icon club-home-tool${muted ? ' off' : ''}`
+      }
       aria-label="Music"
       aria-pressed={!muted}
       onClick={() => riverMusic.setMuted(!muted)}
       title={muted ? 'Turn music on' : 'Mute music'}
     >
-      <span>Music</span>
-      <strong>{muted ? 'Off' : 'On'}</strong>
+      {variant === 'label' ? (
+        <MenuIcon name={muted ? 'musicOff' : 'music'} />
+      ) : (
+        <>
+          <span>Music</span>
+          <strong>{muted ? 'Off' : 'On'}</strong>
+        </>
+      )}
     </button>
   )
 }

@@ -7,9 +7,12 @@ import { Arrival } from './arrival'
 import { EVERYONE, STYLISED_CAST, type StylisedId } from './cast'
 import { Character, type Clock } from './character'
 import { comingsOf } from './coming'
+import { DOORWAY_COMPANY, Doorway } from './doorway'
 import { Dressing } from './dressing'
 import { EngineTable } from './engine-table'
 import { Fitting } from './fitting'
+import { spin } from './house'
+import { KeepsakeLab } from './keepsake-lab'
 import { Filming } from './lens'
 import { PRINTED } from './light'
 import { LiveTable, type TableState } from './live'
@@ -43,7 +46,14 @@ import { Train } from './train'
 {
   const query = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search)
   const room = query.get('room')
-  arrange(Number(query.get('seats') ?? 7) - 1, room === null ? undefined : companyOf(room))
+  // ?house=nyx,midas puts them in the first chairs; ?rare=1 has her in the thread of many colours.
+  spin(query.get('rare') === '1')
+  const house = (query.get('house')?.split(',') ?? []) as StylisedId[]
+  // ?view=doorway is the front page's picture, with a company of its own; ?view=doorway-tall is a phone's.
+  if (query.get('view')?.startsWith('doorway')) arrange(DOORWAY_COMPANY.length, DOORWAY_COMPANY)
+  else if (house.length > 0)
+    arrange(Number(query.get('seats') ?? 7) - 1, [...house, ...companyOf(room ?? 'house')])
+  else arrange(Number(query.get('seats') ?? 7) - 1, room === null ? undefined : companyOf(room))
 }
 
 type Shot = { at: [number, number, number]; aim: [number, number, number]; fov: number }
@@ -259,6 +269,7 @@ export function StylisedLab() {
     return last === undefined || (last.kind === 'in') === last.at <= shown
   })
   const solo = mode === 'solo'
+  const doorway = mode === 'table' && view.startsWith('doorway')
   const fitting = query.get('mode') === 'fitting' && mode !== 'table'
   // ?stand=1 : up at once, and down again at ten seconds; &beaten=1, having lost.
   const soloStands = useMemo(
@@ -306,6 +317,7 @@ export function StylisedLab() {
       {label}
     </button>
   )
+  if (query.get('mode') === 'keepsake') return <KeepsakeLab clock={clock} />
   if (fitting)
     return (
       <main style={{ position: 'fixed', inset: 0 }}>
@@ -325,7 +337,7 @@ export function StylisedLab() {
         onCreated={(state) => Object.assign(window, { riverScene: state })}
       >
         <Rail clock={clock} playing={playing} speed={speed} length={length} />
-        {solo || (view !== 'live' && view !== 'arrival') ? <Aim shot={shot} /> : null}
+        {solo || !(view === 'live' || view === 'arrival' || doorway) ? <Aim shot={shot} /> : null}
         {view === 'arrival' ? <Arrival at={() => clock.current.now} /> : null}
         {mode === 'table' && view === 'live' ? (
           <>
@@ -347,6 +359,8 @@ export function StylisedLab() {
               stands={soloStands}
               looks={soloLooks}
             />
+          ) : doorway ? (
+            <Doorway clock={clock} mood={MOOD} tall={view === 'doorway-tall'} />
           ) : mode === 'engine' ? (
             <EngineRoom
               clock={clock}

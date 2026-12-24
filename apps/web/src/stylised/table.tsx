@@ -12,11 +12,16 @@ import {
   useSyncExternalStore,
 } from 'react'
 import * as THREE from 'three'
+import { Cat } from './cat-shown'
 import { Character, type Clock, type Grip } from './character'
 import { type Coming, chairAt, type Door, doorAt, seatedAt, type Walk, walkOf } from './coming'
 import { useCompany, useManners } from './coming-table'
 import { dealerBeats } from './dealing'
 import { deciding } from './director'
+import { TableManners } from './emote-fan'
+import { useTouches } from './keepsake-play'
+import { keepsake, onKeep } from './keepsakes'
+import { Keepsake } from './keepsakes-shown'
 import type { TableState } from './live'
 import { Cards, Chips, CONDUCTOR, type Hands, pushAt } from './pieces'
 import { dealerSees, ghostLooks, salute } from './secret'
@@ -58,6 +63,7 @@ function Player({
   hands: Hands
 }) {
   const worn = useSyncExternalStore(onWear, wardrobe, () => PLAIN)
+  const own = useSyncExternalStore(onKeep, keepsake, () => null)
   const seat =
     place === HERO
       ? { id: worn.build, x: HERO_AT.x, z: HERO_AT.z, facing: HERO_AT.facing, drink: null }
@@ -85,6 +91,13 @@ function Player({
   }, [state.past, state.hand])
   const [memory] = useState(() => new Memory())
   const { acts, stands: up, greets, sees, cut } = useManners(place, walks, all)
+  const touches = useTouches(
+    place === HERO ? own : null,
+    place,
+    clock,
+    acts,
+    () => !leaving && seatedAt(walks, place, clock.current.now),
+  )
   const { beats, stands } = useMemo(() => {
     const news = {
       beats: cut([...beatsFor(place, acts), ...greets].sort((a, b) => a.at - b.at)),
@@ -98,7 +111,7 @@ function Player({
   }, [place, acts, secret, sees])
   const push = useMemo(() => (t: number) => pushAt(acts, place, t), [acts, place])
   if (seat === undefined) return null
-  return (
+  const body = (
     <Character
       id={seat.id}
       position={[seat.x, 0, seat.z]}
@@ -115,9 +128,25 @@ function Player({
       seat={place}
       fades={fades}
       leaving={leaving}
+      {...(place === HERO ? { onPose: touches.onPose } : {})}
     />
   )
+  if (place !== HERO) return body
+  // The one player a mirror on the rail can show.
+  return (
+    <>
+      <group key={seat.id} name="owner" ref={touches.owner}>
+        {body}
+      </group>
+      {own === null ? null : (
+        <Keepsake key={own} id={own} seat={HERO} clock={clock} acts={acts} control={touches} />
+      )}
+    </>
+  )
 }
+
+/** How long after it is called the other train is alongside. */
+const SEEN_AFTER = 5
 
 function Conductor({
   state,
@@ -216,6 +245,7 @@ export const NightTable = memo(function NightTable({
   )
   const say = useCallback((place: number) => void onSeated?.(place), [onSeated])
   const calm = useMemo(() => deciding([...state.past, ...state.hand]), [state.past, state.hand])
+  const acts = useMemo(() => [...state.past, ...state.hand], [state.past, state.hand])
   /** How far each chair has been pushed back by somebody getting out of it. */
   const back = useMemo(
     () =>
@@ -236,27 +266,32 @@ export const NightTable = memo(function NightTable({
   const doors = useMemo(() => (door: Door, t: number) => doorAt(walks, door, t), [walks])
   return (
     <>
-      <Train clock={clock} mood={mood} back={back} drawn={drawn} doors={doors} secret={secret} />
+      <group name="carriage">
+        <Train clock={clock} mood={mood} back={back} drawn={drawn} doors={doors} secret={secret} />
+      </group>
+      <Cat acts={acts} now={clock} passing={secret === null ? null : secret + SEEN_AFTER} />
       <Secret clock={clock} mood={mood} start={secret} calm={calm} onCall={setSecret} />
-      {present.map((place) =>
-        place <= HERO ? (
-          // Somebody still being fetched leaves an empty chair, not an empty room.
-          <Suspense key={place} fallback={null}>
-            <Player
-              place={place}
-              state={state}
-              clock={clock}
-              hands={hands}
-              secret={secret}
-              walks={walks}
-              fades={still && watched}
-              leaving={fading.includes(place)}
-            />
-            <Seated place={place} onSeated={onBody} />
-            {onSeated ? <Seated place={place} onSeated={say} /> : null}
-          </Suspense>
-        ) : null,
-      )}
+      <TableManners clock={clock} acts={acts} places={present}>
+        {present.map((place) =>
+          place <= HERO ? (
+            // Somebody still being fetched leaves an empty chair, not an empty room.
+            <Suspense key={place} fallback={null}>
+              <Player
+                place={place}
+                state={state}
+                clock={clock}
+                hands={hands}
+                secret={secret}
+                walks={walks}
+                fades={still && watched}
+                leaving={fading.includes(place)}
+              />
+              <Seated place={place} onSeated={onBody} />
+              {onSeated ? <Seated place={place} onSeated={say} /> : null}
+            </Suspense>
+          ) : null,
+        )}
+      </TableManners>
       <Suspense fallback={null}>
         <Conductor state={state} clock={clock} hands={hands} secret={secret} />
         {onSeated ? <Seated place={CONDUCTOR} onSeated={say} /> : null}

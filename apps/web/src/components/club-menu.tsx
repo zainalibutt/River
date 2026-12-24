@@ -2,13 +2,14 @@
 
 import type { BotTablePreset } from '@river/engine'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import { BotChallenges } from '@/components/bot-challenges'
+import { CarriagePicture } from '@/components/carriage-picture'
 import { DailyChips } from '@/components/daily-chips'
 import { FriendsSheet } from '@/components/friends-sheet'
 import { MenuDrift } from '@/components/menu-drift'
+import { MenuIcon } from '@/components/menu-icons'
 import { RiverIntro } from '@/components/river-intro'
 import { RiverMusicControl } from '@/components/river-music-control'
 import { RiverSettings, usePreferences } from '@/components/river-settings'
@@ -37,8 +38,10 @@ import {
   LEFT_SEATED_KEY,
   TABLE_PATH,
 } from '@/lib/table-target'
+import { readTableView, TABLE_VIEW_CHOICE, type TableView, writeTableView } from '@/lib/table-view'
 import { useInterfaceSound } from '@/lib/use-interface-sound'
 import { useVisibleViewport } from '@/lib/use-visible-viewport'
+import './club-menu.css'
 
 /**
  * The front door.
@@ -85,6 +88,25 @@ type NameCheck =
   | { kind: 'claiming'; name: string }
   | { kind: 'failed'; name: string }
 
+/** The table drawn flat, or sat at in the carriage. */
+function ViewChoice({ view, onChange }: { view: TableView; onChange: (view: TableView) => void }) {
+  return (
+    <fieldset className="club-choice-row club-view-choice">
+      <legend className="club-choice-legend">Table view</legend>
+      {(['two', 'three'] as const).map((each) => (
+        <button
+          key={each}
+          type="button"
+          aria-pressed={view === each}
+          onClick={() => onChange(each)}
+        >
+          {each === 'two' ? '2D' : '3D'}
+        </button>
+      ))}
+    </fieldset>
+  )
+}
+
 export function ClubMenu() {
   const router = useRouter()
   useInterfaceSound()
@@ -122,6 +144,23 @@ export function ClubMenu() {
   const [botMode, setBotMode] = useState<'fill' | 'off'>('fill')
   const [tableSeats, setTableSeats] = useState<6 | 9>(9)
   const [botPreset, setBotPreset] = useState<TableStrength>('random')
+  // Read once the page is live: the server has no browser storage, and the two drawings must match.
+  const [tableView, setTableView] = useState<TableView>('two')
+  useEffect(() => {
+    try {
+      setTableView(readTableView(window.localStorage))
+    } catch {
+      // Storage itself is blocked: the flat table stands.
+    }
+  }, [])
+  const chooseView = useCallback((view: TableView) => {
+    setTableView(view)
+    try {
+      writeTableView(window.localStorage, view)
+    } catch {
+      // Storage itself is blocked: the choice lasts as long as the page.
+    }
+  }, [])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [preferences, setPreferences] = usePreferences()
   const [inviteLink, setInviteLink] = useState('')
@@ -282,7 +321,7 @@ export function ClubMenu() {
     }
     dialog.dataset.closing = 'true'
     const duration = Number.parseFloat(getComputedStyle(dialog).getPropertyValue('--home-exit-ms'))
-    const motion = dialog.animate([{ opacity: 0, transform: 'translateY(10px)' }], {
+    const motion = dialog.animate([{ transform: 'translateX(-100%)' }], {
       duration,
       easing: 'cubic-bezier(0.4, 0, 1, 1)',
     })
@@ -468,16 +507,8 @@ export function ClubMenu() {
     <div className="club club-home">
       <RiverIntro />
       <div className="club-home-art" aria-hidden="true">
-        <div className="club-home-world">
-          <Image
-            src="/menu/rooftop-menu-4k.webp"
-            alt=""
-            fill
-            sizes="(max-width: 900px) and (orientation: portrait) 140vh, 100vw"
-            priority
-          />
-          <MenuDrift />
-        </div>
+        <CarriagePicture />
+        <MenuDrift />
       </div>
       <header className="club-home-header">
         {/* The river spade over the name: the lockup the intro ends on, so the curtain
@@ -491,8 +522,14 @@ export function ClubMenu() {
         <nav className="club-home-tools" aria-label="Settings">
           <RiverSoundControl />
           <RiverMusicControl />
-          <button type="button" className="club-home-tool" onClick={() => setSettingsOpen(true)}>
-            Settings
+          <button
+            type="button"
+            className="rc-icon club-home-tool"
+            aria-label="Settings"
+            title="Settings"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <MenuIcon name="settings" />
           </button>
         </nav>
       </header>
@@ -508,7 +545,7 @@ export function ClubMenu() {
                   and your chips come back to your balance.
                 </span>
               </p>
-              <button type="button" onClick={() => router.push(TABLE_PATH)}>
+              <button type="button" className="rc-main" onClick={() => router.push(TABLE_PATH)}>
                 Return to table
               </button>
             </section>
@@ -523,15 +560,24 @@ export function ClubMenu() {
           <section className="club-home-play" aria-label="Solo play">
             <button
               type="button"
-              className="club-home-play-button"
+              // One thing on the page is brass, and while a seat is held that is the way back to it.
+              className={`club-home-play-button ${seatHeldMs > 0 ? 'rc-plain' : 'rc-main'}`}
               aria-label="Quick Play"
               onClick={() => router.push(startTableHref({ bots: 'fill', preset: 'random' }))}
             >
               <span className="club-home-action-title">Quick Play</span>
             </button>
-            <button type="button" className="club-home-options" onClick={() => setPlaySetup(true)}>
-              Table options
-            </button>
+            <div className="club-home-choices">
+              {TABLE_VIEW_CHOICE ? <ViewChoice view={tableView} onChange={chooseView} /> : null}
+              <button
+                type="button"
+                className="club-home-options"
+                onClick={() => setPlaySetup(true)}
+              >
+                <MenuIcon name="sliders" />
+                Table options
+              </button>
+            </div>
           </section>
           <BotChallenges
             midasAvailable={midas.midasAvailable}
@@ -544,9 +590,9 @@ export function ClubMenu() {
             </p>
           ) : null}
           <section className="club-home-friends" aria-labelledby="club-friends-title">
-            <div>
-              <h2 id="club-friends-title">Friends</h2>
-            </div>
+            <h2 id="club-friends-title" className="club-home-row-title">
+              Private room
+            </h2>
             <div className="club-home-friend-actions">
               <button
                 type="button"
@@ -569,12 +615,51 @@ export function ClubMenu() {
           </section>
         </main>
         <p className="club-home-venue" aria-hidden="true">
-          The Rooftop
+          The Night Train
         </p>
 
         {me !== null ? (
           <footer className="club-capsule club-capsule-player club-home-account">
+            {/* Places of your own, as one line of type; then the day's chips, what you have and who you are. */}
+            <nav className="club-capsule-links" aria-label="Your account">
+              {!me.anonymous && memberName?.chosen !== false && profile !== null ? (
+                <button type="button" className="club-link" onClick={() => router.push(profile)}>
+                  Your profile
+                </button>
+              ) : null}
+              <button type="button" className="club-link" onClick={() => router.push('/record')}>
+                Your record
+              </button>
+              <button type="button" className="club-link" onClick={() => setFriendsOpen(true)}>
+                Friends
+              </button>
+              <button type="button" className="club-link" onClick={() => router.push('/privacy')}>
+                Privacy
+              </button>
+            </nav>
+            <DailyChips
+              accessToken={accessToken}
+              onBalance={(balance) =>
+                setMe((current) => (current === null ? current : { ...current, balance }))
+              }
+            />
+            <div className="club-capsule-figure">
+              <div className="club-capsule-value">
+                {me.balance === null ? (
+                  '—'
+                ) : (
+                  <RollingAmount value={me.balance} abbreviated={false} bigBlind={null} />
+                )}
+              </div>
+              <div className="club-capsule-label">Chips</div>
+            </div>
             <div className="club-capsule-identity">
+              <span className="club-capsule-portrait" aria-hidden="true">
+                {(memberName?.chosen === true ? memberName.name : me.anonymous ? 'G' : 'M').slice(
+                  0,
+                  1,
+                )}
+              </span>
               <div className="club-capsule-name">
                 {me.anonymous ? 'Guest' : memberName?.chosen === true ? memberName.name : 'Member'}
               </div>
@@ -601,40 +686,6 @@ export function ClubMenu() {
                 </>
               )}
             </div>
-            <DailyChips
-              accessToken={accessToken}
-              onBalance={(balance) =>
-                setMe((current) => (current === null ? current : { ...current, balance }))
-              }
-            />
-            <div className="club-capsule-figure">
-              <div className="club-capsule-value">
-                {me.balance === null ? (
-                  '—'
-                ) : (
-                  <RollingAmount value={me.balance} abbreviated={false} bigBlind={null} />
-                )}
-              </div>
-              <div className="club-capsule-label">Chips</div>
-            </div>
-            {/* Places of your own, read as one line of type under the strip rather than a
-                stack of buttons: the strip's actions are the claim and the name above. */}
-            <nav className="club-capsule-links" aria-label="Your account">
-              {!me.anonymous && memberName?.chosen !== false && profile !== null ? (
-                <button type="button" className="club-link" onClick={() => router.push(profile)}>
-                  Your profile
-                </button>
-              ) : null}
-              <button type="button" className="club-link" onClick={() => router.push('/record')}>
-                Your record
-              </button>
-              <button type="button" className="club-link" onClick={() => setFriendsOpen(true)}>
-                Friends
-              </button>
-              <button type="button" className="club-link" onClick={() => router.push('/privacy')}>
-                Privacy
-              </button>
-            </nav>
           </footer>
         ) : null}
 
@@ -680,8 +731,14 @@ export function ClubMenu() {
                       ? 'Your name'
                       : 'Sign in'}
             </h2>
-            <button type="button" className="club-home-tool" onClick={dismissPanel}>
-              Close
+            <button
+              type="button"
+              className="rc-icon club-home-tool"
+              aria-label="Close"
+              title="Close"
+              onClick={dismissPanel}
+            >
+              <MenuIcon name="close" />
             </button>
           </div>
           {signIn === 'sent' ? (
@@ -781,7 +838,9 @@ export function ClubMenu() {
           {playSetup ? (
             <section className="club-capsule club-capsule-event club-scene club-table-setup">
               <div className="club-field">
-                <span className="club-capsule-label">Start a table</span>
+                <span className="club-choice-caption" aria-hidden="true">
+                  Opponents
+                </span>
                 <fieldset className="club-choice-row">
                   <legend className="club-choice-legend">Table opponents</legend>
                   <button
@@ -800,6 +859,11 @@ export function ClubMenu() {
                   </button>
                 </fieldset>
                 {botMode === 'fill' ? (
+                  <span className="club-choice-caption" aria-hidden="true">
+                    Strength
+                  </span>
+                ) : null}
+                {botMode === 'fill' ? (
                   <fieldset className="club-choice-grid">
                     <legend className="club-choice-legend">Bot table strength</legend>
                     {(Object.keys(BOT_PRESET_LABELS) as TableStrength[]).map((preset) => (
@@ -816,6 +880,11 @@ export function ClubMenu() {
                 ) : (
                   <span className="club-capsule-sub">No bots will take empty seats.</span>
                 )}
+                {SIX_SEAT_CHOICE ? (
+                  <span className="club-choice-caption" aria-hidden="true">
+                    Table size
+                  </span>
+                ) : null}
                 {SIX_SEAT_CHOICE ? (
                   <fieldset className="club-choice-row">
                     <legend className="club-choice-legend">Table size (development)</legend>
@@ -834,6 +903,14 @@ export function ClubMenu() {
                       Six seats
                     </button>
                   </fieldset>
+                ) : null}
+                {TABLE_VIEW_CHOICE ? (
+                  <>
+                    <span className="club-choice-caption" aria-hidden="true">
+                      View
+                    </span>
+                    <ViewChoice view={tableView} onChange={chooseView} />
+                  </>
                 ) : null}
                 <button type="button" className="club-primary" onClick={startTable}>
                   Take a seat
@@ -884,7 +961,6 @@ export function ClubMenu() {
           {settingsOpen ? (
             <section className="club-capsule club-capsule-event club-scene club-settings">
               <div className="club-field">
-                <span className="club-capsule-label">Settings</span>
                 <RiverSettings preferences={preferences} onChange={setPreferences} />
                 <a className="club-link club-privacy-link" href="/privacy">
                   Privacy

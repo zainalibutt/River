@@ -228,7 +228,7 @@ for (const viewport of [
                 return getComputedStyle(element).fontFamily
               }),
             )
-            .toContain('Barlow Condensed')
+            .toContain('Source Sans')
           const titleBox = await title.boundingBox()
           expect(titleBox).not.toBeNull()
           if (titleBox !== null) {

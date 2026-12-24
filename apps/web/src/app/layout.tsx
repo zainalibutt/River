@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Fraunces, Inter } from 'next/font/google'
+import { Fraunces, Inter, Newsreader, Source_Sans_3 } from 'next/font/google'
 import type { ReactNode } from 'react'
 import { homeDisplay } from '@/lib/home-font'
 import './globals.css'
@@ -12,9 +12,20 @@ import './styles/lit-brass.css'
 import './styles/cards-and-social.css'
 import './club.css'
 import './control-language.css'
+import './carriage-language.css'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' })
 const fraunces = Fraunces({ subsets: ['latin'], variable: '--font-fraunces', display: 'swap' })
+const newsreader = Newsreader({
+  subsets: ['latin'],
+  variable: '--font-newsreader',
+  display: 'swap',
+})
+const sourceSans = Source_Sans_3({
+  subsets: ['latin'],
+  variable: '--font-source-sans',
+  display: 'swap',
+})
 
 export const metadata: Metadata = {
   title: 'River — Premium poker',
@@ -37,7 +48,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${fraunces.variable} ${homeDisplay.variable}`}>
+    <html
+      lang="en"
+      className={`${inter.variable} ${fraunces.variable} ${homeDisplay.variable} ${newsreader.variable} ${sourceSans.variable}`}
+    >
       <body>{children}</body>
     </html>
   )

@@ -1,5 +1,7 @@
 import type { RoomView } from '@river/server'
 import { RollingAmount } from '@/components/rolling-amount'
+import { useRoomOffer } from '@/components/room-table/room-link'
+import { initials } from '@/components/table-2d/table-2d'
 import { CardBack, PlayingCard } from '@/components/table-pieces'
 import { readoutFor } from '@/lib/hand-readout'
 import { formatAmount } from '@/lib/presentation'
@@ -76,16 +78,20 @@ export function TableCluster({
               face-down cards read as a hand nobody can see. */}
           {peek || hero.folded ? null : (
             <span className="hero-peek-hint" aria-hidden="true">
-              HOLD TO PEEK
+              Hold to peek
             </span>
           )}
         </button>
       ) : null}
       {hero === undefined ? null : (
-        <p className="cluster-chips">
-          <i aria-hidden="true" />
-          <RollingAmount value={hero.stack} abbreviated bigBlind={bigBlind} />
-        </p>
+        <div className="cluster-you">
+          <Portrait name={hero.name} />
+          <span className="cluster-name">{hero.name}</span>
+          <p className="cluster-chips">
+            <i aria-hidden="true" />
+            <RollingAmount value={hero.stack} abbreviated bigBlind={bigBlind} />
+          </p>
+        </div>
       )}
       {compact || visibleBoard.length === 0 ? null : (
         <section
@@ -117,5 +123,30 @@ export function TableCluster({
       )}
       {readout === null ? null : <p className="cluster-readout">{readout.full}</p>}
     </section>
+  )
+}
+
+/**
+ * You, by your chips. Where the room has a dressing compartment this is the way to it: a
+ * change of clothes belongs to the person, not to a row of buttons.
+ */
+function Portrait({ name }: { name: string | null }) {
+  const room = useRoomOffer()
+  const letters = <span aria-hidden="true">{initials(name)}</span>
+  if (room === null) return <span className="cluster-portrait">{letters}</span>
+  return (
+    <button
+      type="button"
+      className="cluster-portrait"
+      aria-label="Your look"
+      title="Your look"
+      disabled={room.called}
+      onClick={room.openLook}
+    >
+      {letters}
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 8.4V7.2a2.2 2.2 0 1 0-2.2-2.2M12 8.4l8.6 6.6a1.3 1.3 0 0 1-.8 2.3H4.2a1.3 1.3 0 0 1-.8-2.3Z" />
+      </svg>
+    </button>
   )
 }

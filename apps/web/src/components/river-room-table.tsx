@@ -16,6 +16,7 @@ import {
   Component,
   type CSSProperties,
   type FormEvent,
+  type ReactElement,
   type ReactNode,
   useCallback,
   useEffect,
@@ -28,14 +29,15 @@ import { PhoneTable } from '@/components/phone-table'
 import { RiverHandHistory } from '@/components/river-hand-history'
 import { RiverLobby } from '@/components/river-lobby'
 import { RiverSettings, usePreferences } from '@/components/river-settings'
-import { RiverSoundControl } from '@/components/river-sound-control'
 import type { HoleSeat } from '@/components/river-venue-scene'
 import { ActionMenu } from '@/components/room-table/action-menu'
 import { HoldAction } from '@/components/room-table/hold-action'
+import { StripIcon } from '@/components/room-table/icons'
 import { focusFirstAction, setKeyboardDriven } from '@/components/room-table/keyboard-focus'
 import { RabbitHunt } from '@/components/room-table/rabbit-hunt'
 import { RoomSeat } from '@/components/room-table/room-seat'
 import { ShowdownStage } from '@/components/room-table/showdown-stage'
+import { SoundMenu } from '@/components/room-table/sound-menu'
 import { TableCluster } from '@/components/room-table/table-cluster'
 import {
   actionFlagsAfter,
@@ -118,6 +120,7 @@ import {
   rememberTable,
   shortTableLink,
 } from '@/lib/table-target'
+import { readTableView, writeTableView } from '@/lib/table-view'
 import { useInterfaceSound } from '@/lib/use-interface-sound'
 import { supports3DPlayerCount, venueOf, worldSeats } from '@/lib/venue'
 import {
@@ -127,6 +130,7 @@ import {
   type VerifyResult,
   verifyHand,
 } from '@/lib/verify'
+import '@/app/styles/table-controls.css'
 
 /**
  * Bots carry an id the server gives nothing else - see botPlayerId there. The table uses it
@@ -171,6 +175,13 @@ const carriageScreen =
   process.env.NODE_ENV !== 'production' && THREE_D_SWITCH && TRAIN_ROOM
     ? () => import('@/stylised/loading-screen').then((module) => module.LoadingScreen)
     : null
+/** Where chips buy clothes and keepsakes. It is part of the carriage, so it comes with it. */
+const Cloakroom =
+  carriageScreen === null
+    ? null
+    : dynamic(() => import('@/stylised/cloakroom').then((module) => module.Cloakroom), {
+        ssr: false,
+      })
 const CarriageScreen = carriageScreen === null ? null : dynamic(carriageScreen, { ssr: false })
 
 /** A 3D room that will not open is no reason to lose the table: whoever put it up shows the 2D one. */
@@ -227,6 +238,14 @@ function useTurnRemaining(deadline: number | null, every: number): number | null
     return () => window.clearInterval(interval)
   }, [deadline, every])
   return deadline === null ? null : Math.max(0, deadline - now)
+}
+
+/**
+ * The stage is drawn at one size and scaled to the window, so on a small laptop everything on
+ * it shrinks. The table can; what is read and pressed is given some of that back.
+ */
+export function hudScale(stageScale: number): number {
+  return Math.round(Math.min(1.24, Math.max(1, 0.88 / stageScale)) * 1000) / 1000
 }
 
 /** A scripted table: a socket that replays recorded hands, and no account behind it. */
@@ -303,6 +322,8 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   const [heroDealt, setHeroDealt] = useState(true)
   useEffect(() => {
     void carriageScreen?.()
+    // The view asked for on the front page, or the one the player was last in.
+    setGraphicsMode(readTableView(window.localStorage))
   }, [])
   /** The carriage's curtain is up: opening the room stops the page, so it comes second. */
   const [curtain, setCurtain] = useState(false)
@@ -520,6 +541,8 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     }
   }, [view])
   const socketRef = useRef<RiverSocket | null>(null)
+  /** The same, for what is drawn from it. */
+  const [line, setLine] = useState<RiverSocket | null>(null)
   const authRef = useRef<SupabaseClient | null>(null)
   const kickRef = useRef<KickState>(null)
   const nameRef = useRef('Guest')
@@ -615,6 +638,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           lab === undefined ? { url } : { url, createSocket: lab.createSocket },
         )
         socketRef.current = socket
+        setLine(socket)
         // Whatever moved while the socket was down moved without us; the first view after a
         // reconnect says where things are and moves nothing.
         chipView.current = null
@@ -928,6 +952,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
       unsubscribeState?.()
       socketRef.current?.close()
       socketRef.current = null
+      setLine(null)
     }
     // initialVenue is read once when a new table is opened. It comes from
     // useState's initialiser and never changes, but naming it keeps the rule
@@ -1239,6 +1264,9 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     )
       ? view.turnDeadlineMs
       : null
+
+  // Holding cards that are still in play: nothing but the hand asks for anything.
+  const inHand = view.phase === 'hand' && selfSeat?.hasHole === true && !selfSeat.folded
 
   // One panel at a time: opening History over Settings stacked two modals.
   const openPanel = (panel: 'history' | 'settings' | 'verify') => {
@@ -1641,6 +1669,30 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     )
   }
 
+  const carriage = (room: ReactElement) =>
+    Cloakroom === null ? (
+      room
+    ) : (
+      <Cloakroom
+        socket={line}
+        balance={balance}
+        setBalance={setBalance}
+        guest={guest}
+        stack={selfSeat?.stack ?? null}
+        hands={handsFinished}
+        inHand={inHand}
+        manners={{
+          room: roomId,
+          seatIds: sceneSeatIds,
+          heroSeat: selfSeat?.seat ?? null,
+          actorId: view.currentActor?.playerId ?? null,
+          turn: localTurn,
+        }}
+      >
+        {room}
+      </Cloakroom>
+    )
+
   return (
     <main className={`river-app${activeGraphicsMode === 'two' ? ' river-controls-2d' : ''}`}>
       <div className="stage-fit">
@@ -1651,30 +1703,33 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
         >
           {activeGraphicsMode === 'three' && RiverVenue !== null ? (
             <VenueGuard onFail={flatAgain}>
-              {CarriageScreen !== null && !curtain ? null : (
-                <RiverVenue
-                  cues={cues}
-                  venueId={venueId}
-                  occupiedSeats={occupiedSeats}
-                  holeSeats={holeSeats}
-                  handNumber={view.handNumber}
-                  heldPeeks={heldPeeks}
-                  chipMoments={chipMoments}
-                  board={view.board}
-                  seatChips={seatChips}
-                  seatIds={sceneSeatIds}
-                  seatRefs={seatRefs}
-                  room={roomId}
-                  heroSeat={selfSeat?.seat ?? null}
-                  own={selfSeat?.hole ?? undefined}
-                  turn={localTurn}
-                  until={ownClock}
-                  onFelt={onFelt}
-                  handSerial={handsFinished}
-                  sittableSeats={sittableSeats}
-                  onSit={onSit}
-                />
-              )}
+              {CarriageScreen !== null && !curtain
+                ? null
+                : carriage(
+                    <RiverVenue
+                      cues={cues}
+                      venueId={venueId}
+                      occupiedSeats={occupiedSeats}
+                      holeSeats={holeSeats}
+                      handNumber={view.handNumber}
+                      heldPeeks={heldPeeks}
+                      chipMoments={chipMoments}
+                      board={view.board}
+                      seatChips={seatChips}
+                      seatIds={sceneSeatIds}
+                      seatRefs={seatRefs}
+                      room={roomId}
+                      players={view.seats}
+                      heroSeat={selfSeat?.seat ?? null}
+                      own={selfSeat?.hole ?? undefined}
+                      turn={localTurn}
+                      until={ownClock}
+                      onFelt={onFelt}
+                      handSerial={handsFinished}
+                      sittableSeats={sittableSeats}
+                      onSit={onSit}
+                    />,
+                  )}
             </VenueGuard>
           ) : (
             <Table2D
@@ -1706,7 +1761,10 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
               />
             </VenueGuard>
           ) : null}
-          <div className={`hud-layer${platesHeld ? ' plates-held' : ''}`}>
+          <div
+            className={`hud-layer${platesHeld ? ' plates-held' : ''}`}
+            style={{ '--hud-up': hudScale(stageScale) } as CSSProperties}
+          >
             <nav className="hud-corner hud-corner-left" aria-label="Table menu">
               {/* Leaving hands the stack back and goes to the club. Held, because
                   it gives up the seat. During a hand it goes at once: the server
@@ -1715,20 +1773,29 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 duration={600}
                 className={`leave-table${leaveState === 'idle' ? '' : ' armed'}`}
                 disabled={leaveState === 'sent'}
+                ariaLabel={
+                  leaveState === 'idle'
+                    ? 'HOLD TO LEAVE'
+                    : leaveState === 'waiting'
+                      ? 'LEAVING AFTER HAND'
+                      : 'LEAVING'
+                }
                 onComplete={() => {
                   if (selfSeat === null) returnToClub()
                   else setSeatRequest((current) => toggleSeatRequest(current, { kind: 'leave' }))
                 }}
               >
                 {leaveState === 'idle'
-                  ? 'HOLD TO LEAVE'
+                  ? 'Hold to leave'
                   : leaveState === 'waiting'
-                    ? 'LEAVING AFTER HAND'
-                    : 'LEAVING'}
+                    ? 'Leaving after hand'
+                    : 'Leaving'}
               </HoldAction>
               {THREE_D_SWITCH ? (
                 <button
                   type="button"
+                  className="view-toggle"
+                  aria-label={activeGraphicsMode === 'two' ? '2D' : '3D'}
                   disabled={!supportsThree}
                   title={
                     supportsThree
@@ -1739,15 +1806,31 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                     // What the last room said about its dealing is not true of the next one.
                     setFelt(null)
                     setCurtain(false)
-                    setGraphicsMode((mode) => (mode === 'two' ? 'three' : 'two'))
+                    const next = graphicsMode === 'two' ? 'three' : 'two'
+                    writeTableView(window.localStorage, next)
+                    setGraphicsMode(next)
                   }}
                 >
-                  {activeGraphicsMode === 'two' ? '2D' : '3D'}
+                  <span className={activeGraphicsMode === 'two' ? 'on' : undefined}>2D</span>
+                  <span className={activeGraphicsMode === 'three' ? 'on' : undefined}>3D</span>
                 </button>
               ) : null}
-              <span className={`network-mark ${connection}`}>
-                {connection === 'connected' ? 'LIVE' : 'LINK'}
-              </span>
+              <SoundMenu />
+              {/* The menu's settings, over the table rather than instead of it:
+                  the hand plays on behind the panel. */}
+              <button
+                type="button"
+                className={`settings-toggle${settingsOpen ? ' open' : ''}`}
+                aria-label="SETTINGS"
+                title="Settings"
+                aria-haspopup="dialog"
+                aria-expanded={settingsOpen}
+                onClick={() => (settingsOpen ? setSettingsOpen(false) : openPanel('settings'))}
+              >
+                <StripIcon name="settings" />
+              </button>
+              {/* A shield, and its state: plain while the hand's seed is sealed, ticked once
+                  it has been checked. The figures are in the panel it opens. */}
               <button
                 type="button"
                 className={`verify-pill verify-pill-room verify-${verify.status}`}
@@ -1756,25 +1839,22 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 title={verifyStatusLabel(verify.status)}
                 onClick={() => openPanel('verify')}
               >
-                {/* The eight-character commit read as loose hexadecimal to
-                    anyone not already convinced. The full figure lives in the
-                    modal this button opens; up here a lamp says which state
-                    the hand is in and the label says where to ask. */}
-                <span>VERIFY</span>
-                <i className="verify-dot" aria-hidden="true" />
+                <StripIcon
+                  name={
+                    verify.status === 'match'
+                      ? 'shieldOk'
+                      : verify.status === 'mismatch'
+                        ? 'shieldBad'
+                        : 'shield'
+                  }
+                />
               </button>
-              <RiverSoundControl variant="icon" />
-              {/* The menu's settings, over the table rather than instead of it:
-                  the hand plays on behind the panel. */}
-              <button
-                type="button"
-                className={`settings-toggle${settingsOpen ? ' open' : ''}`}
-                aria-haspopup="dialog"
-                aria-expanded={settingsOpen}
-                onClick={() => (settingsOpen ? setSettingsOpen(false) : openPanel('settings'))}
-              >
-                SETTINGS
-              </button>
+              {/* Said only when something is wrong with it. */}
+              {connection === 'connected' || connection === 'connecting' ? null : (
+                <span className={`network-mark ${connection}`} role="status">
+                  {connection === 'offline' ? 'Offline' : 'Reconnecting'}
+                </span>
+              )}
             </nav>
             {historyOpen ? (
               <RiverHandHistory
@@ -1791,7 +1871,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 onClose={() => setVerifyOpen(false)}
               >
                 <button className="modal-close" type="button" onClick={() => setVerifyOpen(false)}>
-                  CLOSE
+                  <span className="cased">CLOSE</span>
                 </button>
                 <p className="eyebrow">FAIRNESS</p>
                 <h2 id="verify-title">{verifyHeadline(verify.status)}</h2>
@@ -1849,7 +1929,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                   type="button"
                   onClick={() => setSettingsOpen(false)}
                 >
-                  CLOSE
+                  <span className="cased">CLOSE</span>
                 </button>
                 <p className="eyebrow">THIS BROWSER</p>
                 <h2 id="settings-title">Settings</h2>
@@ -1929,7 +2009,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                   }}
                 />
                 <button type="button" className="lobby-close" onClick={() => setLobbyOpen(false)}>
-                  CLOSE
+                  <span className="cased">CLOSE</span>
                 </button>
               </div>
             ) : null}
@@ -2044,7 +2124,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                   socketRef.current?.listTables()
                 }}
               >
-                TABLES
+                <span className="cased">TABLES</span>
               </button>
               <button
                 type="button"
@@ -2052,7 +2132,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 aria-label={`Hand history, ${hands.length} hands recorded`}
                 onClick={() => openPanel('history')}
               >
-                <span>HANDS</span>
+                <span className="cased">HANDS</span>
                 <strong>{hands.length}</strong>
               </button>
               {/* One control where a three-part strip stood. The code is not
@@ -2075,7 +2155,12 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                   inviteTimerRef.current = setTimeout(() => setInviteShown(false), 6000)
                 }}
               >
-                {inviteShown && view.inviteCode.length > 0 ? view.inviteCode : 'INVITE'}
+                <StripIcon name="invite" />
+                {inviteShown && view.inviteCode.length > 0 ? (
+                  view.inviteCode
+                ) : (
+                  <span className="visually-hidden">INVITE</span>
+                )}
               </button>
               {inviteShown ? friendInvites : null}
               <button
@@ -2087,17 +2172,19 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                   setShopOpen(false)
                 }}
                 aria-label={unread > 0 ? `Chat, ${unread} unread` : 'Chat'}
+                title="Chat"
               >
-                CHAT
+                <StripIcon name="chat" />
                 {unread > 0 && !socialOpen ? <i className="unread-dot" aria-hidden="true" /> : null}
               </button>
             </div>
             {/* Who you are sits in the corner rather than in the menu row: it is
                 not part of playing the hand, and a guest should be able to see
-                that their chips are not saved without a menu telling them. */}
-            <div className="hud-identity">
+                that their chips are not saved without a menu telling them. It stands
+                aside while they have a hand to play. */}
+            <div className={`hud-identity${inHand && upgradeState === 'idle' ? ' away' : ''}`}>
               <span className="hud-identity-name">
-                {signedIn || upgradeState === 'complete' ? 'SIGNED IN' : 'GUEST'}
+                {signedIn || upgradeState === 'complete' ? 'Signed in' : 'Playing as a guest'}
               </span>
               {askToSave ? (
                 <span className="hud-save">
@@ -2115,7 +2202,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                     setUpgradeState((state) => (state === 'editing' ? 'idle' : 'editing'))
                   }
                 >
-                  LOG IN
+                  <span className="cased">LOG IN</span>
                 </button>
               )}
             </div>
@@ -2207,7 +2294,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                   command({ kind: 'kick', targetPlayerId: selectedPlayerId, reason: 'host' })
                 }
               >
-                HOLD TO REMOVE {selected?.name}
+                Hold to remove {selected?.name}
               </HoldAction>
             ) : null}
             {connection !== 'connected' ? <div className="network-bar">Reconnecting…</div> : null}
@@ -2254,7 +2341,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                     onChange={(event) => setChatDraft(event.target.value)}
                   />
                   <button type="submit" disabled={connection !== 'connected'}>
-                    SEND
+                    <span className="cased">SEND</span>
                   </button>
                 </form>
               </aside>
@@ -2316,14 +2403,18 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
             ) : null}
             {view.selfId === 'pending' ? (
               <form className="inline-join" onSubmit={submitJoinCode}>
-                <label htmlFor="invite-code">JOIN WITH CODE</label>
+                <label htmlFor="invite-code">
+                  <span className="cased">JOIN WITH CODE</span>
+                </label>
                 <input
                   id="invite-code"
                   value={joinCode}
                   onChange={(event) => setJoinCode(event.target.value)}
                   maxLength={6}
                 />
-                <button type="submit">RETRY</button>
+                <button type="submit">
+                  <span className="cased">RETRY</span>
+                </button>
               </form>
             ) : null}
           </div>

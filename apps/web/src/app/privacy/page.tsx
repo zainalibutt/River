@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
-import Image from 'next/image'
 import Link from 'next/link'
+import { CarriagePicture } from '@/components/carriage-picture'
 import { RiverWordmark } from '@/components/river-wordmark'
 import '../record/record.css'
 import './privacy.css'
@@ -41,23 +41,11 @@ export default function PrivacyPage() {
 
       <div className="club-stage">
         {/* Decorative, as on the menu: the room behind the page. */}
-        <Image
-          className="club-stage-image"
-          src="/menu/rooftop.jpg"
-          alt=""
-          aria-hidden="true"
-          fill
-          priority
-          sizes="100vw"
-        />
+        <CarriagePicture />
         <article className="club-folio club-scene record-folio privacy-folio">
           <header className="club-folio-head">
             <h1 className="club-folio-title">Privacy</h1>
             <p className="club-folio-sub">Last updated 10 November 2026</p>
-            {/* On a phone the folio covers the rail, and its Back with it. */}
-            <Link href="/" className="club-link privacy-back">
-              Back to River
-            </Link>
           </header>
 
           <p>

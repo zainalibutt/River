@@ -8,6 +8,7 @@ import { type Act, arrange, SEATS } from './stage'
 import {
   anybody,
   BEARDS,
+  BOUGHT_OUTFITS,
   BUILDS,
   CUTS,
   EARRINGS,
@@ -108,9 +109,11 @@ describe('the camera between two people all in', () => {
 describe('the wardrobe', () => {
   it('has every piece the game can ask for, in both files', () => {
     const wanted = [
-      ['hands', 'legs'],
+      ['hands', 'legs', 'wrist:plain'],
       CUTS.filter((cut) => cut !== 'none').map((cut) => `cut:${cut}`),
-      OUTFITS.map((outfit) => `outfit:${outfit}`),
+      // The evening dress is not made yet, and is worn as the gown until it is.
+      OUTFITS.filter((outfit) => outfit !== 'nocturne').map((outfit) => `outfit:${outfit}`),
+      BOUGHT_OUTFITS.filter((outfit) => outfit !== 'nocturne').map((outfit) => `legs:${outfit}`),
       SPECTACLES.slice(1).map((kind) => `eyes:${kind}`),
       BEARDS.slice(1).map((beard) => `beard:${beard}`),
       PINS.slice(1).map((pin) => `pin:${pin}`),

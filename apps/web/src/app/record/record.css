@@ -1,48 +1,41 @@
-/* The record reads as part of the club: the folio's rows, a heading per section, and
-   the recent sittings as a quiet list with the result in brass or in red. */
+/* A heading between parts of a sheet, and the recent sittings as rows like any other. */
 .record-heading {
-  margin: 1.2rem 0 0.2rem;
-  color: var(--club-ivory-dim);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  margin: 32px 0 6px;
+  color: var(--rc-ivory);
+  font-family: var(--rc-title);
+  font-size: 23px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 30px;
 }
 
 .record-sittings {
   display: grid;
-  gap: 0.35rem;
-  margin: 0 0 1rem;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .record-sittings li {
   display: grid;
-  grid-template-columns: 1fr auto auto;
-  gap: 1rem;
-  padding: 0.4rem 0;
-  border-bottom: 1px solid var(--club-hairline);
-  color: var(--club-ivory-dim);
-  font-size: 0.85rem;
+  min-height: 48px;
+  grid-template-columns: 1fr auto minmax(84px, auto);
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--rc-line);
+  color: var(--rc-dim);
   font-variant-numeric: tabular-nums;
 }
 
+.record-sittings strong {
+  font-weight: 600;
+  text-align: right;
+}
+
 .record-sittings strong.up {
-  color: var(--club-brass);
+  color: var(--rc-brass-hi);
 }
 
 .record-sittings strong.down {
-  color: var(--river-danger);
-}
-
-/* The record is longer than a profile: it fills the height beside the room and scrolls
-   inside itself rather than running off the bottom of the screen. */
-.club-folio.record-folio {
-  top: clamp(1.4rem, 4vh, 3rem);
-  bottom: clamp(1.4rem, 4vh, 3rem);
-  align-content: start;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  transform: none;
+  color: #f0a08c;
 }

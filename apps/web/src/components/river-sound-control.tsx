@@ -1,5 +1,6 @@
 'use client'
 
+import { MenuIcon } from '@/components/menu-icons'
 import { tableSound } from '@/lib/table-sound'
 import { useSoundMuted } from '@/lib/use-interface-sound'
 
@@ -17,7 +18,7 @@ export function RiverSoundControl({
           ? `sound-toggle${muted ? ' muted' : ''}`
           : variant === 'setting'
             ? 'club-setting-toggle'
-            : 'club-home-tool'
+            : `rc-icon club-home-tool${muted ? ' off' : ''}`
       }
       aria-label="Sound"
       aria-pressed={!muted}
@@ -31,6 +32,8 @@ export function RiverSoundControl({
           <path className="sound-wave" d="M18 6.6a7.6 7.6 0 0 1 0 10.8" />
           <path className="sound-slash" d="M4.6 4 20 19.4" />
         </svg>
+      ) : variant === 'label' ? (
+        <MenuIcon name={muted ? 'soundOff' : 'sound'} />
       ) : (
         <>
           <span>Sound</span>

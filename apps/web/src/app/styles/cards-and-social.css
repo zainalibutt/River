@@ -139,12 +139,6 @@
     animation: none;
     transform: none;
   }
-  .raise-knob .raise-knob-well,
-  .action-button,
-  .raise-step,
-  .raise-action {
-    transition: none;
-  }
 }
 
 /* Folded: the faces, greyed, under a red cross. */
@@ -267,119 +261,6 @@
   text-transform: uppercase;
 }
 
-/*
- * The sound control, drawn.
- *
- * The button is the corner row's, so only the glyph is described here: a filled
- * speaker, two waves that go when it is muted, and the slash that arrives.
- */
-.sound-icon {
-  width: 20px;
-  height: 20px;
-}
-
-.sound-body {
-  fill: currentcolor;
-}
-
-.sound-wave,
-.sound-slash {
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-}
-
-.sound-slash {
-  stroke: var(--river-loss, #d8433c);
-  stroke-width: 2;
-  opacity: 0;
-}
-
-.sound-toggle.muted .sound-wave {
-  opacity: 0;
-}
-
-.sound-toggle.muted .sound-slash {
-  opacity: 1;
-}
-
-/*
- * Who is playing, in the corner under everything else.
- *
- * A guest's chips are safe but their account is not, and the one place that is
- * always true is the corner - so it says GUEST there, with the way to fix it
- * directly beneath.
- */
-.hud-identity {
-  position: absolute;
-  right: 96px;
-  bottom: 56px;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: flex-end;
-  pointer-events: auto;
-}
-
-.hud-identity-name {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  color: var(--club-ivory-dim);
-}
-
-.hud-login {
-  height: 40px;
-  padding: 0 18px;
-  border: 1px solid var(--club-hairline);
-  border-radius: 3px;
-  background: var(--river-grain), linear-gradient(180deg, rgb(26 35 30 / 62%), var(--club-glass));
-  background-blend-mode: overlay, normal;
-  box-shadow: var(--river-lift-1);
-  color: var(--club-ivory-dim);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  cursor: pointer;
-}
-
-.hud-login:hover {
-  border-color: var(--club-brass);
-  color: var(--club-brass);
-}
-
-/* A guest with something to lose: one line, the log-in lit, and a way to say not now. */
-.hud-save {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  max-width: 340px;
-  color: var(--club-ivory-dim);
-  font-size: 13px;
-  line-height: 1.4;
-  text-align: right;
-}
-
-.hud-save-dismiss {
-  flex: none;
-  padding: 0;
-  border: 0;
-  border-bottom: 1px solid var(--club-hairline-strong);
-  background: transparent;
-  color: var(--club-ivory-faint);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-}
-
-.hud-login.nudge {
-  border-color: var(--club-brass);
-  color: var(--club-brass);
-  animation: hud-login-nudge 2.4s var(--ease-out) 2;
-}
-
 @keyframes hud-login-nudge {
   0%,
   100% {
@@ -389,12 +270,6 @@
     box-shadow:
       var(--river-lift-1),
       0 0 22px rgb(232 169 60 / 35%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hud-login.nudge {
-    animation: none;
   }
 }
 

@@ -22,6 +22,7 @@ import { boardUp } from './dealing'
 import { Dressing } from './dressing'
 import { TableFeed } from './feed'
 import { Frames } from './frames'
+import { type HouseId, houseOf, rareIn, spin } from './house'
 import { Filming, type View } from './lens'
 import { PRINTED } from './light'
 import { placeOf } from './live'
@@ -65,6 +66,8 @@ interface Props {
   onFelt?: ((felt: FeltNews) => void) | undefined
   /** Which table this is, which decides who has turned up at it. */
   room?: string | undefined
+  /** Who the table says is in each seat, for the two players of the house, who come as themselves. */
+  players?: readonly { seat: number; playerId: string | null }[] | undefined
 }
 
 const NONE: readonly number[] = []
@@ -352,14 +355,22 @@ export const NightTrainVenue = memo(function NightTrainVenue(props: Props) {
   const others = Math.max(1, props.seatIds.length - 1)
   const room = props.room ?? ''
   const hero = props.heroSeat ?? null
+  const house = (props.players ?? [])
+    .flatMap(({ seat, playerId }) => {
+      const id = houseOf(playerId)
+      return id === null ? [] : [`${seat}:${id}`]
+    })
+    .join()
+  spin(rareIn(room))
   const who = useMemo(() => {
     const [company, seats] = [companyOf(room), others + 1]
+    const own = new Map(house.split(',').map((said) => said.split(':') as [string, HouseId]))
     // The people are the seats', and the chairs count from the viewer's own.
-    return Array.from(
-      { length: others },
-      (_, place) => company[hero === null ? place : (hero + 1 + place) % seats] ?? 'sato',
-    )
-  }, [room, hero, others])
+    return Array.from({ length: others }, (_, place) => {
+      const seat = hero === null ? place : (hero + 1 + place) % seats
+      return own.get(String(seat)) ?? company[seat] ?? 'sato'
+    })
+  }, [room, hero, others, house])
   arrange(others, who)
   useEffect(() => fetchCast(who), [who])
   useEffect(() => {

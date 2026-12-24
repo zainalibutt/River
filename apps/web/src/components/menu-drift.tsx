@@ -3,34 +3,49 @@
 import { useEffect, useState } from 'react'
 
 /**
- * The menu's room, moving: a twenty-second loop of the camera drifting round the empty
- * table, rendered from the same rooftop as the intro film. It fades in over the still once
- * it is actually playing, so a slow connection only ever sees the still.
+ * The carriage behind the menu, moving: sixteen seconds of the same view with the country going by
+ * and people minding their drinks, its end melted into its beginning. It fades in over the still
+ * once it is actually playing, and it starts on the still's own moment, so nothing jumps.
  *
- * Wide screens only. A phone keeps the still (the loop is a landscape frame and costs data
- * a phone menu does not need), and so does anyone asking for reduced motion or less data.
+ * Only where it costs nobody anything: a wide screen, a machine with something to spare, a
+ * connection that is neither metered nor slow, and somebody who has not asked for less movement.
+ * Everybody else keeps the still.
  */
 
 const DRIFT_QUERY = '(min-width: 900px) and (min-aspect-ratio: 4/3)'
-/** H.264 for every browser that has it; VP9 for the ones built without it. */
+/** The smaller file first, for the browsers that can read it. */
 const DRIFT_SOURCES = [
-  ['/menu/rooftop-drift.mp4', 'video/mp4'],
-  ['/menu/rooftop-drift.webm', 'video/webm'],
+  ['/menu/night-train.webm', 'video/webm; codecs="av01.0.08M.10"'],
+  ['/menu/night-train.mp4', 'video/mp4'],
 ] as const
+
+interface Machine extends Navigator {
+  deviceMemory?: number
+  connection?: { saveData?: boolean; effectiveType?: string; type?: string }
+}
 
 function wantsDrift(): boolean {
   if (!window.matchMedia(DRIFT_QUERY).matches) return false
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
-  return connection?.saveData !== true
+  const { connection, deviceMemory, hardwareConcurrency } = navigator as Machine
+  if ((deviceMemory ?? 8) < 4 || (hardwareConcurrency ?? 4) < 2) return false
+  return (
+    connection?.saveData !== true &&
+    connection?.type !== 'cellular' &&
+    (connection?.effectiveType ?? '4g') === '4g'
+  )
 }
 
 export function MenuDrift() {
   const [wanted, setWanted] = useState(false)
   const [playing, setPlaying] = useState(false)
 
+  // After the page and its still have arrived, so the loop never competes with them.
   useEffect(() => {
-    setWanted(wantsDrift())
+    const begin = () => setWanted(wantsDrift())
+    if (document.readyState === 'complete') begin()
+    else window.addEventListener('load', begin, { once: true })
+    return () => window.removeEventListener('load', begin)
   }, [])
 
   if (!wanted) return null

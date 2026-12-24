@@ -53,6 +53,8 @@ type RiverVenueProps = {
   reviewSeat?: number | null | undefined
   /** The room, which is half of what decides who at this table is Gold - see lib/cast. */
   room?: string | undefined
+  /** Who is in each seat. The stylised room only, for the two players of the house. */
+  players?: readonly { seat: number; playerId: string | null }[] | undefined
   /** Empty seats the local player may take; hovering one lights its chair. */
   sittableSeats?: readonly number[] | undefined
   onSit?: ((seat: number) => void) | undefined
@@ -82,6 +84,7 @@ export function RiverVenue({
   handSerial,
   reviewSeat,
   room,
+  players,
   sittableSeats,
   onSit,
   own,
@@ -101,6 +104,7 @@ export function RiverVenue({
         own={own}
         turn={turn}
         room={room}
+        players={players}
         onFelt={onFelt}
         chipMoments={chipMoments}
         board={board}
