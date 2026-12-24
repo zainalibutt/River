@@ -6,12 +6,14 @@ import {
   type RefObject,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
 } from 'react'
 import * as THREE from 'three'
+import { STYLISED_CAST } from './cast'
 import { Cat } from './cat-shown'
 import { Character, type Clock, type Grip } from './character'
 import { type Coming, chairAt, type Door, doorAt, seatedAt, type Walk, walkOf } from './coming'
@@ -23,6 +25,7 @@ import { useTouches } from './keepsake-play'
 import { keepsake, onKeep } from './keepsakes'
 import { Keepsake } from './keepsakes-shown'
 import type { TableState } from './live'
+import { SeenIn } from './looks-seen'
 import { Cards, Chips, CONDUCTOR, type Hands, pushAt } from './pieces'
 import { dealerSees, ghostLooks, salute } from './secret'
 import { Secret } from './secret-train'
@@ -37,6 +40,7 @@ import {
   risenAt,
   SEATS,
   standsFor,
+  tempo,
 } from './stage'
 import { Memory } from './told'
 import { type Mood, Train } from './train'
@@ -64,6 +68,7 @@ function Player({
 }) {
   const worn = useSyncExternalStore(onWear, wardrobe, () => PLAIN)
   const own = useSyncExternalStore(onKeep, keepsake, () => null)
+  const theirs = useContext(SeenIn).get(place)
   const seat =
     place === HERO
       ? { id: worn.build, x: HERO_AT.x, z: HERO_AT.z, facing: HERO_AT.facing, drink: null }
@@ -110,28 +115,41 @@ function Player({
     return secret === null ? theirs : ghostLooks(place, acts, theirs, secret)
   }, [place, acts, secret, sees])
   const push = useMemo(() => (t: number) => pushAt(acts, place, t), [acts, place])
+  // Somebody who came as themselves keeps the time of the chair, which everything they do is timed by.
+  const manner = useMemo(() => ({ ...STYLISED_CAST.avery.manner, seed: 10 + place, tempo: tempo(place) }), [place]) // biome-ignore format: one thing
   if (seat === undefined) return null
-  const body = (
-    <Character
-      id={seat.id}
-      position={[seat.x, 0, seat.z]}
-      facing={seat.facing}
-      clock={clock}
-      beats={beats}
-      looks={looks}
-      stands={stands}
-      hand={hand}
-      push={push}
-      drinkAt={seat.drink}
-      worn={place === HERO ? worn : undefined}
-      walks={walks}
-      seat={place}
-      fades={fades}
-      leaving={leaving}
-      {...(place === HERO ? { onPose: touches.onPose } : {})}
-    />
-  )
-  if (place !== HERO) return body
+  const about = {
+    position: [seat.x, 0, seat.z] as const,
+    facing: seat.facing,
+    clock,
+    beats,
+    looks,
+    stands,
+    hand,
+    push,
+    walks,
+    seat: place,
+    fades,
+    leaving,
+  }
+  if (place !== HERO) {
+    const usual = <Character id={seat.id} {...about} drinkAt={seat.drink} />
+    if (theirs === undefined) return usual
+    // Until they can be drawn as themselves, whoever usually has the chair keeps it.
+    return (
+      <Suspense fallback={usual}>
+        <Character
+          key={theirs.build}
+          id={theirs.build}
+          {...about}
+          drinkAt={null}
+          worn={theirs}
+          manner={manner}
+        />
+      </Suspense>
+    )
+  }
+  const body = <Character id={seat.id} {...about} worn={worn} onPose={touches.onPose} />
   // The one player a mirror on the rail can show.
   return (
     <>

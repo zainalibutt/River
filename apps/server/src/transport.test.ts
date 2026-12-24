@@ -5,6 +5,7 @@ import {
   DEFAULT_OPPONENT_MODEL_TUNING,
   type EconomyConfig,
   type OpponentModelStateV1,
+  OWN_LOOKS,
   parseCard,
   type TurnAction,
   updateOpponentModel,
@@ -2029,6 +2030,70 @@ describe('the boutique over the wire', () => {
       requestId: list.requestId,
       outcome: { kind: 'listed', owned: [{ itemId: buy.itemId, equipped: true }] },
     })
+  })
+
+  it('takes a piece off when asked, in a room or out of one', async () => {
+    const { receive, login, peer, boutique } = shop()
+    await login()
+    await receive({ kind: 'restBoutiqueItem', requestId: 'rest-1', itemId: item.id })
+    expect(boutique.rest).toHaveBeenCalledWith(ALICE, item.id)
+    expect(peer.last('error')).toBeUndefined()
+    expect(peer.last('boutique')).toMatchObject({ requestId: 'rest-1' })
+  })
+
+  it('shows each of them what the other has on, and only what they own', async () => {
+    const names: Record<string, string> = { alice: ALICE, bob: BOB }
+    const list = vi.fn(async (id: string) =>
+      id === ALICE ? [{ itemId: 'suit-chairman', equipped: true, acquiredAt: '' }] : [],
+    )
+    const boutique = { list, buy: vi.fn(), wear: vi.fn(), rest: vi.fn() }
+    const hub = new RoomHub({
+      ledger: new MemoryLedger(),
+      verifyToken: async (token) => ({
+        playerId: names[token] ?? '',
+        anonymous: false,
+        admin: false,
+      }),
+      bans: new MemoryBanList(),
+      boutique,
+    })
+    const come = async (name: string) => {
+      const peer = new TestPeer()
+      const { receive } = hub.connect(peer)
+      const say = (message: object) => receive(JSON.stringify(message))
+      await say({ kind: 'authenticate', accessToken: name })
+      const seen = () =>
+        peer.messages.flatMap((message) =>
+          message.kind === 'social' && message.event.kind === 'look' ? [message.event] : [],
+        )
+      const look = (look: object) =>
+        say({ kind: 'social', requestId: 'look', command: { kind: 'look', look } })
+      return { say, seen, look, peer }
+    }
+    const enter = { kind: 'enter', requestId: 'enter', roomId: 'wardrobe', name: 'Somebody', inviteCode: 'river2' } // biome-ignore format: one message
+    const alice = await come('alice')
+    const early = await come('bob')
+    await early.look(OWN_LOOKS.quinn)
+    expect(early.peer.last('error')).toMatchObject({ code: 'not_in_room' })
+    await alice.say(enter)
+    const seated = alice.peer.last('snapshot')
+    if (seated?.kind !== 'snapshot') throw new Error('expected a snapshot')
+    const code = seated.view.inviteCode
+    await early.say({ ...enter, inviteCode: code })
+    const suit = { ...OWN_LOOKS.avery, outfit: 'chairman' }
+    await alice.look(suit)
+    expect(early.seen()).toEqual([{ kind: 'look', playerId: ALICE, look: suit }])
+    // Whoever says what they have on is told about everybody already there.
+    await early.look({ ...OWN_LOOKS.quinn, outfit: 'chairman', note: 'not a coat' })
+    const bobs = { kind: 'look', playerId: BOB, look: OWN_LOOKS.quinn }
+    expect(alice.seen().at(-1)).toEqual(bobs)
+    expect(early.seen().slice(1)).toEqual([bobs, { kind: 'look', playerId: ALICE, look: suit }])
+    // What cannot be looked up is not worn, and costs nobody anything.
+    list.mockRejectedValueOnce(new Error('offline'))
+    await alice.look(suit)
+    expect(early.seen().at(-1)?.look.outfit).toBe('dinner')
+    for (let i = 0; i < 20; i++) await alice.look(OWN_LOOKS.avery)
+    expect(alice.peer.last('error')).toMatchObject({ code: 'rate_limited' })
   })
 
   it('lets the whole purse be spent only by somebody with a seat in front of them', async () => {

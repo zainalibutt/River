@@ -6,12 +6,15 @@ import {
   type BotPolicy,
   type BotTablePreset,
   type BotTiltState,
+  boughtIn,
   DEFAULT_OPPONENT_MODEL_TUNING,
   DEFAULT_OPPONENT_STATS_TUNING,
+  lookOf,
   nextUtterance,
   type OpponentModelStateV1,
   type OpponentStatsStateV2,
   opponentEvidenceFromHand,
+  type PlayerLook,
   publicEvidenceFromHand,
   type SpeechCandidate,
   scheduleTableSpeech,
@@ -156,6 +159,9 @@ interface RoomState {
   socialActions: Map<string, number[]>
   speakingPlayers: Set<string>
   activeEmotes: Set<string>
+  /** What each person has on, for as long as they are at the table; and when they last changed. */
+  looks: Map<string, PlayerLook>
+  lookedAtMs: Map<string, number[]>
   botTimer: ReturnType<typeof setTimeout> | null
   /** Which character is in which bot seat, so a table keeps its cast. */
   botCast: Map<string, BotPersonality>
@@ -321,6 +327,9 @@ const THINK_POLL_MS = 50
 const PEEK_INTERVAL_MS = 1_200
 
 const ROOM_ID = /^[a-z0-9][a-z0-9-]{2,31}$/
+
+/** How often in a minute somebody may be seen in something else. */
+const LOOKS_A_MINUTE = 20
 
 /** The least that sits down anywhere, which the boutique never takes from anybody. */
 const SMALLEST_SEAT = 50_000
@@ -604,7 +613,8 @@ export class RoomHub {
     if (
       message.kind === 'listBoutique' ||
       message.kind === 'buyBoutiqueItem' ||
-      message.kind === 'wearBoutiqueItem'
+      message.kind === 'wearBoutiqueItem' ||
+      message.kind === 'restBoutiqueItem'
     ) {
       await this.visitBoutique(connection, message)
       return
@@ -624,6 +634,10 @@ export class RoomHub {
     const room = this.rooms.get(connection.roomId)
     if (room === undefined) {
       this.error(connection, message.requestId, 'room_missing', 'Room no longer exists')
+      return
+    }
+    if (message.kind === 'social' && message.command.kind === 'look') {
+      await this.wears(connection, room, message.requestId, message.command.look)
       return
     }
     await this.enqueue(room, async () => {
@@ -1218,6 +1232,60 @@ export class RoomHub {
     }
   }
 
+  /**
+   * What somebody has on, told to everybody at the table, and to them what everybody else has.
+   *
+   * What they own is looked up before the room's queue is joined, so that a slow answer holds up nobody's
+   * hand. If it cannot be looked up, they are seen in what is free.
+   */
+  private async wears(
+    connection: ConnectionState,
+    state: RoomState,
+    requestId: string,
+    asked: PlayerLook,
+  ): Promise<void> {
+    const playerId = connection.player?.playerId
+    if (playerId === undefined) return
+    const now = Date.now()
+    const recent = (state.lookedAtMs.get(playerId) ?? []).filter((at) => at > now - 60_000)
+    if (recent.length >= LOOKS_A_MINUTE) {
+      this.error(connection, requestId, 'rate_limited', 'Slow down before changing again')
+      return
+    }
+    state.lookedAtMs.set(playerId, [...recent, now])
+    let owned: string[] = []
+    if (this.boutique !== undefined && boughtIn(asked).length > 0) {
+      try {
+        owned = (await this.boutique.list(playerId)).map((item) => item.itemId)
+      } catch (error) {
+        this.onError('look: could not read what they own', error)
+      }
+    }
+    await this.enqueue(state, async () => {
+      if (connection.closed || !state.connections.has(connection)) return
+      const look = lookOf(asked, owned)
+      state.looks.set(playerId, look)
+      this.broadcastSocial(state, requestId, { kind: 'look', playerId, look })
+      const here = new Set([
+        ...[...state.connections].map((other) => other.player?.playerId),
+        ...state.room.viewFor(playerId).seats.map((seat) => seat.playerId),
+      ])
+      for (const [other, theirs] of state.looks) {
+        if (!here.has(other)) {
+          state.looks.delete(other)
+          state.lookedAtMs.delete(other)
+        } else if (other !== playerId && connection.roomId !== null) {
+          this.send(connection, {
+            kind: 'social',
+            roomId: connection.roomId,
+            requestId: null,
+            event: { kind: 'look', playerId: other, look: theirs },
+          })
+        }
+      }
+    })
+  }
+
   private async social(
     connection: ConnectionState,
     state: RoomState,
@@ -1226,6 +1294,7 @@ export class RoomHub {
     const player = connection.player
     if (player === null || connection.roomId === null) return
     const { command } = message
+    if (command.kind === 'look') return
     if (command.kind === 'peek') {
       this.peek(state, player.playerId, message.requestId, command.holding)
       return
@@ -1533,6 +1602,8 @@ export class RoomHub {
       socialActions: new Map(),
       speakingPlayers: new Set(),
       activeEmotes: new Set(),
+      looks: new Map(),
+      lookedAtMs: new Map(),
       botTimer: null,
       botCast: new Map(),
       botSeats: Math.max(0, Math.min(room.config.maxSeats - 1, asked)),

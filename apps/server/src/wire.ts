@@ -1,6 +1,8 @@
 import {
   type BotTablePreset,
   isBotTablePreset,
+  type PlayerLook,
+  readLook,
   SEATS_PER_SHAPE,
   type TableSummary,
   type TurnAction,
@@ -44,6 +46,8 @@ export type ClientSocialCommand =
   | { kind: 'speaking'; speaking: boolean }
   /** A look at the cards; `holding` starts or ends one held open for as long as the press. */
   | { kind: 'peek'; holding?: boolean }
+  /** What they have on, for the others to see. Answered with what the others have on. */
+  | { kind: 'look'; look: PlayerLook }
 
 export type SocialEvent =
   | { kind: 'chat'; playerId: string; text: string; sentAtMs: number }
@@ -53,6 +57,8 @@ export type SocialEvent =
   | { kind: 'speaking'; playerId: string; speaking: boolean }
   /** Somebody lifted their cards to look at them. Everyone at a real table sees that. */
   | { kind: 'peeked'; playerId: string; sentAtMs: number; holding?: boolean }
+  /** What somebody has on, with nothing in it they do not own. */
+  | { kind: 'look'; playerId: string; look: PlayerLook }
 
 export type ClientMessage =
   | { kind: 'authenticate'; accessToken: string }
@@ -216,6 +222,9 @@ function socialCommand(value: unknown): ClientSocialCommand | null {
   }
   if (value.kind === 'speaking' && typeof value.speaking === 'boolean') {
     return { kind: 'speaking', speaking: value.speaking }
+  }
+  if (value.kind === 'look' && isObject(value.look)) {
+    return { kind: 'look', look: readLook(value.look) }
   }
   if (value.kind === 'peek') {
     return typeof value.holding === 'boolean'

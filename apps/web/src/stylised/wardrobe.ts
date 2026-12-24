@@ -3,10 +3,11 @@
  *
  * Two builds, each with everything it can put on in the one file. Every vertex of them carries two
  * numbers: what it is made of, so that a colour can be changed from the one it was painted in with its
- * shading kept, and which piece it belongs to, so that only the pieces worn are drawn. Kept in this
- * browser alone; nobody else at the table is told.
+ * shading kept, and which piece it belongs to, so that only the pieces worn are drawn. It is kept in
+ * this browser, and the rest of the table is told of it: see looks-seen.tsx.
  */
 
+import { LOOK_COLOURS, LOOK_KINDS, OWN_LOOKS, type PlayerLook, readLook } from '@river/engine'
 import * as THREE from 'three'
 import { bolt, cuff, silk, takeOff } from './fitting-cloth'
 import { hatHides, trim } from './fitting-extras'
@@ -136,34 +137,8 @@ export const ACCENTS = [
 export const HAIRS = ['#16110f', '#3a2a20', '#6b4526', '#a4753d', '#7a2f1c', '#c9c2b8', '#c99b58', '#a34526', '#77706a', '#e9e4da'] as const // biome-ignore format: one row
 export const SKINS = ['#efc3a2', '#dba47f', '#c89070', '#a86d48', '#7d4c32', '#5a3626', '#f5d2b8', '#e5b490', '#92593a', '#432a1e'] as const // biome-ignore format: one row
 
-/** The parts of a look that are one of a list of things, and the lists. */
-const KINDS = {
-  build: BUILDS,
-  cut: CUTS,
-  outfit: OUTFITS,
-  eyes: GLASSES,
-  beard: BEARDS,
-  pin: LAPELS,
-  pocket: POCKETS,
-  ears: EARS,
-  hat: HATS,
-  gloves: GLOVES,
-  weave: WEAVES,
-  wrap: WRAPS,
-  print: PRINTS,
-  wrist: WRISTS,
-  ring: RINGS,
-  neck: NECKS,
-} as const
-/** The parts that are a colour, and how many there are of each. */
-const COLOURS = {
-  jacket: JACKETS.length,
-  accent: ACCENTS.length,
-  hair: HAIRS.length,
-  skin: SKINS.length,
-} as const
-type Kinds = { -readonly [K in keyof typeof KINDS]: (typeof KINDS)[K][number] }
-export type Wardrobe = Kinds & Record<keyof typeof COLOURS, number>
+export type Wardrobe = PlayerLook
+export { readLook }
 
 /** The cloth a bought cut comes in. It can be worn in any other. */
 export const HOUSE_CLOTH: Readonly<
@@ -178,52 +153,7 @@ export const HOUSE_CLOTH: Readonly<
 }
 
 /** What each build comes in. */
-export const OWN: Record<Build, Wardrobe> = {
-  avery: {
-    build: 'avery',
-    cut: 'side',
-    outfit: 'dinner',
-    eyes: 'none',
-    beard: 'none',
-    pin: 'none',
-    pocket: 'square',
-    ears: 'none',
-    hat: 'none',
-    gloves: 'none',
-    weave: 'plain',
-    wrap: 'close',
-    print: 'plain',
-    wrist: 'plain',
-    ring: 'none',
-    neck: 'none',
-    jacket: 1,
-    accent: 4,
-    hair: 1,
-    skin: 2,
-  },
-  quinn: {
-    build: 'quinn',
-    cut: 'bob',
-    outfit: 'silk',
-    eyes: 'none',
-    beard: 'none',
-    pin: 'none',
-    pocket: 'none',
-    ears: 'drops',
-    hat: 'none',
-    gloves: 'none',
-    weave: 'plain',
-    wrap: 'close',
-    print: 'plain',
-    wrist: 'plain',
-    ring: 'none',
-    neck: 'none',
-    jacket: 0,
-    accent: 0,
-    hair: 1,
-    skin: 2,
-  },
-}
+export const OWN = OWN_LOOKS
 export const PLAIN: Wardrobe = OWN.avery
 
 /** The colours both builds are made in: jacket, lapel, hair, skin, accent, in the order they are numbered. */
@@ -416,31 +346,6 @@ const KEY = 'river-wardrobe'
 let worn: Wardrobe | null = null
 const listeners = new Set<() => void>()
 
-/** A look read back from wherever it was kept, with anything it does not say, or says wrong, as it came. */
-export function readLook(kept: unknown): Wardrobe {
-  if (kept === null || typeof kept !== 'object') return PLAIN
-  const said = { ...(kept as Record<string, unknown>) }
-  // A square used to be one of the things a lapel could have, and now has a pocket of its own.
-  if (typeof said.pin === 'string' && said.pocket === undefined) {
-    said.pocket = said.pin === 'square' ? 'square' : 'none'
-    if (said.pin === 'square') said.pin = 'none'
-  }
-  const own = said.build === 'quinn' ? OWN.quinn : OWN.avery
-  const kinds = Object.entries(KINDS).map(([kind, list]) => {
-    const value = said[kind]
-    return [
-      kind,
-      (list as readonly unknown[]).includes(value) ? value : own[kind as keyof Wardrobe],
-    ]
-  })
-  const colours = Object.entries(COLOURS).map(([kind, below]) => {
-    const value = said[kind]
-    const good = typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < below
-    return [kind, good ? value : own[kind as keyof Wardrobe]]
-  })
-  return Object.fromEntries([...kinds, ...colours]) as Wardrobe
-}
-
 /** What was chosen last time, or the plain one if that cannot be read. */
 export function wardrobe(): Wardrobe {
   if (worn !== null) return worn
@@ -470,8 +375,11 @@ export const onWear = (listener: () => void): (() => void) => {
 /** Somebody else altogether, drawn from the same rail. */
 export function anybody(luck: () => number = Math.random): Wardrobe {
   const one = <T>(list: readonly T[]): T => list[Math.floor(luck() * list.length)] as T
-  const kinds = Object.entries(KINDS).map(([kind, list]) => [kind, one<unknown>(list)])
-  const colours = Object.entries(COLOURS).map(([kind, below]) => [kind, Math.floor(luck() * below)])
+  const kinds = Object.entries(LOOK_KINDS).map(([kind, list]) => [kind, one<unknown>(list)])
+  const colours = Object.entries(LOOK_COLOURS).map(([kind, below]) => [
+    kind,
+    Math.floor(luck() * below),
+  ])
   const drawn = Object.fromEntries([...kinds, ...colours]) as Wardrobe
   // Nobody is given for nothing what has to be bought.
   drawn.outfit = one(FREE_OUTFITS)
