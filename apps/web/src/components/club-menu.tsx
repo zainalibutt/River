@@ -1,6 +1,6 @@
 'use client'
 
-import type { BotTablePreset } from '@river/engine'
+import { type BotTablePreset, DEFAULT_STAKE } from '@river/engine'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useRouter } from 'next/navigation'
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
@@ -9,6 +9,7 @@ import { CarriagePicture } from '@/components/carriage-picture'
 import { DailyChips } from '@/components/daily-chips'
 import { FriendsSheet } from '@/components/friends-sheet'
 import { MenuDrift } from '@/components/menu-drift'
+import { Emblem } from '@/components/menu-emblems'
 import { MenuIcon } from '@/components/menu-icons'
 import { RiverIntro } from '@/components/river-intro'
 import { RiverMusicControl } from '@/components/river-music-control'
@@ -22,6 +23,7 @@ import {
   signInToRiver,
 } from '@/lib/auth'
 import { botCapabilities, MIDAS_BUSY_MESSAGE } from '@/lib/bot-capabilities'
+import { affordableBuyIn } from '@/lib/buy-in'
 import {
   describeNameStatus,
   isNameStatus,
@@ -100,10 +102,35 @@ function ViewChoice({ view, onChange }: { view: TableView; onChange: (view: Tabl
           aria-pressed={view === each}
           onClick={() => onChange(each)}
         >
+          <Emblem name={each === 'two' ? 'flat' : 'deep'} />
           {each === 'two' ? '2D' : '3D'}
         </button>
       ))}
     </fieldset>
+  )
+}
+
+/** What you have and what of it goes to the table with you: the two figures the page is for. */
+function Purse({ balance }: { balance: number | null }) {
+  const { minBuyIn, defaultBuyIn } = DEFAULT_STAKE
+  const buyIn = balance === null ? defaultBuyIn : affordableBuyIn(balance, minBuyIn, defaultBuyIn)
+  return (
+    <div className="club-purse">
+      <div className="club-capsule-figure">
+        <div className="club-capsule-label">Your chips</div>
+        <div className="club-capsule-value">
+          {balance === null ? (
+            '—'
+          ) : (
+            <RollingAmount value={balance} abbreviated={false} bigBlind={null} />
+          )}
+        </div>
+      </div>
+      <div className={`club-purse-buy-in${buyIn === null ? ' short' : ''}`}>
+        <div className="club-capsule-label">{buyIn === null ? 'You need' : 'Buy-in'}</div>
+        <div>{(buyIn ?? minBuyIn).toLocaleString('en-GB')}</div>
+      </div>
+    </div>
   )
 }
 
@@ -558,6 +585,7 @@ export function ClubMenu() {
             </section>
           ) : null}
           <section className="club-home-play" aria-label="Solo play">
+            <Purse balance={me?.balance ?? null} />
             <button
               type="button"
               // One thing on the page is brass, and while a seat is held that is the way back to it.
@@ -590,6 +618,7 @@ export function ClubMenu() {
             </p>
           ) : null}
           <section className="club-home-friends" aria-labelledby="club-friends-title">
+            <Emblem name="key" />
             <h2 id="club-friends-title" className="club-home-row-title">
               Private room
             </h2>
@@ -624,16 +653,20 @@ export function ClubMenu() {
             <nav className="club-capsule-links" aria-label="Your account">
               {!me.anonymous && memberName?.chosen !== false && profile !== null ? (
                 <button type="button" className="club-link" onClick={() => router.push(profile)}>
+                  <Emblem name="profile" />
                   Your profile
                 </button>
               ) : null}
               <button type="button" className="club-link" onClick={() => router.push('/record')}>
+                <Emblem name="record" />
                 Your record
               </button>
               <button type="button" className="club-link" onClick={() => setFriendsOpen(true)}>
+                <Emblem name="friends" />
                 Friends
               </button>
               <button type="button" className="club-link" onClick={() => router.push('/privacy')}>
+                <Emblem name="privacy" />
                 Privacy
               </button>
             </nav>
@@ -643,16 +676,6 @@ export function ClubMenu() {
                 setMe((current) => (current === null ? current : { ...current, balance }))
               }
             />
-            <div className="club-capsule-figure">
-              <div className="club-capsule-value">
-                {me.balance === null ? (
-                  '—'
-                ) : (
-                  <RollingAmount value={me.balance} abbreviated={false} bigBlind={null} />
-                )}
-              </div>
-              <div className="club-capsule-label">Chips</div>
-            </div>
             <div className="club-capsule-identity">
               <span className="club-capsule-portrait" aria-hidden="true">
                 {(memberName?.chosen === true ? memberName.name : me.anonymous ? 'G' : 'M').slice(

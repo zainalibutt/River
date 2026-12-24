@@ -35,10 +35,17 @@
   width: 100%;
   height: 100%;
   inset: 0;
-  object-fit: cover;
-  object-position: 64% 46%;
   opacity: 0;
   transition: opacity 1200ms ease-out;
+}
+
+.club-home-drift video {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  object-fit: cover;
+  object-position: 64% 46%;
 }
 
 .club-home-drift.playing {
@@ -143,39 +150,44 @@
 .club-home-play {
   display: grid;
   gap: 12px;
-  margin-bottom: 28px;
+  margin-bottom: 14px;
+}
+
+/* What you have, and what of it goes to the table. */
+.club-purse {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.club-purse .club-capsule-label {
+  color: var(--rc-dim);
+  font: 400 14px / 20px var(--rc-text);
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.club-capsule-value {
+  color: var(--rc-ivory);
+  font: 500 34px / 38px var(--rc-title);
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.club-purse-buy-in {
+  color: var(--rc-brass-hi);
+  font: 500 21px / 34px var(--rc-title);
+  font-variant-numeric: lining-nums tabular-nums;
+  text-align: right;
+}
+
+.club-purse-buy-in.short {
+  color: #f0a59c;
 }
 
 .club-home-play-button {
   width: 100%;
-}
-
-.club-home-action-title {
-  font-family: var(--rc-text);
-}
-
-.club-home-choices {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  gap: 12px;
-}
-
-.club-home-options {
-  display: inline-flex;
-  min-height: 48px;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 0 16px;
-  border: 1px solid rgb(242 235 221 / 16%);
-  border-radius: 5px;
-  background: rgb(16 20 22 / 62%);
-  color: var(--rc-ivory);
-  font: 600 16px / 1.5 var(--rc-text);
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  cursor: pointer;
 }
 
 .menu-icon {
@@ -189,55 +201,113 @@
   stroke-width: 1.6;
 }
 
-/* The other ways in: names on fine lines, not more boxes. */
-.club-home-nell,
-.club-home-friends {
-  display: flex;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 68px;
+.club-home-action-title {
+  font-family: var(--rc-text);
+  font-size: 20px;
+}
+
+/* One fine line, in brass. */
+.emblem {
+  display: block;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  fill: none;
+  stroke: var(--rc-brass);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.35;
+  transition: stroke 420ms ease-out;
+}
+
+/* How to look at the table, and how to set it. */
+.club-home-choices {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 10px;
+}
+
+.club-home-options,
+.club-home-choices .club-view-choice button {
+  display: inline-flex;
+  min-height: 50px;
   align-items: center;
-  gap: 14px;
-  border: 0;
-  border-top: 1px solid var(--rc-line);
+  justify-content: center;
+  gap: 10px;
+  padding: 0 10px;
+  color: var(--rc-ivory);
+  font: 500 16px / 1.3 var(--rc-text);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.club-home-friends {
-  border-bottom: 1px solid var(--rc-line);
+.club-home-options {
+  border: 1px solid rgb(242 235 221 / 13%);
+  border-radius: 5px;
+  background: rgb(14 17 19 / 66%);
 }
 
-.club-home-nell {
-  padding: 0;
-  background: transparent;
+.club-home-options .menu-icon {
+  color: var(--rc-brass);
+}
+
+/* The two of the house. */
+.club-home-house {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 10px;
+}
+
+.club-home-court {
+  display: grid;
+  min-height: 104px;
+  grid-template-rows: 1fr auto auto;
+  padding: 14px 16px;
+  border: 1px solid rgb(242 235 221 / 13%);
+  border-radius: 5px;
+  background: linear-gradient(180deg, rgb(30 33 34 / 70%), rgb(12 14 16 / 76%));
   color: var(--rc-ivory);
   text-align: left;
   cursor: pointer;
 }
 
+.club-home-court .emblem {
+  width: 28px;
+  height: 28px;
+}
+
+.club-home-court-name {
+  font: 500 23px / 28px var(--rc-title);
+  letter-spacing: -0.01em;
+}
+
+.club-home-court-detail {
+  color: var(--rc-dim);
+  font: 400 14px / 18px var(--rc-text);
+}
+
+/* The private room. */
+.club-home-friends {
+  display: flex;
+  box-sizing: border-box;
+  min-height: 74px;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rc-line);
+}
+
 .club-home-row-title {
   flex: 1;
   margin: 0;
-  padding-top: 4px;
   color: var(--rc-ivory);
-  font-family: var(--rc-title);
-  font-size: 23px;
-  font-weight: 500;
+  font: 500 22px / 1.2 var(--rc-title);
   letter-spacing: -0.01em;
-  line-height: 1.2;
   white-space: nowrap;
-}
-
-.club-home-row-detail {
-  color: var(--rc-dim);
-  font: 400 16px / 1.35 var(--rc-text);
-  text-align: right;
-}
-
-.club-home-nell .menu-icon {
-  width: 18px;
-  height: 18px;
-  color: var(--rc-brass);
-  transition: transform var(--rc-over);
 }
 
 .club-home-friend-actions {
@@ -246,9 +316,9 @@
 }
 
 .club-home-secondary {
-  min-width: 78px;
+  min-width: 64px;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0 13px;
   border: 1px solid rgb(242 235 221 / 16%);
   border-radius: 5px;
   background: rgb(16 20 22 / 62%);
@@ -310,27 +380,23 @@
 }
 
 .club-capsule-links .club-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: var(--rc-dim);
   font-weight: 400;
   text-decoration-color: transparent;
   white-space: nowrap;
 }
 
+.club-capsule-links .emblem {
+  width: 20px;
+  height: 20px;
+}
+
 .club-capsule-links .club-link:hover {
   color: var(--rc-ivory);
   text-decoration-color: var(--rc-brass);
-}
-
-.club-capsule-figure {
-  text-align: right;
-}
-
-.club-capsule-value {
-  color: var(--rc-ivory);
-  font-size: 20px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 24px;
 }
 
 .club-home-account .club-capsule-label,
@@ -591,11 +657,19 @@
 
 .club-home-choices .club-view-choice {
   border-color: rgb(242 235 221 / 16%);
+  border-radius: 6px;
 }
 
-.club-home-choices .club-view-choice button {
-  min-height: 46px;
-  font-size: 16px;
+.club-home-choices .club-view-choice button[aria-pressed="false"] {
+  color: var(--rc-dim);
+}
+
+.club-home-choices .club-view-choice button[aria-pressed="false"] .emblem {
+  stroke: var(--rc-dim);
+}
+
+.club-home-choices .club-view-choice button[aria-pressed="true"]::before {
+  content: none;
 }
 
 /* Settings: ruled rows, each with a switch that also says which way it is. */
@@ -759,7 +833,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.club-home :is(.club-home-options, .club-home-secondary, .club-home-nell, .club-choice-row button) {
+.club-home :is(.club-home-options, .club-home-secondary, .club-choice-row button) {
   transition:
     background-color var(--rc-over),
     border-color var(--rc-over),
@@ -772,12 +846,13 @@
     background: var(--rc-charcoal-hi);
   }
 
-  .club-home-nell:hover:not(:disabled) .club-home-row-title {
-    color: var(--rc-brass-hi);
+  .club-home-court:hover:not(:disabled) {
+    border-color: rgb(197 163 101 / 62%);
+    background-color: rgb(197 163 101 / 7%);
   }
 
-  .club-home-nell:hover:not(:disabled) .menu-icon {
-    transform: translateX(4px);
+  .club-home :is(.club-home-court, .club-home-options, .club-capsule-links button):hover .emblem {
+    stroke: var(--rc-brass-hi);
   }
 
   .club-home :is(.club-choice-row, .club-choice-grid) button:hover {
@@ -789,7 +864,7 @@
   }
 }
 
-.club-home :is(.club-home-options, .club-home-secondary, .club-home-nell):active:not(:disabled) {
+.club-home :is(.club-home-options, .club-home-secondary, .club-home-court):active:not(:disabled) {
   filter: brightness(0.85);
 }
 
@@ -797,8 +872,8 @@
   cursor: default;
 }
 
-.club-home-nell:disabled :is(.club-home-row-title, .menu-icon) {
-  color: var(--rc-dim);
+.club-home-court:disabled .emblem {
+  stroke: var(--rc-dim);
 }
 
 /* ------------------------------------------------------------------ sizes --- */
@@ -825,12 +900,14 @@
   }
 
   .club-home-play {
-    margin-bottom: 20px;
+    gap: 10px;
+    margin-bottom: 10px;
   }
 
-  .club-home-nell,
   .club-home-friends {
-    min-height: 60px;
+    min-height: 62px;
+    margin-top: 10px;
+    padding-top: 10px;
   }
 
   .club-home-account {
@@ -882,10 +959,10 @@
       linear-gradient(180deg, rgb(10 12 14 / 88%), rgb(10 12 14 / 58%) 14%, transparent 25%),
       linear-gradient(
         0deg,
-        rgb(12 14 16 / 97%) 36%,
-        rgb(12 14 16 / 78%) 46%,
-        rgb(12 14 16 / 22%) 54%,
-        transparent 60%
+        rgb(12 14 16 / 97%) 400px,
+        rgb(12 14 16 / 88%) 490px,
+        rgb(12 14 16 / 40%) 560px,
+        transparent 620px
       );
   }
 
@@ -941,9 +1018,13 @@
     min-height: 60px;
   }
 
-  .club-home-nell,
-  .club-home-friends {
-    min-height: 58px;
+  .club-capsule-value {
+    font-size: 26px;
+    line-height: 30px;
+  }
+
+  .club-home-row-title {
+    font-size: 20px;
   }
 
   .club-home-account {
@@ -959,11 +1040,6 @@
     grid-column: 1;
     padding: 0;
     border: 0;
-  }
-
-  .club-capsule-figure {
-    grid-row: 1;
-    grid-column: 2;
   }
 
   .club-daily {
@@ -1031,9 +1107,10 @@
     min-height: 56px;
   }
 
-  .club-home-nell,
   .club-home-friends {
     min-height: 52px;
+    margin-top: 8px;
+    padding-top: 8px;
   }
 
   .club-home-account {
@@ -1072,6 +1149,30 @@
 
 /* A phone on its side: the mark, the ways in, and the rest below the fold. */
 @media (max-height: 520px) and (orientation: landscape) {
+  .club-purse > div {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .club-home-options,
+  .club-home-choices .club-view-choice button {
+    min-height: 44px;
+  }
+
+  .club-home-court {
+    min-height: 58px;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto auto;
+    column-gap: 12px;
+    padding: 6px 12px;
+  }
+
+  .club-home-court .emblem {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
   .club-home {
     --menu: 360px;
     --edge: max(24px, env(safe-area-inset-left));
@@ -1114,30 +1215,63 @@
   }
 
   .club-home-play-button {
-    min-height: 52px;
+    min-height: 48px;
   }
 
-  .club-home-nell,
+  .club-purse {
+    padding: 0;
+  }
+
+  .club-capsule-value {
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  .club-purse-buy-in {
+    font-size: 17px;
+    line-height: 28px;
+  }
+
   .club-home-friends {
-    min-height: 54px;
+    min-height: 44px;
+    margin-top: 6px;
+    padding-top: 6px;
   }
 
+  /* The foot goes beside the choices, where there is room for it. */
   .club-home-account {
-    grid-row: 3;
+    flex-wrap: wrap;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: end;
+    justify-content: flex-end;
+    gap: 4px 20px;
+    padding: 0 0 12px 24px;
+  }
+
+  .club-capsule-links {
+    order: 1;
+    gap: 18px;
+    margin: 0;
   }
 }
 
 /* ----------------------------------------------------------------- motion --- */
 
+/* It comes up out of the dark, all together. */
 .club-home-header,
 .club-home-content {
-  animation: club-home-arrive 420ms cubic-bezier(0.2, 0, 0, 1);
+  animation: club-home-arrive 1100ms ease-out;
+}
+
+.club-home-content {
+  animation-delay: 140ms;
+  animation-fill-mode: backwards;
 }
 
 @keyframes club-home-arrive {
   from {
     opacity: 0;
-    transform: translateX(-10px);
   }
 }
 
@@ -1151,7 +1285,7 @@
     animation: none;
   }
 
-  .club-home :is(button, a, .menu-icon, .club-daily-gift-lid),
+  .club-home :is(button, a, .menu-icon, .club-daily-gift-lid, .emblem),
   .club-home-dialog .club-setting-toggle strong::after {
     transition: none;
   }
