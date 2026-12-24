@@ -142,6 +142,7 @@ async function start(): Promise<void> {
     // A person who opens River alone should find a table with people at it:
     // three to eight of them, in chairs the table's room id picks.
     botSeats: 'random',
+    botTraffic: true,
     ...(botThinker === undefined ? {} : { botRiverThinker: botThinker }),
     ...(safe === undefined
       ? {}

@@ -4,6 +4,7 @@ import {
   type BotPolicy,
   DEFAULT_OPPONENT_MODEL_TUNING,
   type EconomyConfig,
+  mulberry32,
   type OpponentModelStateV1,
   OWN_LOOKS,
   parseCard,
@@ -202,6 +203,7 @@ function setup(
   actionShadow?: ActionShadowPort,
   botRiverThinker?: BotRiverThinker,
   midas?: RoomHubOptions['midas'],
+  traffic?: () => number,
 ) {
   const players: Record<string, AuthenticatedPlayer> = {
     alice: { playerId: ALICE, anonymous: true, admin: false },
@@ -213,7 +215,8 @@ function setup(
     ledger,
     botSeats,
     // Fixed so a bot's choices are the same on every run.
-    botRng: () => 0.42,
+    botRng: traffic ?? (() => 0.42),
+    botTraffic: traffic !== undefined,
     ...(botPolicy === undefined ? {} : { botPolicy }),
     ...(botTrace === undefined ? {} : { botTrace }),
     ...(botOpponentStore === undefined ? {} : { botOpponentStore }),
@@ -3048,6 +3051,48 @@ describe('bots at the table', () => {
     const solo = await sitAndStart(quiet)
     expect(solo.peer.last('snapshot')).toMatchObject({ botSeats: 0 })
   })
+
+  it('lets the company come and go between hands, and keeps the champion', async () => {
+    vi.useFakeTimers()
+    const rng = mulberry32(11)
+    const none = undefined
+    const { hub } = setup(30_000, 0, none, none, none, 'random', none, none, none, none, none, none, none, none, rng) // biome-ignore format: a row of nothings
+    const { peer, connection } = await sitAndStart(hub)
+    const view = () => {
+      const snapshot = peer.last('snapshot')
+      if (snapshot?.kind !== 'snapshot') throw new Error('expected a snapshot')
+      return snapshot.view
+    }
+    const bots = () =>
+      view().seats.flatMap((seat) => (seat.playerId?.startsWith('bot:') ? [seat.playerId] : []))
+    const seen = new Set(bots())
+    const first = seen.size
+    let [left, before] = [0, new Set(bots())]
+    for (let step = 0; step < 1500 && view().handNumber < 14; step += 1) {
+      const current = view()
+      if (current.currentActor?.playerId === ALICE && current.legal !== null)
+        await connection.receive(
+          JSON.stringify({
+            kind: 'command',
+            requestId: `t-${step}`,
+            command: {
+              kind: 'act',
+              action: { kind: current.legal.check.enabled ? 'check' : 'fold' },
+            },
+          }),
+        )
+      else await vi.advanceTimersByTimeAsync(1_000)
+      const now = new Set(bots())
+      for (const id of before) if (!now.has(id)) left += 1
+      for (const id of now) seen.add(id)
+      before = now
+      expect(now.has('bot:nell')).toBe(true)
+      expect(now.size).toBeGreaterThanOrEqual(2)
+    }
+    expect(view().handNumber).toBeGreaterThanOrEqual(14)
+    expect(left).toBeGreaterThan(0)
+    expect(seen.size).toBeGreaterThan(first)
+  }, 20_000)
 
   it('deals the next hand instead of stopping after one', async () => {
     // River dealt exactly one hand and then sat there. The room had always
