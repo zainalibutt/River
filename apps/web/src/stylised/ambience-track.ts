@@ -35,7 +35,11 @@ export const LOOPS: readonly Required<Piece>[] = [
 ]
 export const TENSION = { name: 'all-in', in: 1.402, out: 1.402 + 6 * barAt(88) }
 /** Its first bar line, which the piece that follows it is laid on: they share a tempo and a key. */
-const THEME = { name: 'arriving', line: 2.4, long: 24 }
+const THEME = { name: 'arriving', line: 2.4, long: 28.7 }
+/** Where its phrases end, two bars apart, and the last from which it can still be let down slowly. */
+const PHRASE = { first: 2.4 + barAt(88), each: 2 * barAt(88), last: 2.4 + 7 * barAt(88) }
+/** It is theirs to sit down to: this much of it at least, once they are in their chair. */
+const SETTLES = 6
 export const WIN = { name: 'big-win', long: 9.2 }
 
 /** How long each stays on before the next, and how one gives way: it goes, and the other comes up under it. */
@@ -94,6 +98,12 @@ export function underTheme(into: number, bar: number): number {
   return (((into - THEME.line) % bar) + bar) % bar
 }
 
+/** Where the theme gives way, for somebody who was in their chair `into` seconds into it: at the end of a phrase. */
+export function phraseAfter(into: number): number {
+  const count = Math.ceil((into + SETTLES - PHRASE.first) / PHRASE.each - 1e-6)
+  return Math.min(PHRASE.last, PHRASE.first + Math.max(0, count) * PHRASE.each)
+}
+
 /** The next bar line at or after `t`, for a piece that was at the start of a bar at `began`. */
 export const lineAfter = (began: number, bar: number, t: number) =>
   began + Math.ceil((t - began) / bar - 1e-6) * bar
@@ -105,8 +115,6 @@ export interface Wanted {
   room: number
   /** Seconds into the film of the way in, while it runs. */
   film: number | null
-  /** The film was left early. */
-  cut: boolean
   /** The viewer is in their chair. */
   seated: boolean
   /** Somebody is all in or the pot has grown: what is kept for the end of such a hand may be wanted. */
@@ -155,7 +163,10 @@ export function sendForTheme(): void {
 }
 
 /** Asks for a piece in the small format, and in the other if this browser cannot read that. */
-async function load(context: BaseAudioContext, name: string): Promise<AudioBuffer | null> {
+export async function loadRecording(
+  context: BaseAudioContext,
+  name: string,
+): Promise<AudioBuffer | null> {
   const order = kinds()
   for (const kind of order) {
     try {
@@ -232,7 +243,7 @@ export function startMusic(
     return (): AudioBuffer | null => {
       if (!asked) {
         asked = true
-        void load(context, name).then((buffer) => {
+        void loadRecording(context, name).then((buffer) => {
           come = buffer
         })
       }
@@ -251,7 +262,7 @@ export function startMusic(
     if (stopped || next !== null || piece === undefined || context.currentTime < again) return
     const asked = { turn, buffer: null as AudioBuffer | null }
     next = asked
-    void load(context, piece.name).then((buffer) => {
+    void loadRecording(context, piece.name).then((buffer) => {
       if (buffer !== null) {
         missing = 0
         asked.buffer = buffer
@@ -273,7 +284,8 @@ export function startMusic(
     next = null
   }
 
-  let tune: (Sounding & { over: boolean }) | null = null
+  /** The theme, and when it gives way, known once the film is over. */
+  let tune: (Sounding & { over: boolean; goes: number | null }) | null = null
   let held: Sounding | null = null
   let cheer: Sounding | null = null
   let cheered: number | null = null
@@ -285,16 +297,19 @@ export function startMusic(
       const buffer = arriving()
       if (buffer !== null) {
         const from = want.film < 0.15 ? 0 : want.film
-        tune = { ...play(buffer, THEME.name, { at: now, from, to: all }), over: false }
+        tune = { ...play(buffer, THEME.name, { at: now, from, to: all }), over: false, goes: null }
         turn(tune.volume.gain, LOUD.theme, from === 0 ? 0.01 : 0.3)
       }
     }
     // They are nearly in their chair, and the music they will sit down to has to be there.
     if (want.film !== null && want.film > 4 && want.on && on === null) send(0)
     if (tune === null || tune.over || want.film !== null) return
+    // However they came to their chair, it finishes what it was saying. Only a big hand cuts in on it.
+    tune.goes ??= tune.began + phraseAfter(now - tune.began)
+    const hurried = held !== null || cheer !== null
+    if (now < tune.goes && !hurried) return
     tune.over = true
-    // Home by themselves, it goes down as they sit. Hurried there, so is it.
-    leave(tune, want.cut ? 0.12 : 1.5)
+    leave(tune, hurried ? 0.4 : 2.4)
   }
   const table = (want: Wanted, now: number) => {
     if (want.near && want.on) {
@@ -331,12 +346,20 @@ export function startMusic(
     if (cheer !== null && now > cheer.began + WIN.long - 2.5) cheer = null
   }
   const under = (want: Wanted, now: number) => {
+    // The table's own music waits for the end of the phrase.
+    const waits = tune !== null && !tune.over
     if (want.on && want.seated) {
       if (on === null) {
         if (next?.buffer) {
-          const falling = tune !== null && now < tune.began + THEME.long
-          const bar = LOOPS[next.turn % LOOPS.length]?.bar ?? 1
-          begin(now, falling && tune !== null ? underTheme(now - tune.began, bar) : 0, 4)
+          if (!waits) {
+            const falling = tune !== null && now < tune.began + THEME.long
+            const bar = LOOPS[next.turn % LOOPS.length]?.bar ?? 1
+            begin(
+              now,
+              falling && tune !== null ? underTheme(now - tune.began, bar) : 0,
+              falling ? COMES : 4,
+            )
+          }
         } else send(0)
       } else {
         const piece = LOOPS[on.turn % LOOPS.length]

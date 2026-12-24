@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   LOOPS,
   lineAfter,
+  phraseAfter,
   STAY,
   startMusic,
   TENSION,
@@ -90,6 +91,13 @@ describe('the pieces', () => {
       }
     expect(all).toBeLessThan(4e6)
   })
+  it('let the theme down on the end of a phrase it has room to be let down from', () => {
+    for (let into = 0; into < 20; into += 0.5) {
+      const bars = (phraseAfter(into) - 2.4) / (240 / 88)
+      expect(bars % 2).toBeCloseTo(1, 6)
+      expect(phraseAfter(into)).toBeLessThan(22)
+    }
+  })
   it('keep the bar', () => {
     expect(underTheme(2.4, 2)).toBe(0)
     expect(underTheme(5.4, 2)).toBeCloseTo(1, 9)
@@ -143,7 +151,6 @@ function pretend(
     on: true,
     room: 1,
     film: null,
-    cut: false,
     seated: true,
     near: false,
     tense: false,
@@ -193,19 +200,34 @@ describe('playing them', () => {
     await run(STAY + 20)
     expect(music.playing()).toEqual(['evening'])
   })
-  it('goes under the theme of the way in, and quickly when that is cut short', async () => {
-    for (const cut of [false, true]) {
+  it('finishes the phrase of the theme once they are seated, and only then goes under it', async () => {
+    // Seen to the end, and skipped after three seconds.
+    for (const film of [12.5, 3]) {
       const { music, want, run } = pretend()
       Object.assign(want, { seated: false, film: 0 })
       await run(1)
       expect(music.playing()).toEqual(['arriving'])
-      Object.assign(want, { film: null, cut, seated: !cut })
-      await run(1)
-      expect(music.playing()).toEqual(cut ? [] : ['arriving', 'evening'])
-      want.seated = true
-      await run(10)
+      want.film = 5
+      await run(film - 1)
+      Object.assign(want, { film: null, seated: true })
+      const left = phraseAfter(film) - film
+      expect(left).toBeGreaterThanOrEqual(6)
+      await run(left - 1)
+      expect(music.playing()).toEqual(['arriving'])
+      await run(3)
+      expect(music.playing()).toEqual(['arriving', 'evening'])
+      await run(16)
       expect(music.playing()).toEqual(['evening'])
     }
+  })
+  it('gives the theme up at once to a big hand', async () => {
+    const { music, want, run } = pretend()
+    Object.assign(want, { seated: false, film: 0 })
+    await run(5)
+    Object.assign(want, { film: null, seated: true, near: true, tense: true })
+    await run(4)
+    expect(music.playing()).not.toContain('arriving')
+    expect(music.playing()).toContain('all-in')
   })
   it('holds its breath, lets it go, and cheers once and never over a new hand', async () => {
     const { asked, music, want, run, loops } = pretend()
@@ -265,7 +287,7 @@ describe('playing them', () => {
       expect(music.playing()).toContain('arriving')
       expect(loops?.gain.aim).toBe(0)
       Object.assign(want, { film: null, seated: true })
-      await run(12)
+      await run(26)
       expect(music.playing()).toEqual(['evening'])
     }
   })

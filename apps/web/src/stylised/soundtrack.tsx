@@ -62,8 +62,8 @@ export function Soundtrack({
   const last = useRef<number | null>(null)
   const stop = useRef<(() => void) | null>(null)
   const music = useRef<(() => void) | null>(null)
-  /** When the film of the way in began, and whether it was left early. */
-  const film = useRef<{ from: number | null; cut: boolean }>({ from: null, cut: false })
+  /** When the film of the way in began, while it runs. */
+  const film = useRef<number | null>(null)
   const playing = useRef(hand)
   playing.current = hand
 
@@ -92,11 +92,8 @@ export function Soundtrack({
   useEffect(() => {
     const look = () => {
       const { phase, step } = journey.progress
-      if (phase === 'film') film.current.from ??= performance.now()
-      else {
-        if (film.current.from !== null) film.current.cut = phase === 'dip'
-        film.current.from = null
-      }
+      if (phase === 'film') film.current ??= performance.now()
+      else film.current = null
       // Everything the room is made of has come by now, and only the drawing of it is left.
       const come = phase !== 'loading' || step === 'paint' || step === 'first'
       if (journey.marks.length > 0 && come && !tableSound.isMuted() && bandOn() && firstArrival())
@@ -123,13 +120,12 @@ export function Soundtrack({
           )
         const under = () => (1 - 0.45 * hush()) * (1 - hauntedAt(context.currentTime))
         const track = startMusic(context, master, () => {
-          const [acts, t, { from, cut }] = [playing.current, clock.current.now, film.current]
+          const [acts, t, from] = [playing.current, clock.current.now, film.current]
           const won = wonAt(acts, t)
           return {
             on: !quiet() && bandOn() && context.state === 'running',
             room: under(),
             film: from === null ? null : (performance.now() - from) / 1000,
-            cut,
             seated: seated(),
             near: hushAt(acts, t) > 0,
             tense: tenseAt(acts, t),

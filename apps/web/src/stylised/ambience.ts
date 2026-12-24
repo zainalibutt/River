@@ -256,7 +256,7 @@ export function* making(
 }
 
 /** How loud the people and their things are in the room, before it goes quiet. */
-const TALK = 0.24
+const TALK = 0.192
 const THINGS = 0.23
 /** How far ahead of itself it is worked out. */
 const AHEAD = 1.6
