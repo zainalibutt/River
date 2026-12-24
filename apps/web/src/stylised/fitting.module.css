@@ -402,7 +402,8 @@
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  justify-content: center;
+  /* What is too tall for the drawer runs off the foot of it, never up over its name. */
+  justify-content: safe center;
   gap: calc(var(--u) * 14);
 }
 .section .place {
@@ -459,6 +460,9 @@
 /* Photographs of somebody in the whole of it. */
 .looks {
   display: grid;
+  min-height: 0;
+  flex: 0 1 calc(var(--u) * 554);
+  grid-auto-rows: minmax(0, 1fr);
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: calc(var(--u) * 10) calc(var(--u) * 9);
 }
@@ -477,7 +481,7 @@
     box-shadow 0.2s;
 }
 .looks button {
-  height: calc(var(--u) * 178);
+  min-height: 0;
 }
 .looks button:nth-child(3n + 1) {
   transform: rotate(-0.9deg);

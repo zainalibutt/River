@@ -12,6 +12,7 @@ import {
   pieces,
   quote,
   refusals,
+  setsAside,
   tableLook,
   tryOn,
 } from './boutique-link'
@@ -52,6 +53,22 @@ describe('the dressing rail', () => {
       const next = tryOn(OWN.avery, piece)
       expect(tableLook(next, []).outfit).toBe(OWN.avery.outfit)
     }
+  })
+
+  it('lets a free cut chosen in the glass stand against the suit that was bought', () => {
+    const owned = [
+      { itemId: '', equipped: true },
+      { itemId: 'item-mirror', equipped: true },
+    ].map((row) => ({ ...row, acquiredAt: '2026-12-24T01:00:00Z' }))
+    const suit = catalogue.find((item) => pieces[item.id]?.part === 'outfit')
+    if (!suit || !owned[0]) throw new Error('no suit')
+    owned[0].itemId = suit.id
+    const worn = { ...OWN.quinn, outfit: 'gown' } as const
+    // Sitting down later, what the server says is worn is worn.
+    expect(tableLook(worn, owned).outfit).toBe(pieces[suit.id]?.value)
+    expect(tableLook(worn, owned, true).outfit).toBe('gown')
+    expect(setsAside(worn, owned)?.itemId).toBe(suit.id)
+    expect(setsAside({ ...worn, outfit: tableLook(worn, owned).outfit }, owned)).toBeUndefined()
   })
 
   it('uses only equipped items and no emotes, even from an old list', () => {

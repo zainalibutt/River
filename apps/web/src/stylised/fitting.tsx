@@ -12,7 +12,7 @@ import {
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { freeCuts, noAnswer, pieces, refusals, tableLook, tryOn } from './boutique-link'
+import { freeCuts, noAnswer, pieces, refusals, setsAside, tableLook, tryOn } from './boutique-link'
 import { BoutiqueTag, labelFor, Pieces, Purse, useBoutique } from './boutique-tag'
 import type { Clock } from './character'
 import { ACTS, type ActName, begin, type Doing, EMOTES, type EmoteName, FLIPS, minds, type Notice } from './emotes' // biome-ignore format: one line
@@ -272,7 +272,15 @@ export function Fitting({
   const keep = useCallback(() => {
     if (!active.current) return
     active.current = false
-    wear(tableLook(now.current, current.current?.owned ?? []))
+    const owned = current.current?.owned ?? []
+    const link = current.current?.link
+    const aside = setsAside(now.current, owned)
+    wear(tableLook(now.current, owned, true))
+    // The cloakroom is told as they go: it would hand them back the suit they took off.
+    if (aside && link)
+      void link
+        .ask('restBoutiqueItem', aside.itemId)
+        .then((reply) => reply ?? link.ask('restBoutiqueItem', aside.itemId))
     onDone()
   }, [onDone])
   const before = useRef(asked)
@@ -345,7 +353,7 @@ export function Fitting({
     setItem(entry)
     turnTag(false)
     setError('')
-    return tableLook(now.current, shop?.owned ?? [])
+    return tableLook(now.current, shop?.owned ?? [], true)
   }
   const preview = (entry: BoutiqueItem) => {
     const piece = pieces[entry.id]
@@ -391,6 +399,7 @@ export function Fitting({
               ? { ...row, equipped: false }
               : row,
         ),
+        pieces[entry.id]?.part !== 'outfit',
       )
       if (reply.kind === 'worn' || leave) {
         active.current = false
@@ -434,12 +443,12 @@ export function Fitting({
         const selected = rail.find(
           (entry) =>
             shop.owned.some((row) => row.itemId === entry.id && row.equipped) &&
-            ((id === 'clothes' && entry.slot === 'outfit') ||
+            ((id === 'clothes' && entry.slot === 'outfit' && !setsAside(now.current, shop.owned)) ||
               (id === 'table' && entry.slot === 'table-item') ||
               (id === 'details' && entry.kind === 'accessory')),
         )
         setItem(selected ?? null)
-        setWorn(tableLook(now.current, shop.owned))
+        setWorn(tableLook(now.current, shop.owned, true))
       }
     }
     setDrawer(id)

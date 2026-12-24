@@ -90,16 +90,25 @@ export function boughtLook(
   return look
 }
 
-// Only a server-confirmed piece may leave the glass.
-export function tableLook(worn: Wardrobe, owned: readonly Owned[]): Wardrobe {
+/** Something out of everybody's trunk put on over a bought suit that is still down as worn. */
+export const setsAside = (worn: Wardrobe, owned: readonly Owned[]) =>
+  freeCuts.includes(worn.outfit)
+    ? owned.find(({ itemId, equipped }) => equipped && pieces[itemId]?.part === 'outfit')
+    : undefined
+
+// Only a server-confirmed piece may leave the glass. `chosen` is for somebody in front of it, whose
+// own choice of a free cut stands against the suit they came in with.
+export function tableLook(worn: Wardrobe, owned: readonly Owned[], chosen = false): Wardrobe {
   const defaults = OWN[worn.build]
+  const free = freeCuts.includes(worn.outfit)
+  const aside = chosen ? setsAside(worn, owned) : undefined
   return readLook({
     ...worn,
-    outfit: freeCuts.includes(worn.outfit) ? worn.outfit : defaults.outfit,
+    outfit: free ? worn.outfit : defaults.outfit,
     wrist: 'plain',
     ring: 'none',
     neck: 'none',
-    ...boughtLook(owned),
+    ...boughtLook(owned.filter((row) => row !== aside)),
   })
 }
 
