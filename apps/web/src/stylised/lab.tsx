@@ -334,7 +334,7 @@ export function StylisedLab() {
           powerPreference: 'high-performance',
           ...PRINTED,
         }}
-        onCreated={(state) => Object.assign(window, { riverScene: state })}
+        onCreated={(state) => Object.assign(window, { riverScene: state, riverClock: clock })}
       >
         <Rail clock={clock} playing={playing} speed={speed} length={length} />
         {solo || !(view === 'live' || view === 'arrival' || doorway) ? <Aim shot={shot} /> : null}
