@@ -13,6 +13,8 @@ export interface TableNews {
   looking?: boolean | undefined
   /** The table is waiting for the viewer, if it is known whom it is waiting for. */
   turn?: boolean | undefined
+  /** Who the game is waiting for, by seat, and a new word each time that it asks. */
+  asked?: string | null | undefined
   seats: number
   heroSeat: number | null
   handNumber: number
@@ -37,6 +39,7 @@ export class TableFeed {
   private hero: number | null = null
   private moment = 0
   private cue = 0
+  private asked: string | null = null
 
   /** Returns whether the picture has to change. */
   tell(now: number, news: TableNews): boolean {
@@ -125,6 +128,15 @@ export class TableFeed {
 
     live.look(now, news.looking === true)
     this.holdTheCamera(now, news.turn)
+    // Everybody else is asked as well, and the table looks at them.
+    if (news.asked != null && news.asked !== this.asked) {
+      this.asked = news.asked
+      const at = place(Number.parseInt(news.asked, 10))
+      const out = live.state.hand.some(
+        (act) => ['fold', 'allin'].includes(act.kind) && 'seat' in act && act.seat === at,
+      )
+      if (at !== null && at !== HERO && !out) live.turn(now, at)
+    }
     const last = mine.at(-1)?.truth
     const middle =
       last === undefined ? null : last.pot + last.bets.reduce((total, bet) => total + bet.amount, 0)

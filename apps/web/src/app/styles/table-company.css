@@ -2,62 +2,53 @@
 /* The company: what people did, over their heads; what they said, in the panel; and the sign to the
    dressing room. Loaded last, over the plainer versions of the first two. */
 
-/* What somebody just did: one mark on a small enamel pin, and a figure over it only when chips went in. */
+/* What somebody just did: one mark on a small enamel disc, and beside it, on a card, whatever they put in. */
 .river-app .seat-anchor .seat-pin.action-pin {
   --pin: #4d5757;
-  display: grid;
-  width: 36px;
-  height: 36px;
+  display: flex;
+  width: auto;
+  height: 34px;
+  align-items: center;
   padding: 0;
   border: 0;
-  border-radius: 50%;
-  animation: pin-lands 240ms cubic-bezier(0.2, 1.3, 0.4, 1);
-  background:
-    radial-gradient(circle at 38% 22%, rgb(255 246 224 / 26%), transparent 60%), var(--pin);
-  box-shadow:
-    0 0 0 2px #d9b873,
-    0 0 0 3px rgb(12 9 4 / 70%),
-    0 6px 14px rgb(0 0 0 / 46%);
+  border-radius: 17px;
+  animation: pin-lands 240ms cubic-bezier(0.2, 0, 0, 1);
+  background: linear-gradient(165deg, #f7ead0, #dcc79c);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 55%);
   color: #fbf5e6;
 }
 
 .river-app .seat-anchor .seat-pin.action-pin::after {
-  border-top-color: #d9b873;
-  border-top-width: 8px;
-  border-right-width: 5px;
-  border-left-width: 5px;
+  display: none;
 }
 
 .river-app .seat-anchor .seat-pin.action-pin svg {
-  width: 23px;
-  height: 23px;
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  padding: 6px;
+  border-radius: 50%;
+  background: var(--pin);
+  box-shadow: inset 0 0 0 1.5px rgb(255 244 214 / 34%);
   color: inherit;
   filter: none;
-  stroke-width: 3;
+  stroke-width: 2.6;
 }
 
 .river-app .seat-anchor .seat-pin.action-pin .action-pin-amount {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  padding: 0;
+  position: static;
+  padding: 0 14px 0 9px;
   border: 0;
   background: none;
   box-shadow: none;
-  color: #ffe2a0;
-  font-family: var(--rc-text);
+  color: #2a1712;
+  font-family: var(--rc-title);
   font-size: 21px;
   font-variant-numeric: tabular-nums lining-nums;
-  font-weight: 700;
-  line-height: 1;
-  text-shadow:
-    0 0 2px rgb(0 0 0 / 90%),
-    0 2px 5px rgb(0 0 0 / 85%);
-  transform: translateX(-50%);
+  font-weight: 600;
+  line-height: 34px;
+  text-shadow: none;
+  transform: none;
   white-space: nowrap;
 }
 
@@ -68,132 +59,108 @@
   --pin: #2a7d50;
 }
 
-/* Out of the hand: said in red, and then out of the way. */
+/* Out of the hand: said in red, and then a smaller cross that stays until the next deal. */
 .river-app .seat-anchor .seat-pin.action-pin.fold {
   --pin: #a52f35;
   animation:
-    pin-lands 240ms cubic-bezier(0.2, 1.3, 0.4, 1),
-    pin-rests 400ms 1.8s ease-in-out forwards;
+    pin-lands 240ms cubic-bezier(0.2, 0, 0, 1),
+    pin-rests 240ms 1.4s cubic-bezier(0.2, 0, 0, 1) forwards;
 }
 
 .river-app .seat-anchor .seat-pin.action-pin.all-in {
   --pin: #c08a22;
+  background: linear-gradient(165deg, #7a333d, #4c1b22);
+}
+
+.river-app .seat-anchor .seat-pin.action-pin.all-in .action-pin-amount {
+  color: #e5ca91;
 }
 
 @keyframes pin-rests {
   to {
-    opacity: 0.62;
-    transform: translate(-50%, -10px) scale(0.7);
+    transform: translate(-50%, -10px) scale(0.9);
   }
 }
 
 @keyframes pin-lands {
   from {
     opacity: 0;
-    transform: translate(-50%, -4px) scale(0.86);
+    transform: translate(-50%, -4px);
+  }
+}
+
+/* Whose turn it is: a name, and a line of brass that runs out under it. */
+.river-app .seat-anchor .seat-pin.acting-name {
+  display: grid;
+  width: auto;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  animation: pin-lands 280ms cubic-bezier(0.2, 0, 0, 1);
+  background: none;
+  box-shadow: none;
+  color: #fff3d8;
+  font-family: var(--rc-title);
+  font-size: 25px;
+  font-weight: 500;
+  gap: 6px;
+  justify-items: center;
+  line-height: 1;
+  text-shadow:
+    0 0 3px rgb(0 0 0 / 85%),
+    0 2px 10px rgb(0 0 0 / 80%);
+  white-space: nowrap;
+}
+
+.river-app .seat-anchor .seat-pin.acting-name::after {
+  display: none;
+}
+
+.acting-name i {
+  position: relative;
+  overflow: hidden;
+  width: 92px;
+  height: 3px;
+  border-radius: 1.5px;
+  background: rgb(10 8 6 / 62%);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 60%);
+}
+
+.acting-name i::before {
+  position: absolute;
+  animation: name-runs-out var(--turn-budget) linear var(--turn-elapsed) forwards;
+  background: var(--rc-brass-hi);
+  content: "";
+  inset: 0;
+  transform-origin: 50% 50%;
+}
+
+@keyframes name-runs-out {
+  74% {
+    background: var(--rc-brass-hi);
+  }
+  78% {
+    background: #e0704f;
+  }
+  to {
+    background: #e0704f;
+    transform: scaleX(0);
   }
 }
 
 /* The dial steps back while it is somebody else's turn, and comes forward for yours. */
 .river-stage:has(.over-shoulder) .action-menu {
-  transition: transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .river-stage:has(.over-shoulder) .action-menu.ghosted {
   transform: translateX(-50%) scale(calc(var(--hud-up, 1) * 0.68));
 }
 
-/* The sign to the dressing room, once. */
-.cluster-portrait.unseen {
-  animation: sign-glow 2.2s ease-in-out infinite;
-}
-
-@keyframes sign-glow {
-  50% {
-    filter: brightness(1.35);
-  }
-}
-
-.dressing-sign {
-  position: absolute;
-  bottom: calc(100% + 18px);
-  left: 0;
-  z-index: 3;
-  width: 286px;
-  padding: 15px 17px 14px;
-  border: 1px solid #a5844b;
-  border-radius: 6px;
-  animation: sign-comes 420ms 900ms cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
-  background: rgb(18 14 13 / 95%);
-  box-shadow: 0 16px 36px rgb(0 0 0 / 52%);
-  color: var(--rc-ivory);
-  font-family: var(--rc-text);
-  pointer-events: auto;
-}
-
-.dressing-sign::after {
-  position: absolute;
-  bottom: -8px;
-  left: 24px;
-  width: 14px;
-  height: 14px;
-  border: solid #a5844b;
-  border-width: 0 1px 1px 0;
-  background: rgb(18 14 13);
-  content: "";
-  transform: rotate(45deg);
-}
-
-.dressing-sign strong {
-  font-family: var(--rc-title);
-  font-size: 20px;
-  font-weight: 500;
-}
-
-.dressing-sign p {
-  margin: 5px 0 12px;
-  color: var(--rc-dim);
-  font-size: 15px;
-  line-height: 1.4;
-}
-
-.dressing-sign div {
-  display: flex;
-  gap: 8px;
-}
-
-.dressing-sign button {
-  padding: 8px 14px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--rc-dim);
-  cursor: pointer;
-  font: inherit;
-  font-size: 15px;
-}
-
-.dressing-sign button:first-child {
-  background: linear-gradient(180deg, #e6cd92, #b8965a);
-  color: #1c150a;
-  font-weight: 600;
-}
-
-.dressing-sign button:hover {
-  filter: brightness(1.14);
-}
-
-.dressing-sign button:focus-visible,
 .river-app .social-panel button:focus-visible {
   outline: 2px solid var(--rc-focus);
   outline-offset: 2px;
-}
-
-@keyframes sign-comes {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
 }
 
 /* The panel. */
@@ -287,7 +254,7 @@
   border-radius: 50%;
   background:
     radial-gradient(circle at 38% 24%, rgb(255 246 224 / 20%), transparent 58%), var(--face);
-  box-shadow: 0 0 0 1.5px #a5844b;
+  box-shadow: 0 0 0 1.5px var(--rc-brass-lo);
   color: #f6efdf;
   font-family: var(--rc-title);
   font-size: 14px;
@@ -363,7 +330,7 @@
   bottom: 122px;
   left: 50%;
   padding: 6px 14px;
-  border: 1px solid #a5844b;
+  border: 1px solid var(--rc-brass-lo);
   border-radius: 15px;
   background: #1a1513;
   color: var(--rc-ivory);
@@ -446,8 +413,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .river-app .seat-anchor .seat-pin.action-pin,
-  .cluster-portrait.unseen,
+  .river-app .seat-anchor .seat-pin:is(.action-pin, .acting-name),
   .dressing-sign {
     animation: none;
   }

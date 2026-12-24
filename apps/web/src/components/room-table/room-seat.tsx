@@ -1,7 +1,7 @@
 import type { Card } from '@river/engine'
 import type { RoomSeatView } from '@river/server'
 import type { CSSProperties } from 'react'
-import { ActionPin, PlayingCard, TurnWatch } from '@/components/table-pieces'
+import { ActingName, ActionPin, PlayingCard } from '@/components/table-pieces'
 import { formatAmount } from '@/lib/presentation'
 import type { SeatMark } from '@/lib/seat-marks'
 
@@ -26,6 +26,7 @@ export function RoomSeat({
   timerTotal,
   turnKey,
   mark,
+  waiting,
   shownCards,
   onSelect,
   anchorRef,
@@ -42,6 +43,8 @@ export function RoomSeat({
   turnKey: string
   /** What they are seen to have done on this street. */
   mark: SeatMark | null
+  /** Whether they have done something that nobody has been shown yet. */
+  waiting: boolean
   /** The hand this player showed at a showdown, face up over their head. */
   shownCards: readonly Card[] | null
   onSelect: () => void
@@ -75,12 +78,18 @@ export function RoomSeat({
     // A showdown. The cards on the felt are a few dozen pixels from the gameplay camera and
     // a flat card is fewer, so the hand a player shows is also held up where it can be read.
     marker = <ShownHand cards={shownCards} />
-  } else if (!local && active && timer !== null) {
-    marker = <TurnWatch key={turnKey} remainingMs={timer} budgetMs={timerTotal} />
+  } else if (!local && active) {
+    // Said of nobody until everybody can see that it is them, and with their clock once it runs.
+    marker = (
+      <ActingName key={turnKey} name={seat.name ?? ''} remainingMs={timer} budgetMs={timerTotal} />
+    )
   } else if (!local && mark !== null) {
     marker = <ActionPin flag={mark.flag} amount={mark.amount} bigBlind={bigBlind} />
   } else if (!local && seat.allIn) {
     marker = <ActionPin flag={{ label: 'ALL IN', tone: 'danger' }} amount={null} />
+  } else if (!local && seat.folded && !waiting) {
+    // Out of the hand, and seen to be until the next one.
+    marker = <ActionPin flag={{ label: 'FOLD', tone: 'quiet' }} amount={null} />
   }
   const note = seat.disconnected
     ? 'Reconnecting'

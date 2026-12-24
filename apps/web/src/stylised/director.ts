@@ -585,15 +585,22 @@ export function shotAt(
 /** How long the camera takes to lean in to something of the viewer's own, and to leave it again. */
 export const LEANS_IN = { there: 0.35, back: 0.25 }
 /** Where it looks at that from: over the right shoulder, this far off, and which way that is. */
-const OVER = { far: 0.45, way: [-0.16, 0.74, 0.62] as const, fov: 34 }
+interface Leaning {
+  far: number
+  way: readonly [number, number, number]
+  fov: number
+}
+const OVER: Leaning = { far: 0.45, way: [-0.16, 0.74, 0.62], fov: 34 }
+/** And of a thing in the viewer's own hand, a little above the wrist. */
+export const HELD: Leaning = { far: 0.42, way: [0.3, 0.34, 0.86], fov: 34 }
 
 /** The view of a thing on the rail by somebody leaning over it from the viewer's chair. */
-export function closerTo([x, y, z]: Spot): Shot {
-  const [dx, dy, dz] = OVER.way
-  const k = OVER.far / Math.hypot(dx, dy, dz)
-  return { at: [x + dx * k, y + dy * k, z + dz * k], aim: [x, y, z], fov: OVER.fov }
+export function closerTo([x, y, z]: Spot, over: Leaning = OVER): Shot {
+  const [dx, dy, dz] = over.way
+  const k = over.far / Math.hypot(dx, dy, dz)
+  return { at: [x + dx * k, y + dy * k, z + dz * k], aim: [x, y, z], fov: over.fov }
 }
 
 /** Part of the way there from wherever the camera is: `k` is how far, from 0 to 1. */
-export const leaningIn = (from: Shot, thing: Spot, k: number): Shot =>
-  k <= 0 ? from : turnTo(from, closerTo(thing), ease(k))
+export const leaningIn = (from: Shot, thing: Spot, k: number, over?: Leaning): Shot =>
+  k <= 0 ? from : turnTo(from, closerTo(thing, over), ease(k))

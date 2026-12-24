@@ -37,6 +37,10 @@ const LOOKED = 2.1
 const GATHER = 0.9
 /** How long a check and a fold take to be understood, before anybody may answer them. */
 const SAID = { check: 0.75, fold: 0.7 }
+/** The least time that somebody is seen to be the one to act before they do. */
+const LIT = 0.5
+/** The least time that anything anybody does stays over their head. */
+const READ = 1.9
 /** And how long the last act of a street stands, with every bet still out, before the dealer takes it all in. */
 const STANDS = 0.7
 const BIG = 0.3
@@ -61,9 +65,12 @@ export function placeOf(seat: number, hero: number | null, seats: number): numbe
 }
 
 /** What has still to be seen of a hand at a moment: whose doing, by place, and whether anything is. */
-export function unseen(hand: readonly Act[], now: number): { places: number[]; behind: boolean } {
+export function unseen(
+  hand: readonly Act[],
+  now: number,
+): { places: number[]; behind: boolean; fresh: boolean } {
   const places = new Set<number>()
-  let behind = false
+  let [behind, fresh] = [false, false]
   for (const act of hand) {
     let end = act.at
     if (act.kind === 'deal') {
@@ -76,10 +83,22 @@ export function unseen(hand: readonly Act[], now: number): { places: number[]; b
     else if (act.kind === 'bet' || act.kind === 'allin') end = contact(act).release
     else continue
     if (end > now) behind = true
+    // What somebody did can be read over their head for a while after they have done it.
+    if ('seat' in act && now < Math.max(end, act.at + READ)) fresh = true
     if ('seat' in act && act.at > now) places.add(act.seat)
   }
-  return { places: [...places].sort((a, b) => a - b), behind }
+  return { places: [...places].sort((a, b) => a - b), behind, fresh }
 }
+
+/** Whose turn it is as far as anybody at the table can see, and since when. */
+export function acting(hand: readonly Act[], now: number): { seat: number; since: number } | null {
+  const turn = hand.findLast((act) => act.at <= now && !['mood', 'look'].includes(act.kind))
+  return turn?.kind === 'turn' ? { seat: turn.seat, since: turn.at } : null
+}
+
+/** Whether it is somebody reading their own cards. */
+const reading = (act: Act, seat: number): act is Extract<Act, { kind: 'look' | 'mood' }> =>
+  (act.kind === 'look' || (act.kind === 'mood' && act.gesture === 'peek')) && act.seat === seat
 
 export class LiveTable {
   state: TableState = emptyTable()
@@ -217,7 +236,12 @@ export class LiveTable {
       }
     }
     // The viewer's own press is answered there and then; everybody else waits for the one before.
-    return Math.max(now, this.clear, this.free.get(seat) ?? 0, seat === HERO ? 0 : this.seen)
+    if (seat === HERO) return Math.max(now, this.clear, this.free.get(seat) ?? 0)
+    const last = this.state.hand.findLast(
+      (act) => 'seat' in act && act.seat === seat && act.kind !== 'mood' && act.kind !== 'look',
+    )
+    const lit = last?.kind === 'turn' ? last.at + LIT : 0
+    return Math.max(now, this.clear, this.free.get(seat) ?? 0, this.seen, lit)
   }
 
   /** The viewer's own two, once the viewer has been sent them. They go nowhere but this screen. */
@@ -266,8 +290,9 @@ export class LiveTable {
     if (paid <= 0) return
     // The game calls it all in only when somebody raises. A call for the last chip is one as well.
     const last = shove || paid === behind
+    const posts = this.posting(now, seat)
     const act = {
-      at: this.ready(now, seat),
+      at: posts ?? this.ready(now, seat),
       kind: last ? ('allin' as const) : ('bet' as const),
       seat,
       amount: paid,
@@ -278,8 +303,44 @@ export class LiveTable {
     this.seen = Math.max(this.seen, release)
     this.landed = Math.max(this.landed, release)
     this.put(act)
+    if (posts !== null) this.readAfter(release, seat)
     if (act.kind === 'allin') this.lookAgain(release, 0.7, seat)
     else if ('big' in act) this.lookAgain(release, 0.3, seat)
+  }
+
+  /**
+   * When a blind goes in, or null for anything else: with the cards still coming round, as at any table,
+   * and not when its owner has read them. Nobody is asked to do anything until the blinds are out.
+   */
+  private posting(now: number, seat: number): number | null {
+    const deal = this.state.hand.find((act) => act.kind === 'deal')
+    if (deal === undefined) return null
+    const played = this.state.hand.some(
+      (act) =>
+        ['turn', 'board', 'check', 'fold'].includes(act.kind) ||
+        // Somebody who has them up already puts them down first.
+        (reading(act, seat) && act.at <= now) ||
+        ((act.kind === 'bet' || act.kind === 'allin') && act.seat === seat),
+    )
+    return played ? null : Math.max(now, deal.at + 0.15, this.seen - 0.25)
+  }
+
+  /** Whoever had a blind to put in reads their cards when it is in, if they had not begun to. */
+  private readAfter(release: number, seat: number): void {
+    const begins = release + 0.2
+    let moved = Number.NEGATIVE_INFINITY
+    const hand = this.state.hand.map((act) => {
+      if (!reading(act, seat) || act.at >= begins) return act
+      const by = begins - act.at
+      moved = begins
+      return act.kind === 'look'
+        ? { ...act, at: begins, until: act.until + by }
+        : { ...act, at: begins }
+    })
+    if (moved === Number.NEGATIVE_INFINITY) return
+    if (seat !== HERO) this.free.set(seat, begins + LOOKED / tempo(seat))
+    this.state = { ...this.state, hand: hand.sort((a, b) => a.at - b.at) }
+    this.version++
   }
 
   check(now: number, seat: number): void {
@@ -334,7 +395,7 @@ export class LiveTable {
   reveal(now: number, seat: number, cards: readonly [string, string]): void {
     if (this.state.faces.shown[seat] !== undefined) return
     // One player and then the next, close behind: two at once and neither is seen.
-    const at = Math.max(now, this.landed, this.turning + 0.45)
+    const at = Math.max(now, this.landed, this.seen + LIT, this.turning + 0.45)
     const act = { at, kind: 'reveal' as const, seat }
     this.turning = at
     this.turned = Math.max(this.turned, contact(act).release + 0.25)
@@ -351,7 +412,7 @@ export class LiveTable {
     for (const { seat, amount } of awards)
       if (amount > 0) bySeat.set(seat, (bySeat.get(seat) ?? 0) + amount)
     // Nobody cheers with their cards still in their hand.
-    const at = Math.max(now, this.landed, this.turned)
+    const at = Math.max(now, this.landed, this.seen + LIT, this.turned)
     const inPlay = this.state.stacks.reduce((a, b) => a + b, this.state.pot)
     for (const [seat, amount] of bySeat)
       this.put({ at, kind: 'win', seat, amount, big: amount >= inPlay * BIG })

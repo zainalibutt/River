@@ -61,7 +61,7 @@ describe('who acts when', () => {
     table.commit(20, 0, 400)
     table.check(20.1, 1)
     const { hand } = table.state
-    expect(unseen(hand, 20.1)).toEqual({ places: [1], behind: true })
-    expect(unseen(hand, 40)).toEqual({ places: [], behind: false })
+    expect(unseen(hand, 20.1)).toEqual({ places: [1], behind: true, fresh: true })
+    expect(unseen(hand, 40)).toEqual({ places: [], behind: false, fresh: false })
   })
 })

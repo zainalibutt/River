@@ -143,6 +143,6 @@ export const FACE_LIGHT = /* glsl */ `
   // the shoulders, wherever they sit. Less of it on skin, which has the big lamp.
   vec3 wall = normalize( vec3( 0.5, 0.0, -0.45 ) + ( viewMatrix * vec4( 0.0, 0.8, 0.0, 0.0 ) ).xyz );
   float thread = pow( 1.0 - clamp( dot( normal, eye ), 0.0, 1.0 ), 4.4 ) * smoothstep( 0.05, 0.75, dot( normal, wall ) );
-  lift += vec3( 1.0, 0.60, 0.27 ) * thread * mix( 0.42, 0.22, skin );
+  lift += vec3( 1.0, 0.60, 0.27 ) * thread * mix( 0.8, 0.22, skin );
   totalEmissiveRadiance += lift * faceLight;
 }`

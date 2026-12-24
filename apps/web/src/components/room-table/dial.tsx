@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useState } from 'react'
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from 'react'
 
 export type MenuSlot = 'call' | 'raise' | 'fold'
 
@@ -176,6 +176,27 @@ export function HubSeconds({
   remainingMs: number | null
   budgetMs: number | null
 }) {
-  if (remainingMs === null || budgetMs === null || remainingMs > budgetMs / 4) return null
-  return <b>{Math.ceil(remainingMs / 1000)}</b>
+  const left = useSeconds(remainingMs)
+  if (left === null || budgetMs === null || left > budgetMs / 4000) return null
+  return <b>{left}</b>
+}
+
+/** Whole seconds of a turn, counted where they are shown and nowhere else. */
+export function useSeconds(remainingMs: number | null): number | null {
+  const over = useMemo(
+    () => (remainingMs === null ? null : Date.now() + remainingMs),
+    [remainingMs],
+  )
+  const read = () => (over === null ? null : Math.max(0, Math.ceil((over - Date.now()) / 1000)))
+  const [, again] = useState<number | null>(null)
+  useEffect(() => {
+    if (over === null) return
+    const timer = window.setInterval(() => again(Math.ceil((over - Date.now()) / 1000)), 200)
+    return () => window.clearInterval(timer)
+  }, [over])
+  return read()
+}
+
+export function SecondsLeft({ remainingMs }: { remainingMs: number | null }) {
+  return <>{useSeconds(remainingMs)}</>
 }
