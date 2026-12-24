@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fixing } from './character'
-import { chair, cuesFor, shotAt } from './director'
+import { chair, cuesFor, shotAt, shownAt } from './director'
 import { type Act, arrange, HERO, SEATS } from './stage'
 
 const STEP = 1 / 60
@@ -80,14 +80,35 @@ describe('the last two in, with everything', () => {
     expect(held).toEqual([])
   })
 
+  it('goes in on each hand as it is turned over, and on the one that won', () => {
+    const cues = cuesFor(hand(2, 3))
+    const near = (t: number, seat: number) => far(shotAt(cues, t, false).aim, shownAt(seat))
+    expect(near(27.8, 3)).toBeLessThan(0.15)
+    expect(near(36.7, 2)).toBeLessThan(0.1)
+  })
+
+  it('stays with the cards when the viewer gets up after they are shown', () => {
+    const own: Act[] = [
+      { at: 8, kind: 'allin', seat: 3, amount: 1000 },
+      { at: 11, kind: 'turn', seat: HERO },
+      { at: 13, kind: 'allin', seat: HERO, amount: 1000 },
+      { at: 13.4, kind: 'reveal', seat: HERO },
+      { at: 13.9, kind: 'reveal', seat: 3 },
+    ]
+    const aim = shotAt(cuesFor(own), 15.7, false).aim
+    expect(far(aim, shownAt(3))).toBeLessThan(0.15)
+    expect(far(shotAt(cuesFor(own), 19, false).at, chair().at)).toBeGreaterThan(0.6)
+  })
+
   it('keeps closing on whoever has won, and goes home after', () => {
     const cues = cuesFor(hand(2, 3))
     const gap = (t: number) => {
       const { at, aim } = shotAt(cues, t, false)
       return far(at, aim)
     }
-    expect(gap(39.5)).toBeLessThan(gap(37.5))
-    expect(far(shotAt(cues, 44, false).at, chair().at)).toBeLessThan(0.02)
+    // The hand that won has been looked at first.
+    expect(gap(40.4)).toBeLessThan(gap(38.6))
+    expect(far(shotAt(cues, 44.6, false).at, chair().at)).toBeLessThan(0.02)
   })
 })
 

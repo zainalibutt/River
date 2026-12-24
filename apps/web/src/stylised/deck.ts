@@ -66,7 +66,7 @@ export function mark(g: G, suit: Suit, x: number, y: number, size: number, turne
 
 /** Where the pips of a number stand, in columns and rows of the middle of the card. */
 const [L, C, R] = [178, 250, 322]
-const PIPS: Readonly<Record<string, readonly (readonly [number, number])[]>> = {
+export const PIPS: Readonly<Record<string, readonly (readonly [number, number])[]>> = {
   '2': [
     [C, 0],
     [C, 1],

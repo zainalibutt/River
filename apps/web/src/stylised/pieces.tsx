@@ -473,9 +473,9 @@ function linen(): THREE.CanvasTexture {
 }
 const STOCK = { roughness: 0.46, envMapIntensity: 0.3, bumpScale: 0.25 }
 
-/** For drawing only: a ten is written out, as the rest of the game writes it. */
-const parse = (code: string): Card =>
-  ({ rank: code.slice(0, -1).replace('T', '10'), suit: code.slice(-1) }) as unknown as Card
+/** For drawing only. A ten may come written either way, and the deck knows it as T. */
+export const parse = (code: string): Card =>
+  ({ rank: code.slice(0, -1).replace('10', 'T'), suit: code.slice(-1) }) as unknown as Card
 
 interface CardState {
   at: Spot

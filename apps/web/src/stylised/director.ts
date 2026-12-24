@@ -8,6 +8,7 @@
 
 import { STREET, streetOf } from './dealing'
 import { RISE, risen } from './motion'
+import { FELT } from './rig'
 import {
   type Act,
   contact,
@@ -52,6 +53,20 @@ const player = (seat: number): Shot => ({
   aim: fromSeat(seat, -0.03, 1.11, 0.1),
   fov: 40,
 })
+
+/** Where the two cards of a hand lie once they are turned over. */
+export const shownAt = (seat: number): Spot => fromSeat(seat, 0.06, FELT, 0.72)
+/**
+ * A hand turned face up, near enough to read. The cards are always laid the right way up for the
+ * viewer, so it is read from their side of the table, whoever's it is, and high in the picture, clear
+ * of what the table says about it.
+ */
+const shown = (seat: number): Shot => {
+  const [x, y, z] = shownAt(seat)
+  return { at: [x * 0.86, y + 0.4, z + 0.42], aim: [x, y, z + 0.075], fov: 36 }
+}
+/** How long a hand is looked at when it is turned over, and again when it has won. */
+const [READ, ADMIRED] = [2.5, 1.9]
 
 /** Whoever has taken a big pot, from below their own eyes and across what they have won. */
 const champion = (seat: number): Shot => ({
@@ -127,6 +142,8 @@ export interface Cue {
   creep?: number
   /** The picture is made for people on their feet already, and does not open for them. */
   framed?: boolean
+  /** It is about cards on the felt, and nobody's head is made room for. */
+  cards?: boolean
   /** What is kept sharp when that changes: from one face to another. */
   rack?: (t: number) => Spot
   /** How far out of their chair whoever it is about has got, 0 to 1: the camera goes up with them. */
@@ -197,6 +214,8 @@ function cuesOf(hand: readonly Act[]): Cue[] {
   const standers = [
     ...new Set(hand.flatMap((act) => (act.kind === 'allin' ? [act.seat] : []))),
   ].filter((seat) => seat !== HERO)
+  const hasShown = (seat: number, by: number) =>
+    reveals.some((act) => act.seat === seat && act.at <= by)
   const crowd = standers.map((seat) => ({ up: onFeet(seat), at: fromSeat(seat, 0, 0, 0) }))
   const heads = (t: number) => crowd.map(({ up, at }): Spot => [at[0], CROWN + up(t) * RISE, at[2]])
   const nextBoard = (t: number) => hand.find((act) => act.kind === 'board' && act.at > t)
@@ -215,9 +234,12 @@ function cuesOf(hand: readonly Act[]): Cue[] {
   // The viewer gets up like anybody else: their own eyes go up, and stay up until it is settled.
   for (const { up, down } of standsFor(HERO, hand)) {
     const { at, aim, fov } = chair()
+    // With the hands face up the cards are the thing to watch, and the camera belongs to them.
+    const open = reveals[0]?.at ?? Infinity
+    if (open <= up) continue
     cues.push({
       from: up,
-      to: down,
+      to: Math.min(down, open),
       shot: { at: [at[0] - ASIDE, at[1] + 0.26, at[2]], aim, fov },
       far: 1,
     })
@@ -251,8 +273,9 @@ function cuesOf(hand: readonly Act[]): Cue[] {
       })
     else if (act.kind === 'win' && act.seat !== HERO)
       cues.push({
-        from: act.at + 0.1,
-        to: act.at + (act.big ? 4.8 : 5.2),
+        // The hand that did it first, and then the face.
+        from: act.at + (hasShown(act.seat, act.at) ? ADMIRED : 0.1),
+        to: act.at + (act.big ? 4.8 : 5.2) + (hasShown(act.seat, act.at) ? 0.8 : 0),
         risen: onFeet(act.seat),
         beside: beside(act.seat),
         shot: act.big ? champion(act.seat) : player(act.seat),
@@ -314,10 +337,36 @@ function cuesOf(hand: readonly Act[]): Cue[] {
       blur: 0.5,
       dim: 0.3,
     })
+    // Each hand from close by as it is turned over, unless a card is on its way.
+    for (const act of reveals)
+      if (act.seat !== HERO)
+        cues.push({
+          from: act.at + 0.06,
+          to: Math.min(act.at + READ, nextBoard(act.at)?.at ?? Infinity, settled),
+          cards: true,
+          shot: shown(act.seat),
+          far: 1,
+          blur: 0.7,
+          dim: 0.4,
+          creep: 0.08,
+          move: 1.3,
+        })
+    for (const act of hand)
+      if (act.kind === 'win' && act.seat !== HERO && hasShown(act.seat, act.at))
+        cues.push({
+          from: act.at + 0.05,
+          to: act.at + ADMIRED + 0.9,
+          cards: true,
+          shot: shown(act.seat),
+          far: 1,
+          blur: 0.8,
+          dim: 0.45,
+          creep: 0.12,
+        })
     const fourth = boards.find((act) => act.from + act.count === 4)
     const end = boards.find((act) => act.from + act.count === 5)
     if (fourth !== undefined && settled > last.at && (end === undefined || end.at > last.at)) {
-      const from = Math.max(first.at + 2, fourth.at + STREET.turn.done + 0.4)
+      const from = Math.max(first.at + 3.1, fourth.at + STREET.turn.done + 0.4)
       // Cards still to come with everybody's hand face up: the room holds its breath for the last.
       cues.push({
         // Known from the moment the fourth card is down, so it never has to hurry for the fifth.
@@ -340,8 +389,7 @@ function cuesOf(hand: readonly Act[]): Cue[] {
         // From behind the viewer on their feet, a shot of the table is taken from further round them.
         const { at } = cue.shot
         const behind = [CARDS, TABLE_EDGE, RIVER].includes(cue.shot)
-        if (!behind || !up.some((s) => cue.from >= s.up && cue.from < s.down))
-          return { ...cue, heads }
+        if (!behind || !up.some((s) => cue.from < s.down && cue.to > s.up)) return { ...cue, heads }
         return {
           ...cue,
           heads,
@@ -454,15 +502,18 @@ function turnTo(from: Shot, to: Shot, k: number): Shot {
 const [PULL, CREEPS] = [0.35, 3.2]
 
 /** What the cues come to at a moment, and how far they are from the chair altogether. */
-function filmed(cues: readonly Cue[], t: number): { shot: Frame; away: number } {
+function filmed(cues: readonly Cue[], t: number): { shot: Frame; away: number; faces: number } {
   const CHAIR = chair()
   let shot: Frame = { ...CHAIR, focus: CHAIR.aim, blur: 0, dim: 0 }
   let away = 0
+  // How much of the picture is of people, and not of cards from close by.
+  let faces = 1
   for (const cue of cues) {
     const move = cue.move ?? MOVE
     const k = ease((t - cue.from) / move) * (1 - ease((t - cue.to) / (cue.back ?? MOVE)))
     if (k <= 0) continue
     away = Math.max(away, k)
+    faces += ((cue.cards ? 0 : 1) - faces) * k
     // The focus is pulled by hand: it finds its mark a little after the camera has.
     const found = Math.min(k, ease((t - cue.from - PULL) / move))
     const gone = (cue.creep ?? 0) * (1 - Math.exp(-Math.max(0, t - cue.from) / CREEPS))
@@ -480,7 +531,7 @@ function filmed(cues: readonly Cue[], t: number): { shot: Frame; away: number } 
       dim: shot.dim + ((cue.dim ?? 0) - shot.dim) * k,
     }
   }
-  return { shot, away }
+  return { shot, away, faces }
 }
 
 /** Half as long as the camera takes to make up its mind about a head, in seconds. */
@@ -497,9 +548,9 @@ function roomAbove(cues: readonly Cue[], t: number): number {
   for (let i = -6; i <= 6; i++) {
     const w = 1 + Math.cos((i / 7) * Math.PI)
     const then = t + (i / 6) * MIND
-    const { shot, away } = filmed(cues, then)
+    const { shot, away, faces } = filmed(cues, then)
     weight += w
-    if (away > 0) sum += w * away * Math.min(0.6, over(shot, heads(then)))
+    if (away > 0) sum += w * away * faces * Math.min(0.6, over(shot, heads(then)))
   }
   return sum / weight
 }
@@ -530,3 +581,19 @@ export function shotAt(
     ],
   }
 }
+
+/** How long the camera takes to lean in to something of the viewer's own, and to leave it again. */
+export const LEANS_IN = { there: 0.35, back: 0.25 }
+/** Where it looks at that from: over the right shoulder, this far off, and which way that is. */
+const OVER = { far: 0.45, way: [-0.16, 0.74, 0.62] as const, fov: 34 }
+
+/** The view of a thing on the rail by somebody leaning over it from the viewer's chair. */
+export function closerTo([x, y, z]: Spot): Shot {
+  const [dx, dy, dz] = OVER.way
+  const k = OVER.far / Math.hypot(dx, dy, dz)
+  return { at: [x + dx * k, y + dy * k, z + dz * k], aim: [x, y, z], fov: OVER.fov }
+}
+
+/** Part of the way there from wherever the camera is: `k` is how far, from 0 to 1. */
+export const leaningIn = (from: Shot, thing: Spot, k: number): Shot =>
+  k <= 0 ? from : turnTo(from, closerTo(thing), ease(k))
