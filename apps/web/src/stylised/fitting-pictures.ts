@@ -15,7 +15,7 @@ import { joints, ours } from './fitting-cloth'
 import { CHAIN, layChain } from './fitting-extras'
 import { ready } from './fitting-ready'
 import { FACE, FACE_LIGHT, LAMP, PRINTED } from './light'
-import { type Build, dress, type Wardrobe } from './wardrobe'
+import { type Build, dress, inFile, type Wardrobe } from './wardrobe'
 
 /** What there is a picture of, and what about the look it depends on. */
 export type Shown = 'outfit' | 'cut' | 'hat' | 'eyes' | 'beard' | 'pin' | 'pocket' | 'ears' | 'gloves' // biome-ignore format: a list
@@ -231,7 +231,7 @@ async function take(at: Studio, { key, kind, worn }: Order): Promise<void> {
   body.traverse((node) => {
     if (node.userData.pieces !== undefined) named = node.userData.pieces
   })
-  const thing = worn[kind]
+  const thing = inFile(body, worn)[kind]
   const wanted = new Set(
     (kind === 'gloves'
       ? ['hands']

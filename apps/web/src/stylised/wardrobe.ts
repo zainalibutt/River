@@ -27,7 +27,18 @@ export const CUTS = [
   'scarf',
   'none',
 ] as const
-export const OUTFITS = ['dinner', 'silk', 'roll', 'waistcoat', 'mandarin', 'gown'] as const
+/** The cuts everybody has. */
+export const FREE_OUTFITS = ['dinner', 'silk', 'roll', 'waistcoat', 'mandarin', 'gown'] as const
+/** The cuts that are bought, cheapest first, and the evening dress. See art/stylised/tailor.py. */
+export const BOUGHT_OUTFITS = [
+  'luggage',
+  'commuter',
+  'dining',
+  'chairman',
+  'lastword',
+  'nocturne',
+] as const
+export const OUTFITS = [...FREE_OUTFITS, ...BOUGHT_OUTFITS] as const
 export const SPECTACLES = ['none', 'round', 'square', 'monocle'] as const
 export const BEARDS = ['none', 'moustache', 'goatee', 'full'] as const
 export const PINS = ['none', 'flower', 'square'] as const
@@ -47,13 +58,37 @@ export const WEAVES = [
   'velvet',
   'brocade',
 ] as const
+/** On the left wrist, on the right little finger, and round the neck: see wristwear.ts. */
+export const WRISTS = ['plain', 'stationmaster', 'moonphase'] as const
+export const RINGS = ['none', 'signet'] as const
+export const NECKS = ['none', 'silk'] as const
 /** How a headscarf is worn, and what is printed on the silk of it or of a turban. */
 export const WRAPS = ['close', 'cowl', 'tail'] as const
 export const PRINTS = ['plain', 'edged', 'spots', 'leaves'] as const
 /** What is wound round a head and leaves no room for a hat. */
 export const WOUND: readonly string[] = ['turban', 'scarf']
 /** The outfits with a lapel to put something in. */
-export const LAPELLED: readonly string[] = ['dinner', 'silk', 'roll']
+export const LAPELLED: readonly string[] = [
+  'dinner',
+  'silk',
+  'roll',
+  'luggage',
+  'commuter',
+  'dining',
+  'chairman',
+  'lastword',
+]
+/** Those that leave the arms bare to the fingertips, and hang to the floor. */
+export const GOWNS: readonly string[] = ['gown', 'nocturne']
+/** What each bought cut is worn as until its own layer is in the file. */
+const INSTEAD: Partial<Record<Wardrobe['outfit'], Wardrobe['outfit']>> = {
+  luggage: 'dinner',
+  commuter: 'dinner',
+  dining: 'silk',
+  chairman: 'dinner',
+  lastword: 'dinner',
+  nocturne: 'gown',
+}
 
 interface Cloth {
   name: string
@@ -73,7 +108,16 @@ export const JACKETS: readonly Cloth[] = [
   { name: 'Petrol', jacket: '#0e333b', lapel: '#07161a' },
   { name: 'Tobacco', jacket: '#4d3019', lapel: '#24150b' },
   { name: 'Dove', jacket: '#8b8783', lapel: '#6c6865' },
+  // The house cloths of the cuts that are bought: see HOUSE_CLOTH.
+  { name: 'Tired brown', jacket: '#574734', lapel: '#4a3c2c' },
+  { name: 'Second-class slate', jacket: '#3b4454', lapel: '#2a313d' },
+  { name: 'Oxblood', jacket: '#4a0f1c', lapel: '#0c0b0e' },
+  { name: 'Company navy', jacket: '#17233f', lapel: '#0b0d16' },
+  { name: 'Candle ivory', jacket: '#d8ccb4', lapel: '#0c0b0e' },
+  { name: 'Dark water', jacket: '#0e2a2c', lapel: '#071416' },
 ]
+/** How many of them are in everybody's trunk. */
+export const FREE_JACKETS = 12
 export const ACCENTS = [
   { name: 'Claret', colour: '#8a1f2e' },
   { name: 'Old gold', colour: '#c0913f' },
@@ -107,6 +151,9 @@ const KINDS = {
   weave: WEAVES,
   wrap: WRAPS,
   print: PRINTS,
+  wrist: WRISTS,
+  ring: RINGS,
+  neck: NECKS,
 } as const
 /** The parts that are a colour, and how many there are of each. */
 const COLOURS = {
@@ -117,6 +164,18 @@ const COLOURS = {
 } as const
 type Kinds = { -readonly [K in keyof typeof KINDS]: (typeof KINDS)[K][number] }
 export type Wardrobe = Kinds & Record<keyof typeof COLOURS, number>
+
+/** The cloth a bought cut comes in. It can be worn in any other. */
+export const HOUSE_CLOTH: Readonly<
+  Record<(typeof BOUGHT_OUTFITS)[number], Pick<Wardrobe, 'jacket' | 'weave'>>
+> = {
+  luggage: { jacket: 12, weave: 'plain' },
+  commuter: { jacket: 13, weave: 'plain' },
+  dining: { jacket: 14, weave: 'velvet' },
+  chairman: { jacket: 15, weave: 'pinstripe' },
+  lastword: { jacket: 16, weave: 'plain' },
+  nocturne: { jacket: 17, weave: 'plain' },
+}
 
 /** What each build comes in. */
 export const OWN: Record<Build, Wardrobe> = {
@@ -134,6 +193,9 @@ export const OWN: Record<Build, Wardrobe> = {
     weave: 'plain',
     wrap: 'close',
     print: 'plain',
+    wrist: 'plain',
+    ring: 'none',
+    neck: 'none',
     jacket: 1,
     accent: 4,
     hair: 1,
@@ -153,6 +215,9 @@ export const OWN: Record<Build, Wardrobe> = {
     weave: 'plain',
     wrap: 'close',
     print: 'plain',
+    wrist: 'plain',
+    ring: 'none',
+    neck: 'none',
     jacket: 0,
     accent: 0,
     hair: 1,
@@ -191,6 +256,9 @@ export const shown = (worn: Wardrobe) => ({
   pocket: LAPELLED.includes(worn.outfit) ? worn.pocket : ('none' as const),
 })
 
+/** The cuts with trousers of their own. */
+const CUT_LEGS: readonly string[] = ['luggage', 'commuter', 'dining', 'chairman', 'lastword']
+
 /** The pieces that are on, by the names the file gives them. On their feet, nobody's legs show in a gown. */
 export function pieces(worn: Wardrobe, upright = false): Set<string> {
   const { ears, pin, pocket } = shown(worn)
@@ -199,8 +267,10 @@ export function pieces(worn: Wardrobe, upright = false): Set<string> {
   on.add(`eyes:${worn.eyes === 'tinted' ? 'round' : worn.eyes}`)
   on.add(`beard:${worn.beard}`)
   // A gown has its own arms, bare to the fingertips; everything else has hands in its sleeves.
-  if (worn.outfit !== 'gown') on.add('hands')
-  if (worn.outfit !== 'gown' || !upright) on.add('legs')
+  const gown = GOWNS.includes(worn.outfit)
+  if (!gown) on.add('hands')
+  if (!gown || !upright) on.add(CUT_LEGS.includes(worn.outfit) ? `legs:${worn.outfit}` : 'legs')
+  if (worn.wrist === 'plain') on.add('wrist:plain')
   if (pocket !== 'none') on.add(`pin:${pocket}`)
   if (worn.cut !== 'scarf') on.add(`pin:${pin}`)
   on.add(`ears:${ears}`)
@@ -224,6 +294,17 @@ function downArm(x: number, y: number, z: number): number {
   return along / (a * a + b * b + c * c)
 }
 
+/** The look with a cut this body really has: one that is not in the file yet is worn as a free one. */
+export function inFile(body: THREE.Object3D, worn: Wardrobe): Wardrobe {
+  let there = true
+  body.traverse((node) => {
+    const { pieces: named } = node.userData
+    if (named !== undefined) there = named[`outfit:${worn.outfit}`] !== undefined
+  })
+  const instead = INSTEAD[worn.outfit]
+  return there || instead === undefined ? worn : { ...worn, outfit: instead }
+}
+
 /**
  * Colours a body that has been numbered, and draws what it has on. What it came with is kept, to change
  * from again. `above` leaves out as much of the clothes as is below that height: see drape.ts. A cloth
@@ -231,10 +312,11 @@ function downArm(x: number, y: number, z: number): number {
  */
 export function dress(
   body: THREE.Object3D,
-  worn: Wardrobe,
+  asked: Wardrobe,
   above = Number.NEGATIVE_INFINITY,
 ): void {
   takeOff(body)
+  const worn = inFile(body, asked)
   const by = tints(worn)
   const on = pieces(worn, above > 0)
   let named: Record<string, number> = {}
@@ -247,7 +329,8 @@ export function dress(
   const number = (tag: string) => named[tag] ?? -1
   const clothes = number(`outfit:${worn.outfit}`)
   const hair = number(`cut:${worn.cut}`)
-  const hands = worn.outfit === 'gown' ? clothes : number('hands')
+  const bare = GOWNS.includes(worn.outfit)
+  const hands = bare ? clothes : number('hands')
   const off = new Set(Object.keys(named).flatMap((tag) => (on.has(tag) ? [] : [named[tag] ?? 0])))
   const glove = worn.gloves === 'none' ? null : new THREE.Color(GLOVED[worn.gloves](worn))
   const hidden = hatHides(shown(worn).hat)
@@ -255,7 +338,8 @@ export function dress(
   const wound = WOUND.includes(worn.cut)
   // A suiting is cut for the trousers as well; velvet and brocade are worn with black ones.
   const suit = woven && worn.weave !== 'velvet' && worn.weave !== 'brocade'
-  const legs = suit && worn.outfit !== 'gown' ? number('legs') : -1
+  const cutLegs = CUT_LEGS.includes(worn.outfit) ? number(`legs:${worn.outfit}`) : -1
+  const legs = suit && !bare && cutLegs < 0 ? number('legs') : -1
   for (const mesh of numbered) {
     const part = mesh.geometry.getAttribute('uv1')
     const high = mesh.geometry.getAttribute('position')
@@ -305,8 +389,9 @@ export function dress(
       if (off.has(piece)) continue
       if (piece === clothes && Math.max(high.getY(a), high.getY(b), high.getY(c)) < above) continue
       if (piece === hair && hidden !== null && (under(a) || under(b) || under(c))) continue
-      if (woven && ((piece === clothes && part.getX(a) === 1) || piece === legs))
-        cloth.push(a, b, c)
+      // A suit that was cut as one says of its own trousers which of them are of its cloth.
+      const own = part.getX(a) === 1 && (piece === clothes || (suit && piece === cutLegs))
+      if (woven && (own || piece === legs)) cloth.push(a, b, c)
       else if (wound && piece === hair) winding.push(a, b, c)
       else if (gloved[a] !== gloved[b] || gloved[b] !== gloved[c]) ends.push(a, b, c)
       else kept.push(a, b, c)
@@ -388,6 +473,12 @@ export function anybody(luck: () => number = Math.random): Wardrobe {
   const kinds = Object.entries(KINDS).map(([kind, list]) => [kind, one<unknown>(list)])
   const colours = Object.entries(COLOURS).map(([kind, below]) => [kind, Math.floor(luck() * below)])
   const drawn = Object.fromEntries([...kinds, ...colours]) as Wardrobe
+  // Nobody is given for nothing what has to be bought.
+  drawn.outfit = one(FREE_OUTFITS)
+  drawn.jacket = Math.floor(luck() * FREE_JACKETS)
+  drawn.wrist = 'plain'
+  drawn.ring = 'none'
+  drawn.neck = 'none'
   // Most people wear neither, and a beard is not drawn for Quinn unless it is asked for.
   if (luck() < 0.6) drawn.eyes = 'none'
   if (drawn.build === 'quinn' || luck() < 0.4) drawn.beard = 'none'

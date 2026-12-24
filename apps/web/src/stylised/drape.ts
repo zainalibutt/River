@@ -9,7 +9,7 @@
 import * as THREE from 'three'
 import { clothOf } from './fitting-cloth'
 import type { Wardrobe } from './wardrobe'
-import { JACKETS } from './wardrobe'
+import { inFile, JACKETS } from './wardrobe'
 
 interface Cut {
   /** How far below the hip joint it ends, in metres. */
@@ -27,6 +27,12 @@ const CUTS: Partial<Record<Wardrobe['outfit'], Cut>> = {
   roll: COAT,
   mandarin: { to: -0.27, open: 0.1, flare: 0.034, folds: 0 },
   gown: { to: FLOOR, open: 0, flare: 0.2, folds: 0.1 },
+  // The cuts that are bought: one hangs like a sack, one is buttoned across, and the dearest is cut away.
+  luggage: { to: -0.25, open: 0.34, flare: 0.034, folds: 0 },
+  commuter: COAT,
+  dining: { to: -0.19, open: 0.54, flare: 0.022, folds: 0 },
+  chairman: { to: -0.22, open: 0.16, flare: 0.022, folds: 0 },
+  lastword: { to: -0.19, open: 0.66, flare: 0.034, folds: 0 },
 }
 /** Where the seated cut is taken off, from the hip joint. What hangs is fastened a little above it. */
 export const HEM = 0.045
@@ -81,7 +87,7 @@ export function drape(
   hip: THREE.Vector3Like,
   worn: Wardrobe,
 ): THREE.BufferGeometry | null {
-  const cut = CUTS[worn.outfit]
+  const cut = CUTS[inFile(body, worn).outfit]
   if (cut === undefined) return null
   const size = girth(body, hip)
   const around = (a: number) => {

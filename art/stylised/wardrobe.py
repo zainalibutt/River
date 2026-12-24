@@ -10,10 +10,11 @@ from dataclasses import replace
 
 from look import Look
 
-BASE = {"head", "lipUpper", "lipLower", "teethUpper", "teethLower", "tongue", "brows", "shoes", "watch"}
-LEGS = {"trousers"}
+BASE = {"head", "lipUpper", "lipLower", "teethUpper", "teethLower", "tongue", "brows", "shoes"}
+WRIST = {"watch"}
+LEGS = {"trousers", "stripe"}
 HANDS = {"hand.l", "hand.r"}
-OWN = BASE | HANDS | LEGS | {"hair", "beard", "frames", "lenses", "earrings", "scarf", "cap", "flower", "square"}
+OWN = BASE | WRIST | HANDS | LEGS | {"hair", "beard", "frames", "lenses", "earrings", "scarf", "cap", "flower", "square"}
 
 CUTS = ("side", "slick", "crop", "curls", "bob", "waves", "bun", "afro")
 SPECTACLES = {"round": "round", "square": "square", "monocle": "monocle"}
@@ -28,6 +29,15 @@ OUTFITS = {
     "gown": dict(outfit="dress", extras=("chain",), shirt="f0ebe2"),
 }
 
+# What is bought: five cuts of one suit, each in the cloth of its house until another is chosen. See tailor.py.
+SUIT_CLOTH = {
+    "luggage": dict(jacket="574734", lapel="4a3c2c", accent="8a1f2e", trousers="574734"),
+    "commuter": dict(jacket="3b4454", lapel="2a313d", accent="8a1f2e", trousers="3b4454"),
+    "dining": dict(jacket="4a0f1c", lapel="0c0b0e", trousers="111216"),
+    "chairman": dict(jacket="17233f", lapel="0b0d16", accent="8a1f2e", trousers="17233f"),
+    "lastword": dict(jacket="d8ccb4", lapel="0c0b0e", trousers="111216"),
+}
+
 
 def layers(look: Look):
     """(tag, the look to build, which of its parts to keep), one at a time."""
@@ -35,6 +45,7 @@ def layers(look: Look):
     yield "", plain, BASE.__contains__
     yield "hands", plain, HANDS.__contains__
     yield "legs", plain, LEGS.__contains__
+    yield "wrist:plain", plain, WRIST.__contains__
     for cut in CUTS:
         yield f"cut:{cut}", replace(plain, hair=cut), {"hair"}.__contains__
     yield "cut:turban", replace(plain, hat="turban"), {"cap"}.__contains__
@@ -49,3 +60,7 @@ def layers(look: Look):
     for name, worn in OUTFITS.items():
         dressed = replace(plain, outfit=worn["outfit"], extras=worn["extras"], colours={**look.colours, "shirt": worn["shirt"]})
         yield f"outfit:{name}", dressed, lambda part: part not in OWN
+    for name in SUIT_CLOTH:
+        cut = replace(plain, outfit=name, extras=())
+        yield f"outfit:{name}", cut, lambda part: part not in OWN
+        yield f"legs:{name}", cut, LEGS.__contains__
