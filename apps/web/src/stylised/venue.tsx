@@ -23,17 +23,17 @@ import { boardUp } from './dealing'
 import { Dressing } from './dressing'
 import { TableFeed } from './feed'
 import { Frames } from './frames'
+import { heads } from './heads'
 import { type HouseId, houseOf, rareIn, spin } from './house'
 import { Filming, type View } from './lens'
 import { PRINTED } from './light'
 import { acting, placeOf, unseen } from './live'
 import { calls, FILM, filmed, journey } from './loading'
 import { Warming } from './loading-room'
-import { RISE } from './motion'
 import { CONDUCTOR } from './pieces'
 import { FELT } from './rig'
 import { Soundtrack } from './soundtrack'
-import { arrange, companyOf, HERO, HERO_AT, POT, risenAt, SEATS } from './stage'
+import { arrange, companyOf, HERO, HERO_AT, POT, SEATS } from './stage'
 import { NightTable } from './table'
 import type { Mood } from './train'
 
@@ -86,21 +86,17 @@ const NONE: readonly number[] = []
 const DIP = 220
 const code = (card: Card | undefined) => (card === undefined ? null : `${card.rank}${card.suit}`)
 
-/** How far from the middle of the picture a name plate may stand, the edge being 1. */
-const EDGE = 0.92
-const PROJECTED = ['--seat-x', '--seat-y', '--chair-x', '--chair-y', '--stem']
+const PROJECTED = ['--seat-x', '--seat-y', '--chair-x', '--chair-y', '--stem', 'transform']
+/** From the joint of a head to clear of the hair, and of a hat. */
+const CLEAR = { hair: 0.27, hat: 0.34 }
 
 /** Keeps the game's own name plates over the people they belong to. */
 function Plates({
   seatIds,
   seatRefs,
   heroSeat,
-  clock,
-  up,
 }: Pick<Props, 'seatIds' | 'seatRefs'> & {
   heroSeat: number | null
-  clock: RefObject<Clock>
-  up: (place: number, t: number) => number
 }) {
   const camera = useThree((s) => s.camera)
   const point = useMemo(() => new THREE.Vector3(), [])
@@ -113,7 +109,10 @@ function Plates({
       }
     }
   }, [seatRefs])
-  useFrame(() => {
+  // After everybody has moved and the camera with them, and before the picture is drawn: what is
+  // written over a head is in the same picture as the head.
+  useFrame(({ size }) => {
+    camera.updateMatrixWorld()
     const pot = seatRefs.current.get('pot')
     if (pot !== undefined) {
       point.set(POT[0] + 0.05, POT[1] + 0.02, POT[2]).project(camera)
@@ -131,26 +130,30 @@ function Plates({
         return
       }
       // The viewer's own plate lies on the felt, by their cards and clear of their sleeve.
-      point
-        .set(
-          place === HERO ? at.x - 0.29 : at.x,
-          // It goes up with somebody who stands.
-          place === HERO ? FELT : 1.46 + up(place, clock.current.now) * RISE,
-          place === HERO ? at.z - 0.52 : at.z,
-        )
-        .project(camera)
-      // The end players sit half out of the picture, so their plates wait just inside its edge.
-      // Somebody the camera has turned right away from has no plate at all.
+      const head = place === HERO ? undefined : heads.get(place)
+      if (head !== undefined) {
+        head.updateWorldMatrix(true, false)
+        point.setFromMatrixPosition(head.matrixWorld)
+        const hat = head.children.some((node) => node.userData.fitted)
+        point.y += hat ? CLEAR.hat : CLEAR.hair
+      } else if (place === HERO) point.set(at.x - 0.29, FELT, at.z - 0.52)
+      else point.set(at.x, 1.46, at.z)
+      point.project(camera)
+      // It goes out of the picture with whoever it belongs to: held at the edge, it would slide off them.
       element.style.visibility = point.z > 1 || Math.abs(point.x) > 1.3 ? 'hidden' : 'visible'
-      const across = Math.max(-EDGE, Math.min(EDGE, point.x))
+      const across = point.x
       const [x, y] = [`${(across + 1) * 50}%`, `${(1 - point.y) * 50}%`]
       element.style.setProperty('--seat-x', x)
       element.style.setProperty('--seat-y', y)
       element.style.setProperty('--chair-x', x)
       element.style.setProperty('--chair-y', y)
       element.style.setProperty('--stem', '0')
+      // Moved, not laid out again: a place in the page is a whole number of dots, and lettering that
+      // went from one to the next would shake over a head that does not.
+      if (element.classList.contains('seat-anchor'))
+        element.style.transform = `translate3d(${((across + 1) * size.width) / 2}px,${((1 - point.y) * size.height) / 2}px,0)`
     })
-  })
+  }, 0.5)
   return null
 }
 
@@ -285,8 +288,6 @@ function Room({
     () => occupiedSeats.flatMap((seat) => placeOf(seat, heroSeat, seats) ?? []),
     [occupiedSeats, heroSeat, seats],
   )
-  const up = useMemo(() => risenAt([...state.past, ...state.hand]), [state.past, state.hand])
-
   const film = useMemo(() => [...(state.last ?? []), ...state.hand], [state.last, state.hand])
 
   const [here, setHere] = useState<ReadonlySet<number>>(() => new Set())
@@ -314,7 +315,7 @@ function Room({
       {open ? null : <Warming seated={all.current} onWarm={onOpen} onFail={onFail} />}
       <Filming hand={film} clock={clock} still={still} mood={mood} view={view} />
       <Soundtrack hand={state.hand} clock={clock} mood={mood} />
-      <Plates seatIds={seatIds} seatRefs={seatRefs} heroSeat={heroSeat} clock={clock} up={up} />
+      <Plates seatIds={seatIds} seatRefs={seatRefs} heroSeat={heroSeat} />
       {sittableSeats.map((seat) => {
         const at = SEATS[placeOf(seat, heroSeat, seats) ?? -1]
         if (at === undefined || onSit === undefined) return null

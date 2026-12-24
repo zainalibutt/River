@@ -10,79 +10,6 @@
   --settle: cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* Before your turn: two things you may say now. What is said is underlined. */
-.preset-bar {
-  position: absolute;
-  bottom: 92px;
-  left: 50%;
-  z-index: 22;
-  display: flex;
-  width: 300px;
-  height: 50px;
-  border-radius: 4px;
-  animation: comes 240ms var(--settle);
-  background: var(--lacquer);
-  box-shadow:
-    var(--lacquer-lit),
-    0 10px 24px rgb(0 0 0 / 40%);
-  pointer-events: auto;
-  transform: translateX(-50%) scale(var(--hud-up, 1));
-  transform-origin: 50% 100%;
-}
-
-.river-app .preset-bar button {
-  position: relative;
-  flex: 1;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--rc-dim);
-  cursor: pointer;
-  font-family: var(--rc-text);
-  font-size: 18px;
-  transition: color 140ms var(--settle);
-}
-
-.preset-bar button + button::before {
-  position: absolute;
-  top: 13px;
-  bottom: 13px;
-  left: 0;
-  width: 1px;
-  background: var(--rc-line);
-  content: "";
-}
-
-.preset-bar span {
-  position: relative;
-  padding: 6px 0;
-}
-
-.preset-bar span::after {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  background: var(--rc-brass);
-  content: "";
-  transform: scaleX(0);
-  transition: transform 140ms var(--settle);
-}
-
-.river-app .preset-bar button:is(:hover, [aria-pressed="true"]) {
-  color: var(--rc-ivory);
-}
-
-.preset-bar button[aria-pressed="true"] span::after {
-  transform: none;
-}
-
-.river-app .preset-bar button:focus-visible {
-  outline: 2px solid var(--rc-focus);
-  outline-offset: -4px;
-}
-
 /* On your turn the dial comes up in its place. */
 .river-stage:has(.seat-ring.projected) .action-menu {
   animation: dial-comes 240ms var(--settle);
@@ -377,7 +304,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .preset-bar,
   .save-offer,
   .dressing-sign,
   .fan > button,
@@ -407,4 +333,11 @@
 /* By the time there is a board they have been told how to look, and the board is where it said so. */
 .river-app .table-cluster:not(.compact):has(.cluster-board-card) .hero-peek-hint {
   display: none;
+}
+
+/* Over a head in the room: the room says where, and moves it there. */
+.seat-ring.projected .seat-anchor {
+  top: 0;
+  left: 0;
+  will-change: transform;
 }

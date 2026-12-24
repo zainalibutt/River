@@ -592,7 +592,7 @@ interface Leaning {
 }
 const OVER: Leaning = { far: 0.45, way: [-0.16, 0.74, 0.62], fov: 34 }
 /** And of a thing in the viewer's own hand, a little above the wrist. */
-export const HELD: Leaning = { far: 0.42, way: [0.3, 0.34, 0.86], fov: 34 }
+const HELD: Leaning = { far: 0.42, way: [0.3, 0.34, 0.86], fov: 34 }
 
 /** The view of a thing on the rail by somebody leaning over it from the viewer's chair. */
 export function closerTo([x, y, z]: Spot, over: Leaning = OVER): Shot {
@@ -604,3 +604,18 @@ export function closerTo([x, y, z]: Spot, over: Leaning = OVER): Shot {
 /** Part of the way there from wherever the camera is: `k` is how far, from 0 to 1. */
 export const leaningIn = (from: Shot, thing: Spot, k: number, over?: Leaning): Shot =>
   k <= 0 ? from : turnTo(from, closerTo(thing, over), ease(k))
+
+/** This much of the way from wherever the camera is to over something in the viewer's own hand. */
+export function drawnTo(from: Shot, thing: Spot, k: number): Shot {
+  const to = closerTo(thing, HELD)
+  const mix = (a: Spot, b: Spot): Spot => [
+    a[0] + (b[0] - a[0]) * k,
+    a[1] + (b[1] - a[1]) * k,
+    a[2] + (b[2] - a[2]) * k,
+  ]
+  return {
+    at: mix(from.at, to.at),
+    aim: mix(from.aim, thing),
+    fov: from.fov + (to.fov - from.fov) * k,
+  }
+}

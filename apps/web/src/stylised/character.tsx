@@ -14,6 +14,7 @@ import { makeCoin, perform } from './emote-body'
 import { AtTable } from './emote-fan'
 import { actOf, type Doing } from './emotes'
 import { entranceLooks } from './entrance'
+import { overHead } from './heads'
 import { hold, holding, LIES } from './held'
 import { partFingers } from './held-hand'
 import { houseSurface, isHouse, shimmer } from './house'
@@ -353,6 +354,12 @@ export function Character({
     },
     [body, made, saucer, holder, parted],
   )
+
+  useEffect(() => {
+    const head = rig.bones.get('head')
+    if (seat === undefined || leaving || head === undefined) return
+    return overHead(seat, head)
+  }, [rig, seat, leaving])
 
   /** What hangs from somebody standing. */
   const skirt = useRef<THREE.Object3D | null>(null)
