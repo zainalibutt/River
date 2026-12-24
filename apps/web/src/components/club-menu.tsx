@@ -25,6 +25,7 @@ import {
 } from '@/lib/auth'
 import { botCapabilities, MIDAS_BUSY_MESSAGE } from '@/lib/bot-capabilities'
 import { affordableBuyIn } from '@/lib/buy-in'
+import { fetchTrainAhead } from '@/lib/night-train'
 import {
   describeNameStatus,
   isNameStatus,
@@ -167,6 +168,8 @@ export function ClubMenu() {
       // Storage itself is blocked: the flat table stands.
     }
   }, [])
+  // Whoever is going by train has it brought round while they are still choosing a table.
+  useEffect(() => (tableView === 'three' ? fetchTrainAhead() : undefined), [tableView])
   const chooseView = useCallback((view: TableView) => {
     setTableView(view)
     try {
