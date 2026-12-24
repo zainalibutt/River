@@ -17,12 +17,12 @@ describe('the fan at the table', () => {
     expect(offered([], [], true)).toEqual(TABLE_EMOTES)
     expect(TABLE_EMOTES.every((name) => EMOTE_LABELS[name].length > 0)).toBe(true)
   })
-  it('rests four seconds after one, and takes no more than three in twenty', () => {
+  it('rests three seconds after one, and takes no more than three in twelve', () => {
     expect(rested(15, [])).toBe(true)
-    expect(rested(15, [12])).toBe(false)
-    expect(rested(16, [12])).toBe(true)
-    expect(rested(19, [0, 6, 12])).toBe(false)
-    expect(rested(20, [0, 6, 12])).toBe(true)
+    expect(rested(14.9, [12])).toBe(false)
+    expect(rested(15, [12])).toBe(true)
+    expect(rested(11.9, [0, 4, 8])).toBe(false)
+    expect(rested(12, [0, 4, 8])).toBe(true)
   })
   it('holds the interrupted frame and gives the hands back in three tenths', () => {
     for (const name of TABLE_EMOTES) {

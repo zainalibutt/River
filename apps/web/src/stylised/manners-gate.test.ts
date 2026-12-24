@@ -43,20 +43,22 @@ describe('when anybody may play about', () => {
     expect(may([look], 400, 3)).toBe(true)
   })
 
-  it('shuts for everybody from an all-in until the pot has been pushed', () => {
+  it('shuts for whoever is all in, and nobody else, until the pot has been pushed', () => {
     const all: Act = { at: 10, kind: 'allin', seat: 3, amount: 100 }
-    for (const seat of [0, 3, HERO]) expect(may([all], 60, seat)).toBe(false)
+    expect(may([all], 60, 3)).toBe(false)
+    for (const seat of [0, HERO]) expect(may([all], 60, seat)).toBe(true)
     const win: Act = { at: 30, kind: 'win', seat: 3, big: true }
     const over = contact(win).release + 0.8
-    expect(may([all, win], over - 0.01)).toBe(false)
-    expect(may([all, win], over + 0.01)).toBe(true)
-    expect(may([all, { at: 40, kind: 'deal', places: [0] }], 40.1)).toBe(true)
+    expect(may([all, win], over - 0.01, 3)).toBe(false)
+    expect(may([all, win], over + 0.01, 3)).toBe(true)
+    expect(may([all, { at: 40, kind: 'deal', places: [0] }], 40.1, 3)).toBe(true)
   })
 
-  it('shuts during a showdown', () => {
+  it('shuts for whoever is showing their cards', () => {
     const acts: Act[] = [{ at: 10, kind: 'reveal', seat: 3 }, { at: 14, kind: 'win', seat: 3, big: false }] // biome-ignore format: a hand
-    expect(may(acts, 12)).toBe(false)
-    expect(may(acts, 9.9)).toBe(true)
+    expect(may(acts, 12, 3)).toBe(false)
+    expect(may(acts, 9.9, 3)).toBe(true)
+    expect(may(acts, 12)).toBe(true)
   })
 
   it('says when something begun now would have to stop, and never before it is known', () => {

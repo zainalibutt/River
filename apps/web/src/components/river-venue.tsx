@@ -61,6 +61,8 @@ type RiverVenueProps = {
   onSit?: ((seat: number) => void) | undefined
   /** Whether the table is waiting for the viewer. The stylised room only. */
   turn?: boolean | undefined
+  /** Who the game is waiting for, by seat, and a new word each time that it asks. */
+  asked?: string | null | undefined
   /** When their clock runs out, if only the house would be kept waiting. */
   until?: number | null | undefined
   /** The viewer's own two cards. Only the stylised room draws them, and only to the viewer. */
@@ -90,6 +92,7 @@ export function RiverVenue({
   onSit,
   own,
   turn,
+  asked,
   onFelt,
 }: RiverVenueProps) {
   if (NightTrain !== null)
@@ -104,6 +107,7 @@ export function RiverVenue({
         heldPeeks={heldPeeks}
         own={own}
         turn={turn}
+        asked={asked}
         room={room}
         players={players}
         onFelt={onFelt}

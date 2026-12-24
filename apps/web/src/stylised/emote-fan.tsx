@@ -3,6 +3,7 @@
 import { useFrame } from '@react-three/fiber'
 import type { BoutiqueItem } from '@river/engine'
 import {
+  type CSSProperties,
   createContext,
   type ReactNode,
   type RefObject,
@@ -17,6 +18,7 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { EMOTES_CHANGED, showsEmotes } from '@/lib/show-emotes'
 import type { RiverSocket } from '@/lib/socket'
 import { pieces } from './boutique-link'
 import { useBoutique } from './boutique-tag'
@@ -74,9 +76,9 @@ export function offered(
   })
 }
 
-/** Whether the table would take another one now: not twice in four seconds, nor four times in twenty. */
+/** Whether the table would take another one now: not twice in three seconds, nor four times in twelve. */
 export const rested = (now: number, sent: readonly number[]) =>
-  !sent.some((t) => now - t < 4) && sent.filter((t) => now - t < 20).length < 3
+  !sent.some((t) => now - t < 3) && sent.filter((t) => now - t < 12).length < 3
 
 interface Live {
   clock: RefObject<Clock>
@@ -95,12 +97,16 @@ export const AtTable = createContext<{ playing: Playing; moment: Entrance | null
   moment: null,
 })
 
-const round = {
-  borderRadius: '50%',
-  boxShadow:
-    'inset 0 0 0 1px var(--rc-brass-lo), inset 0 0 0 4px var(--rc-midnight), 0 3px 9px #0009',
-  color: 'var(--rc-brass-hi)',
-  background: 'var(--rc-panel)',
+/** How many stand in the near row, how far off each row is, and how far round it goes. */
+const [NEAR, ROWS, FROM, SWEEP] = [6, [158, 212], 96, 98] as const
+/** Where each stands about the button: in a quarter round it, from straight up to straight across. */
+function spread(i: number, count: number): CSSProperties {
+  const far = i >= NEAR
+  const among = far ? count - NEAR : Math.min(count, NEAR)
+  const along = far ? (i - NEAR + 0.5) / among : among === 1 ? 0.5 : i / (among - 1)
+  const turn = ((FROM - along * SWEEP) * Math.PI) / 180
+  const out = ROWS[far ? 1 : 0]
+  return { left: Math.cos(turn) * out, bottom: Math.sin(turn) * out, animationDelay: `${i * 14}ms` }
 }
 const empty: readonly TableEmote[] = []
 interface FanProps {
@@ -133,8 +139,9 @@ export function EmoteFan({
   const [playing, setPlaying] = useState<Playing>(Nothing)
   const [others, setOthers] = useState(true)
   const [open, setOpen] = useState(false)
-  const [page, setPage] = useState(0)
-  const [ready, setReady] = useState(false)
+  /** Why not at this moment, in a word or two; null when it can be done. */
+  const [shut, setShut] = useState<string | null>('One moment')
+  const ready = shut === null
   const sent = useRef<number[]>([])
   const button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -143,8 +150,6 @@ export function EmoteFan({
     () => offered(owned, favourites, process.env.NODE_ENV === 'development'),
     [owned, favourites],
   )
-  const offset = page && cards.length > 6 ? 6 : 0
-  const shown = cards.slice(offset, offset + 6)
   const [label, setLabel] = useState('')
   const actorSeat = actorId ? seatIds.indexOf(actorId) : -1
   const actor = actorSeat < 0 ? (turn ? HERO : null) : placeOf(actorSeat, heroSeat, seatIds.length)
@@ -154,9 +159,14 @@ export function EmoteFan({
     setAnchor(self ? document.querySelector<HTMLElement>('.cluster-you') : null)
   })
   useEffect(() => {
-    try {
-      setOthers(localStorage.getItem('river-show-emotes') !== 'no')
-    } catch {}
+    const read = () => {
+      const on = showsEmotes()
+      setOthers(on)
+      if (!on) setPlaying((before) => new Map([...before].filter(([place]) => place === HERO)))
+    }
+    read()
+    window.addEventListener(EMOTES_CHANGED, read)
+    return () => window.removeEventListener(EMOTES_CHANGED, read)
   }, [])
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new connection, table or player starts afresh
   useEffect(() => {
@@ -210,29 +220,26 @@ export function EmoteFan({
     [socket, room, seatIds, heroSeat, self, others, actor],
   )
   // Offered only while it can be done there and then: nothing is kept waiting to happen later.
-  const can = useCallback(() => {
+  const why = useCallback((): string | null => {
     const table = live.current
-    return (
-      !!table &&
-      !!socket &&
-      actor !== HERO &&
-      mayPerform(table.acts, HERO, table.clock.current.now) &&
-      rested(performance.now() / 1000, sent.current)
-    )
+    if (!table || !socket) return 'One moment'
+    if (actor === HERO) return 'It is your turn'
+    if (!mayPerform(table.acts, HERO, table.clock.current.now)) return 'Your hands are full'
+    return rested(performance.now() / 1000, sent.current) ? null : 'One moment'
   }, [socket, actor])
   useEffect(() => {
     if (!anchor) return
-    const look = () => setReady(can())
+    const look = () => setShut(why())
     look()
     const timer = window.setInterval(look, 120)
     return () => window.clearInterval(timer)
-  }, [anchor, can])
+  }, [anchor, why])
   const play = (name: TableEmote) => {
-    if (!socket || !cards.includes(name) || !can()) return
+    if (!socket || !cards.includes(name) || why() !== null) return
     try {
       socket.social({ kind: 'emote', emote: name })
       sent.current = [...sent.current.slice(-2), performance.now() / 1000]
-      setReady(false)
+      setShut('One moment')
       setOpen(false)
       button.current?.focus()
     } catch {
@@ -269,7 +276,7 @@ export function EmoteFan({
       window.removeEventListener('pointerdown', outside)
     }
   }, [open, anchor])
-  const first = shown[0]
+  const first = cards[0]
   useEffect(() => {
     if (open && first)
       panel.current?.querySelector<HTMLButtonElement>(`[data-card=${first}]`)?.focus()
@@ -291,8 +298,8 @@ export function EmoteFan({
           >
             <button
               type="button"
-              className="rc-icon"
-              style={{ ...round, opacity: ready || open ? 1 : 0.55, transition: 'opacity 160ms' }}
+              className="fan-button"
+              data-ready={ready || open ? '' : undefined}
               ref={button}
               aria-label="Emotes"
               aria-keyshortcuts="E"
@@ -306,120 +313,40 @@ export function EmoteFan({
             {open && (
               <fieldset
                 id={group}
+                className="fan"
                 aria-label="Table emotes"
-                style={{
-                  position: 'absolute',
-                  bottom: 53,
-                  left: -40,
-                  width: 314,
-                  color: 'var(--rc-ivory)',
-                  background: 'var(--rc-panel)',
-                  border: '1px solid var(--rc-edge)',
-                  borderRadius: 12,
-                  boxShadow: '0 12px 32px #0009',
-                  padding: '10px 6px 0',
-                  fontFamily: 'var(--rc-text)',
-                }}
+                data-shut={ready ? undefined : ''}
               >
-                <div style={{ display: 'flex', gap: 7, justifyContent: 'center', height: 66 }}>
-                  {shown.map((name, i) => {
-                    const angle = i - (shown.length - 1) / 2
-                    return (
-                      <button
-                        key={name}
-                        data-card={name}
-                        type="button"
-                        className="rc-icon"
-                        aria-label={names[name]}
-                        aria-disabled={!ready}
-                        title={names[name]}
-                        style={{
-                          ...round,
-                          position: 'relative',
-                          top: angle * angle * 3,
-                          rotate: `${angle * 6}deg`,
-                          background:
-                            ready && label === name ? 'var(--rc-bottle-hi)' : round.background,
-                          cursor: ready ? 'pointer' : 'default',
-                          filter: ready ? 'none' : 'grayscale(1) brightness(0.55)',
-                          transition: 'filter 160ms',
-                        }}
-                        onFocus={() => setLabel(name)}
-                        onPointerEnter={() => setLabel(name)}
-                        onKeyDown={(e) => {
-                          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
-                          e.preventDefault()
-                          e.stopPropagation()
-                          const index =
-                            e.key === 'Home'
-                              ? 0
-                              : e.key === 'End'
-                                ? shown.length - 1
-                                : (i + (e.key === 'ArrowLeft' ? -1 : 1) + shown.length) %
-                                  shown.length
-                          panel.current
-                            ?.querySelectorAll<HTMLButtonElement>('[data-card]')
-                            [index]?.focus()
-                        }}
-                        onClick={() => play(name)}
-                      >
-                        {sign(marks[name])}
-                      </button>
-                    )
-                  })}
-                </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    minHeight: 44,
-                    gap: 8,
-                  }}
-                >
-                  <output style={{ fontFamily: 'var(--rc-title)', fontSize: 18 }}>
-                    {!ready ? 'Not just now' : isTableEmote(label) ? names[label] : 'Emotes'}
-                  </output>
-                  {cards.length > 6 && (
-                    <button
-                      type="button"
-                      className="rc-icon"
-                      style={{ width: 60 }}
-                      onClick={() => setPage(offset ? 0 : 1)}
-                    >
-                      {offset ? 'Back' : 'More'}
-                    </button>
-                  )}
-                </div>
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 7,
-                    minHeight: 44,
-                    fontSize: 15,
-                    borderTop: '1px solid var(--rc-line)',
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={others}
-                    style={{ accentColor: 'var(--rc-brass)' }}
-                    onChange={(e) => {
-                      const on = e.target.checked
-                      setOthers(on)
-                      if (!on)
-                        setPlaying(
-                          (before) => new Map([...before].filter(([place]) => place === HERO)),
-                        )
-                      try {
-                        localStorage.setItem('river-show-emotes', on ? 'yes' : 'no')
-                      } catch {}
+                {cards.map((name, i) => (
+                  <button
+                    key={name}
+                    data-card={name}
+                    type="button"
+                    className="fan-button"
+                    aria-label={names[name]}
+                    aria-disabled={!ready}
+                    style={spread(i, cards.length)}
+                    onFocus={() => setLabel(name)}
+                    onPointerEnter={() => setLabel(name)}
+                    onKeyDown={(e) => {
+                      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+                      e.preventDefault()
+                      e.stopPropagation()
+                      const step = e.key === 'ArrowLeft' ? -1 : 1
+                      const to =
+                        e.key === 'Home'
+                          ? 0
+                          : e.key === 'End'
+                            ? cards.length - 1
+                            : (i + step + cards.length) % cards.length
+                      panel.current?.querySelectorAll<HTMLButtonElement>('[data-card]')[to]?.focus()
                     }}
-                  />
-                  Show other players' emotes
-                </label>
+                    onClick={() => play(name)}
+                  >
+                    {sign(marks[name])}
+                  </button>
+                ))}
+                <output>{shut ?? (isTableEmote(label) ? names[label] : 'Emotes')}</output>
               </fieldset>
             )}
           </div>,

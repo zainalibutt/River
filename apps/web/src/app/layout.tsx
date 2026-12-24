@@ -14,6 +14,7 @@ import './club.css'
 import './control-language.css'
 import './carriage-language.css'
 import './styles/table-company.css'
+import './styles/table-quiet.css'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' })
 const fraunces = Fraunces({ subsets: ['latin'], variable: '--font-fraunces', display: 'swap' })

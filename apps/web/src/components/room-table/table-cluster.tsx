@@ -6,7 +6,6 @@ import { initials } from '@/components/table-2d/table-2d'
 import { CardBack, PlayingCard } from '@/components/table-pieces'
 import { dressingSeen, rememberDressing } from '@/lib/dressing-seen'
 import { readoutFor } from '@/lib/hand-readout'
-import { formatAmount } from '@/lib/presentation'
 
 const boardSlots = ['flop-one', 'flop-two', 'flop-three', 'turn', 'river'] as const
 const streetOf = (cards: number) => (cards > 4 ? 'river' : cards > 3 ? 'turn' : 'flop')
@@ -17,7 +16,7 @@ const streetOf = (cards: number) => (cards > 4 ? 'river' : cards > 3 ? 'turn' : 
  * Your two cards, your chips, the board and the pot used to be spread across
  * the screen: the board and pot sat in the middle of the table over the felt,
  * and the hand sat on its own in the corner. They now read top to bottom as one
- * column, the way the reference groups them, and nothing sits over the table.
+ * column, and nothing sits over the table but the pot's own figure, by its chips.
  *
  * Your cards stay face down until you press and hold them, or hold Space,
  * because in the room nobody reads their cards by leaving them face up. A folded
@@ -57,8 +56,28 @@ export function TableCluster({
   return (
     <section
       className={`table-cluster${compact ? ' compact' : ''}${showing ? ' showing' : ''}`}
-      aria-label={compact ? 'Your hand and chips' : 'Your hand, chips, board and pot'}
+      aria-label={compact ? 'Your hand and chips' : 'Your hand, chips and board'}
     >
+      {/* From the bottom: you, your cards, the board. What comes and goes is on top, so that nothing
+          under it ever moves. */}
+      {compact || visibleBoard.length === 0 ? null : (
+        <section
+          className="cluster-board"
+          aria-label={`${streetOf(visibleBoard.length)}, ${visibleBoard.length} community cards`}
+        >
+          {visibleBoard.map((card, index) => (
+            // The flop arrives as three cards in one message; each lands a beat
+            // after the last so it reads as dealt rather than appearing at once.
+            <div
+              className="cluster-board-card"
+              key={boardSlots[index] ?? `${card.rank}${card.suit}`}
+              style={{ animationDelay: index < 3 ? `${index * 280}ms` : '0ms' }}
+            >
+              <PlayingCard card={card} />
+            </div>
+          ))}
+        </section>
+      )}
       {hero?.hasHole && dealt ? (
         <button
           type="button"
@@ -85,45 +104,17 @@ export function TableCluster({
           )}
         </button>
       ) : null}
+      {readout === null || hero?.folded ? null : <p className="cluster-readout">{readout.full}</p>}
       {hero === undefined ? null : (
         <div className="cluster-you">
           <Portrait name={hero.name} busy={view.phase === 'hand'} />
           <span className="cluster-name">{hero.name}</span>
           <p className="cluster-chips">
-            <i aria-hidden="true" />
-            <RollingAmount value={hero.stack} abbreviated bigBlind={bigBlind} />
+            {compact ? <i aria-hidden="true" /> : null}
+            <RollingAmount value={hero.stack} abbreviated={compact} bigBlind={bigBlind} />
           </p>
         </div>
       )}
-      {compact || visibleBoard.length === 0 ? null : (
-        <section
-          className="cluster-board"
-          aria-label={`${streetOf(visibleBoard.length)}, ${visibleBoard.length} community cards`}
-        >
-          {visibleBoard.map((card, index) => (
-            // The flop arrives as three cards in one message; each lands a beat
-            // after the last so it reads as dealt rather than appearing at once.
-            <div
-              className="cluster-board-card"
-              key={boardSlots[index] ?? `${card.rank}${card.suit}`}
-              style={{ animationDelay: index < 3 ? `${index * 280}ms` : '0ms' }}
-            >
-              <PlayingCard card={card} />
-            </div>
-          ))}
-        </section>
-      )}
-      {compact ? null : (
-        <p
-          className="cluster-pot"
-          role="status"
-          aria-label={`Pot ${formatAmount(view.pot, false, bigBlind)}`}
-        >
-          <i aria-hidden="true" />
-          {formatAmount(view.pot, true, bigBlind)}
-        </p>
-      )}
-      {readout === null ? null : <p className="cluster-readout">{readout.full}</p>}
     </section>
   )
 }
@@ -165,18 +156,9 @@ function Portrait({ name, busy }: { name: string | null; busy: boolean }) {
   return (
     <>
       {portrait}
-      <aside className="dressing-sign" aria-label="The dressing room">
-        <strong>Your dressing room</strong>
-        <p>Clothes, hair and manners. Go any time: your hand comes with you.</p>
-        <div>
-          <button type="button" onClick={look}>
-            Take a look
-          </button>
-          <button type="button" onClick={seen}>
-            Later
-          </button>
-        </div>
-      </aside>
+      <button type="button" className="dressing-sign" onClick={look}>
+        Dressing room
+      </button>
     </>
   )
 }

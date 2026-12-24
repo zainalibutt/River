@@ -44,6 +44,7 @@ import {
 } from './stage'
 import { Memory } from './told'
 import { type Mood, Train } from './train'
+import { warmthOf } from './turn-light'
 import { onWear, PLAIN, wardrobe } from './wardrobe'
 
 function Player({
@@ -281,11 +282,20 @@ export const NightTable = memo(function NightTable({
     },
     [walks],
   )
+  const warmth = useMemo(() => warmthOf(state.hand, present), [state.hand, present])
   const doors = useMemo(() => (door: Door, t: number) => doorAt(walks, door, t), [walks])
   return (
     <>
       <group name="carriage">
-        <Train clock={clock} mood={mood} back={back} drawn={drawn} doors={doors} secret={secret} />
+        <Train
+          clock={clock}
+          mood={mood}
+          back={back}
+          drawn={drawn}
+          doors={doors}
+          secret={secret}
+          warmth={warmth}
+        />
       </group>
       <Cat acts={acts} now={clock} passing={secret === null ? null : secret + SEEN_AFTER} />
       <Secret clock={clock} mood={mood} start={secret} calm={calm} onCall={setSecret} />

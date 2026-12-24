@@ -52,6 +52,7 @@ export function ActionMenu({
   preset,
   onPreset,
   presetArmable,
+  quiet = false,
   remainingMs,
   budgetMs,
   turnKey,
@@ -81,6 +82,8 @@ export function ActionMenu({
   preset: PresetKind | null
   onPreset: (kind: PresetKind | null) => void
   presetArmable: boolean
+  /** In the room the dial is there only on your own turn: before it, two words in a bar. */
+  quiet?: boolean
   remainingMs: number | null
   budgetMs: number | null
   turnKey: string
@@ -217,6 +220,22 @@ export function ActionMenu({
     }
     if (presetArmable) {
       const arm = (kind: PresetKind) => onPreset(preset === kind ? null : kind)
+      if (quiet)
+        return (
+          <section className="preset-bar" aria-label="Preset actions">
+            {(['check-fold', 'call-any'] as const).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={preset === kind}
+                aria-label={PRESET_LABELS[kind]}
+                onClick={() => arm(kind)}
+              >
+                <span>{kind === 'check-fold' ? 'Check or fold' : 'Call any'}</span>
+              </button>
+            ))}
+          </section>
+        )
       const key = (slot: MenuSlot, kind: PresetKind, icon: React.ReactNode, word: string) => (
         <DialSlot slot={slot}>
           <button
@@ -247,6 +266,7 @@ export function ActionMenu({
         </section>
       )
     }
+    if (quiet) return null
     return (
       <div className="ram ram-waiting">
         <span className="cased">WAITING</span>
@@ -295,7 +315,6 @@ export function ActionMenu({
           {coachLine(
             checking,
             checking ? 'Check' : `Call ${formatAmount(legal.call.amount, false, bigBlind)}`,
-            legal.raiseTo.enabled,
           )}
         </p>
       ) : null}

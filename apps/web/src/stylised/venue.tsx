@@ -26,14 +26,14 @@ import { Frames } from './frames'
 import { type HouseId, houseOf, rareIn, spin } from './house'
 import { Filming, type View } from './lens'
 import { PRINTED } from './light'
-import { placeOf, unseen } from './live'
+import { acting, placeOf, unseen } from './live'
 import { calls, FILM, filmed, journey } from './loading'
 import { Warming } from './loading-room'
 import { RISE } from './motion'
 import { CONDUCTOR } from './pieces'
 import { FELT } from './rig'
 import { Soundtrack } from './soundtrack'
-import { arrange, companyOf, HERO, HERO_AT, risenAt, SEATS } from './stage'
+import { arrange, companyOf, HERO, HERO_AT, POT, risenAt, SEATS } from './stage'
 import { NightTable } from './table'
 import type { Mood } from './train'
 
@@ -45,6 +45,10 @@ export interface FeltNews {
   pending: readonly number[]
   /** Whether anything is still on its way: a bet, a card, the chips going in. */
   behind: boolean
+  /** Whether the last thing anybody did has only just been done. */
+  fresh: boolean
+  /** The seat that everybody can see is the one to act. */
+  acting: number | null
 }
 
 interface Props {
@@ -60,6 +64,8 @@ interface Props {
   own?: readonly Card[] | undefined
   /** Whether the table is waiting for the viewer. */
   turn?: boolean | undefined
+  /** Who the game is waiting for, by seat, and a new word each time that it asks. */
+  asked?: string | null | undefined
   /** When the viewer's clock runs out, if they are the only one at the table who is not of the house. */
   until?: number | null | undefined
   chipMoments?: readonly ChipMoment[] | undefined
@@ -108,6 +114,13 @@ function Plates({
     }
   }, [seatRefs])
   useFrame(() => {
+    const pot = seatRefs.current.get('pot')
+    if (pot !== undefined) {
+      point.set(POT[0] + 0.05, POT[1] + 0.02, POT[2]).project(camera)
+      pot.style.visibility = point.z > 1 || Math.abs(point.x) > 1 ? 'hidden' : 'visible'
+      pot.style.setProperty('--seat-x', `${(point.x + 1) * 50}%`)
+      pot.style.setProperty('--seat-y', `${(1 - point.y) * 50}%`)
+    }
     seatIds.forEach((id, seat) => {
       const element = seatRefs.current.get(id)
       if (element === undefined) return
@@ -168,6 +181,7 @@ function Room({
   onSit,
   onFelt,
   turn = false,
+  asked,
   still,
   view,
   open,
@@ -218,6 +232,7 @@ function Room({
       own: left === null || right === null ? null : [left, right],
       looking,
       turn,
+      asked,
     })
     if (changed) setState(feed.live.state)
   }, [
@@ -234,6 +249,7 @@ function Room({
     right,
     looking,
     turn,
+    asked,
   ])
 
   // What the felt has got to, for whatever is drawn over it: it must not give away an ending the
@@ -243,8 +259,9 @@ function Room({
     const { now } = clock.current
     const up = boardUp(state.hand, now)
     const pays = state.hand.find((act) => act.kind === 'win')?.at ?? null
-    const { places: late, behind } = unseen(state.hand, now)
-    const saying = `${up} ${pays} ${late.join()} ${behind}`
+    const { places: late, behind, fresh } = unseen(state.hand, now)
+    const turning = acting(state.hand, now)?.seat ?? null
+    const saying = `${up} ${pays} ${late.join()} ${behind} ${fresh} ${turning}`
     if (said.current === saying) return
     said.current = saying
     onFelt?.({
@@ -252,6 +269,9 @@ function Room({
       paysInMs: pays === null ? null : Math.max(0, pays - now) * 1000,
       pending: occupiedSeats.filter((seat) => late.includes(placeOf(seat, heroSeat, seats) ?? -1)),
       behind,
+      fresh,
+      acting:
+        occupiedSeats.find((seat) => placeOf(seat, heroSeat, seats) === (turning ?? -1)) ?? null,
     })
   })
 

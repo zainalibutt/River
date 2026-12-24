@@ -150,7 +150,7 @@ function Menu({ checking, ghosted = false }: { checking: boolean; ghosted?: bool
   return (
     <div className={`action-menu${ghosted ? ' ghosted' : ''}`}>
       {ghosted ? null : <span className="action-timer" style={RING} />}
-      {ghosted ? null : <p className="action-coach">{coachLine(checking, 'Call 100', true)}</p>}
+      {ghosted ? null : <p className="action-coach">{coachLine(checking, 'Call 100')}</p>}
       <p className="action-keys">
         <kbd>C</kbd> {said}
       </p>

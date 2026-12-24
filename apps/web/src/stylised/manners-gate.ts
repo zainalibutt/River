@@ -57,8 +57,10 @@ export function shutFor(acts: readonly Act[], seat: number): Span[] {
         return []
       })
       spans.push([act.at + pitchedAt(seat, 0) + FLIGHT, Math.min(served + LOOK, ...looked)])
-    } else if (act.kind === 'allin' || act.kind === 'reveal') spans.push([act.at, settled(i)])
+    }
     if (!own) return
+    // On their feet for everything they have, or with their cards on the table for all to read.
+    if (act.kind === 'allin' || act.kind === 'reveal') spans.push([act.at, settled(i)])
     // Their own cards held up, and their own chips on the way in or out.
     if (act.kind === 'look') spans.push([act.at, act.until])
     else if (act.kind === 'mood' && act.gesture === 'peek')
