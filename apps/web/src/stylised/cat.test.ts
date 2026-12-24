@@ -121,6 +121,45 @@ describe('Porter', () => {
     expect(crossings).toBe(2)
   })
 
+  it('bats at the snow, stretches, and pushes a glass off the sill in three taps', () => {
+    expect(catPose(47).turned).toBe(1)
+    expect(Math.max(...Array.from({ length: 80 }, (_, i) => catPose(44 + i / 10).bat[0]))).toBe(1)
+    expect(catPose(70).stretch).toBe(1)
+    let was = 0
+    for (let t = 90; t < 99; t += 0.05) {
+      const { pushed } = catPose(t)
+      expect(pushed).toBeGreaterThanOrEqual(was)
+      was = pushed
+    }
+    expect(was).toBe(1)
+    expect(catPose(97.5).viewer).toBe(1)
+    expect(catPose(98.9).fell).toBeGreaterThan(0)
+    expect(catPose(226).fell).toBeLessThan(0)
+    // An all-in at the second tap leaves the glass where it is.
+    const cues = catCues([
+      { kind: 'allin', at: 95, seat: 1, amount: 300 },
+      { kind: 'win', at: 110, big: false, seat: 1 },
+    ])
+    expect(catPose(120, cues).fell).toBeLessThan(0)
+    expect(catPose(96, cues).poke).toBe(0)
+  })
+
+  it('never jumps from one thing to another, whatever comes along', () => {
+    for (const at of [44.3, 48, 69, 93.5, 97.9]) {
+      const cues = catCues([
+        { kind: 'allin', at, seat: 1, amount: 300 },
+        { kind: 'win', at: at + 9, big: false, seat: 1 },
+      ])
+      let was = catPose(40, cues)
+      for (let t = 40; t < 110; t += 1 / 60) {
+        const p = catPose(t, cues)
+        for (const k of ['stand', 'turned', 'rear', 'stretch', 'poke', 'pushed', 'viewer'] as const)
+          expect(Math.abs(p[k] - was[k])).toBeLessThan(0.25)
+        was = p
+      }
+    }
+  })
+
   it('shares the coat and leaves room for the walnut shelf', () => {
     const { mesh } = porter()
     expect(mesh.geometry).toBe(porter().mesh.geometry)

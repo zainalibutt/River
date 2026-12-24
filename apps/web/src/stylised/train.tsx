@@ -25,6 +25,7 @@ import { type Door, type Drawn, drawnIn } from './coming'
 import { Doors } from './coming-doors'
 import { FACE, LAMP, poolTexture, SCONCES, WALLS } from './light'
 import { litInTheRoom, litThroughGlass, moonAt, OUTSIDE, POSTS, passingAt } from './outside'
+import { Patience, PLAYS, READS } from './patience'
 import { FELT } from './rig'
 import { HERO, HERO_AT, SEATS } from './stage'
 import {
@@ -56,17 +57,28 @@ const brass = (
 const PUSHED = 0.3
 
 /** The chairs, three draws for all of them, each sliding back from the table as its sitter gets up. */
+const LIT = new THREE.Color('#ffd9a0')
+
+/** At no place of the big table: nobody gets up from them, and no light goes to them. */
+const IN_THE_CORNER = [PLAYS, READS].map((at) => ({ ...at, index: -1 }))
+
 function Chairs({
   clock,
   back,
   drawn,
   trim,
+  warmth,
+  corner,
 }: {
+  /** Whether there are two more of them, at the little table. */
+  corner: boolean
   clock: RefObject<Clock>
   back: ((place: number, t: number) => number) | undefined
   /** Where a chair is instead, while somebody is coming to it or leaving it. */
   drawn: ((place: number, t: number) => Drawn | null) | undefined
   trim: THREE.Texture
+  /** How warmly a chair is lit: 1 as it stands, more for whoever is to act, less for nobody. */
+  warmth: ((place: number, t: number) => number) | undefined
 }) {
   const parts = useMemo(() => buildChair(), [])
   useEffect(
@@ -77,9 +89,10 @@ function Chairs({
   )
   const meshes = useRef<(THREE.InstancedMesh | null)[]>([])
   const at = useMemo(() => new THREE.Object3D(), [])
+  const tint = useMemo(() => new THREE.Color(), [])
   useFrame(() => {
     // The viewer's own is the last of them.
-    const chairs = [...SEATS, { index: HERO, ...HERO_AT }]
+    const chairs = [...SEATS, { index: HERO, ...HERO_AT }, ...(corner ? IN_THE_CORNER : [])]
     chairs.forEach((seat, i) => {
       const up = back?.(seat.index, clock.current.now) ?? 0
       const off = up * PUSHED - (1 - up) * drawnIn(seat.index)
@@ -93,9 +106,20 @@ function Chairs({
         at.rotation.y += moved.turn
       }
       at.updateMatrix()
-      for (const mesh of meshes.current) mesh?.setMatrixAt(i, at.matrix)
+      const warm = warmth?.(seat.index, clock.current.now) ?? 1
+      tint.setRGB(1, 1, 1)
+      if (warm > 1) tint.lerp(LIT, Math.min(1, warm - 1))
+      tint.multiplyScalar(warm)
+      for (const mesh of meshes.current) {
+        mesh?.setMatrixAt(i, at.matrix)
+        mesh?.setColorAt(i, tint)
+      }
     })
-    for (const mesh of meshes.current) if (mesh !== null) mesh.instanceMatrix.needsUpdate = true
+    for (const mesh of meshes.current)
+      if (mesh !== null) {
+        mesh.instanceMatrix.needsUpdate = true
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      }
   })
   return (['leather', 'trim', 'brass'] as const).map((surface, i) => (
     <instancedMesh
@@ -103,7 +127,7 @@ function Chairs({
       ref={(mesh) => {
         meshes.current[i] = mesh
       }}
-      args={[parts[surface], undefined, SEATS.length + 1]}
+      args={[parts[surface], undefined, SEATS.length + (corner ? 3 : 1)]}
       receiveShadow={surface !== 'brass'}
       frustumCulled={false}
     >
@@ -122,6 +146,33 @@ function Chairs({
       )}
     </instancedMesh>
   ))
+}
+
+/** A small lamp behind whoever is to act, along their hair and their shoulders. It never goes out, only down. */
+function TurnLamp({
+  clock,
+  warmth,
+}: {
+  clock: RefObject<Clock>
+  warmth: ((place: number, t: number) => number) | undefined
+}) {
+  const lamp = useRef<THREE.PointLight>(null)
+  useFrame(() => {
+    if (lamp.current === null) return
+    let most = 1
+    for (const seat of [...SEATS, { index: HERO, ...HERO_AT }]) {
+      const warm = warmth?.(seat.index, clock.current.now) ?? 1
+      if (warm <= most) continue
+      most = warm
+      lamp.current.position.set(
+        seat.x - Math.sin(seat.facing) * 0.42,
+        1.46,
+        seat.z - Math.cos(seat.facing) * 0.42,
+      )
+    }
+    lamp.current.intensity = (most - 1) * 1.25
+  })
+  return <pointLight ref={lamp} intensity={0} distance={1.5} decay={1.5} color="#ffdcb2" />
 }
 
 /** The Night Train: a private card carriage crossing open country in the small hours. */
@@ -306,6 +357,7 @@ export function Train({
   drawn,
   doors,
   secret,
+  warmth,
 }: {
   clock: RefObject<Clock>
   /** When the other train was last called, for the guests at the bar. */
@@ -315,6 +367,8 @@ export function Train({
   /** How far out of the way a place's chair is at a moment, 0 to 1. */
   back?: ((place: number, t: number) => number) | undefined
   drawn?: ((place: number, t: number) => Drawn | null) | undefined
+  /** How warmly each chair is lit at a moment: 1 as it stands. */
+  warmth?: ((place: number, t: number) => number) | undefined
   /** How far each door is open at a moment, 0 to 1. */
   doors?: ((door: Door, t: number) => number) | undefined
 }) {
@@ -455,8 +509,17 @@ export function Train({
         </>
       )}
       <Bar clock={clock} empty={bench} secret={secret} />
+      {bench ? null : <Patience clock={clock} />}
 
-      <Chairs clock={clock} back={back} drawn={drawn} trim={made.trim} />
+      <Chairs
+        clock={clock}
+        back={back}
+        drawn={drawn}
+        trim={made.trim}
+        warmth={warmth}
+        corner={!bench}
+      />
+      {bench ? null : <TurnLamp clock={clock} warmth={warmth} />}
       <mesh geometry={parts.wood} receiveShadow>
         <meshStandardMaterial map={made.wood} roughness={0.42} onBeforeCompile={litInTheRoom} />
       </mesh>

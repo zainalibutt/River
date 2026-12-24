@@ -248,6 +248,35 @@ function limb(
   bone.scale.set(w, Math.hypot(y - toY, z - toZ) / 2 + extra, d)
 }
 
+/** Where somebody's glass is left, before his feet, and how far it is from there to the edge, in his centimetres. */
+const GLASS_AT = { x: 1.3, z: 14.2, over: 4.9 }
+const tumbler = new THREE.LatheGeometry(
+  [[0, 0], [1.5, 0], [1.6, 0.2], [0.3, 0.5], [0.26, 2], [0.9, 2.5], [1.75, 3.6], [1.8, 4.6], [1.35, 5.7], [1.27, 5.7], [1.68, 4.6], [1.6, 3.7], [0, 3.2]] // biome-ignore format: an outline
+    .map(([r = 0, y = 0]) => new THREE.Vector2(r * 0.01, y * 0.01)),
+  18,
+)
+const crystal = new THREE.MeshPhysicalMaterial({ color: '#ffdfae', transparent: true, opacity: 0.5, roughness: 0.06, side: THREE.DoubleSide, depthWrite: false }) // biome-ignore format: one thing
+const spirit = new THREE.CylinderGeometry(0.0165, 0.012, 0.009, 16).translate(0, 0.037, 0)
+const cognac = new THREE.MeshStandardMaterial({ color: '#b5611c', roughness: 0.2, emissive: '#5a2405' }) // biome-ignore format: one thing
+
+/** It goes along the sill as he pushes it, tips over the edge, and is not seen to land. */
+function glassOf() {
+  const glass = new THREE.Group()
+  glass.add(new THREE.Mesh(tumbler, crystal), new THREE.Mesh(spirit, cognac))
+  const put = (p: CatPose) => {
+    const gone = Math.max(0, p.fell)
+    glass.visible = gone < 0.5
+    const out = GLASS_AT.x + p.pushed * GLASS_AT.over
+    glass.position.set(
+      -0.27 - GLASS_AT.z * 0.01,
+      HEIGHT - 4.9 * gone * gone,
+      EDGE + out * 0.01 + 0.34 * gone,
+    )
+    glass.rotation.set(gone * 7, 0, 0)
+  }
+  return { glass, put }
+}
+
 export function porter() {
   shared ??= coat()
   const mesh = new THREE.SkinnedMesh(shared, cloth)
@@ -264,16 +293,17 @@ export function porter() {
     if (!p.visible) return
     const { stand, loaf, sit, back, breath, wash, lick } = p
     const roll = back * 3.04
-    mesh.rotation.set(0, p.bar ? -1.86 : -Math.PI / 2, roll, 'YXZ')
+    const [rear, down] = [p.rear, p.stretch]
+    mesh.rotation.set(0, p.bar ? -1.86 : (-Math.PI / 2) * (1 + p.turned), roll, 'YXZ')
     mesh.position.set(
       p.bar ? HALF - 0.43 - p.out : p.along,
       (p.bar ? BAR.top : HEIGHT) + p.drop + 0.065 * (1 - Math.cos(roll)),
-      p.bar ? -0.39 : EDGE + p.out + 0.064 * Math.sin(roll),
+      p.bar ? -0.39 : EDGE + p.out + 0.039 * p.turned + 0.064 * Math.sin(roll),
     )
 
     const hip = 5.96 + stand * 5.69 - loaf * 0.35
-    const shoulder = 12.75 - loaf * 6.9 - stand * 0.64 + breath * 0.21
-    const rump = -7.65 - stand * 0.6 + sit * 4.6
+    const shoulder = 12.75 - loaf * 6.9 - stand * 0.64 + breath * 0.21 + rear * 7.6 - down * 6.2
+    const rump = -7.65 - stand * 0.6 + sit * 4.6 - down * 2.2
     const chest = 5.5 + stand * 1.5
     for (let i = 0; i < spine.length; i++) {
       const bone = part(bones, part(spine, i))
@@ -301,19 +331,27 @@ export function porter() {
       const fore = i % 2 === 1
       const side = i < 2 ? -1 : 1
       const lift = i === 3 ? wash : 0
-      const x = side * (2.87 - 0.52 * loaf)
-      const y = 1.12 + foot.up * 100 + lift * 10.87 + back * 0.75
+      const bat = fore ? (p.bat[side < 0 ? 0 : 1] ?? 0) : 0
+      const up = fore ? rear * 13 + bat * 9.5 : 0
+      const poke = i === 3 ? p.poke : 0
+      const x =
+        side * (2.87 - 0.52 * loaf - (fore ? rear * 0.4 - bat * 3.4 : 0)) +
+        poke * (GLASS_AT.x + p.pushed * GLASS_AT.over - 4.7)
+      const y = 1.12 + foot.up * 100 + lift * 10.87 + back * 0.75 + up + poke * 3.2
       const z =
         (fore ? 8.65 : -6.96 + sit * 8.22) +
         foot.forward * 100 +
         (fore ? -2.87 : 2) * loaf +
-        lift * 4.26
+        lift * 4.26 +
+        (fore ? bat * 1.6 + poke * 4.9 + down * 6.4 : 0)
       const paw = part(bones, leg.paw)
       paw.position.set(x, y, z)
       paw.rotation.x = -lift * 1.05
-      const knee = fore ? 5.87 - 3.55 * loaf + lift * 0.64 : 4.9 - loaf * 2.1
+      const knee = fore
+        ? 5.87 - 3.55 * loaf + lift * 0.64 + up * 0.62 + poke * 1.4 - down * 3.1
+        : 4.9 - loaf * 2.1
       const hinge = fore
-        ? 5.92 + stand * 0.28 + foot.forward * 41 + lift * 1.79
+        ? 5.92 + stand * 0.28 + foot.forward * 41 + lift * 1.79 + poke * 2 + down * 2.4
         : -8.32 + sit * 5.51 + foot.forward * 40
       limb(
         part(bones, leg.low),
@@ -343,8 +381,14 @@ export function porter() {
     }
     face.position.set(
       0,
-      17.38 - 7.32 * loaf - 4.35 * p.sleep - 1.38 * lick + 0.13 * breath * (1 - stand),
-      8.8 + stand * 4.52 + loaf * 1.64 + wash * 0.68,
+      17.38 -
+        7.32 * loaf -
+        4.35 * p.sleep -
+        1.38 * lick +
+        0.13 * breath * (1 - stand) +
+        rear * 8.6 -
+        down * 6.4,
+      8.8 + stand * 4.52 + loaf * 1.64 + wash * 0.68 + down * 1.4 - rear * 0.6,
     )
     let yaw = p.yaw
     let pitch = p.pitch
@@ -420,6 +464,7 @@ export function Cat({
   seed?: number
 }) {
   const made = useMemo(porter, [])
+  const { glass, put } = useMemo(glassOf, [])
   const pose = useMemo(() => catPose(0), [])
   const raised = useMemo(() => pose.feet.map(() => false), [pose])
   const cues = useMemo(() => catCues(acts, seed), [acts, seed])
@@ -440,6 +485,7 @@ export function Cat({
     for (const [i, foot] of pose.feet.entries()) raised[i] = foot.up > 0
     catPose(t, cues, passing, clicked.current, pose)
     made.draw(pose, camera.position)
+    put(pose)
     const pan = made.mesh.position.x * 0.5
     const here = pose.visible && OUTSIDE.value < 0.5
     if (here && t > last.current && t - last.current < 0.5) {
@@ -447,6 +493,7 @@ export function Cat({
         tableSound.play('win_chime', 0.14)
         carriage.land(pan)
       }
+      if (pose.fell > 0.42 && pose.fell - (t - last.current) <= 0.42) carriage.clink(pan, 0.12)
       if (pose.feet.some((foot, i) => raised[i] && foot.up === 0)) carriage.paw(pan)
     }
     const settled =
@@ -475,6 +522,7 @@ export function Cat({
         position={[0, HEIGHT - 0.0135, EDGE]}
         dispose={null}
       />
+      <primitive object={glass} dispose={null} />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: A hit on the mesh within the canvas. */}
       <primitive
         object={made.mesh}

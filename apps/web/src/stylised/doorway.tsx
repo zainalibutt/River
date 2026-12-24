@@ -53,7 +53,7 @@ function Offered() {
   useFrame(() => {
     scene.traverse((node) => {
       const chairs = node as THREE.InstancedMesh
-      if (!chairs.isInstancedMesh || chairs.count !== SEATS.length + 1) return
+      if (!chairs.isInstancedMesh || chairs.count !== SEATS.length + 3) return
       chairs.getMatrixAt(SEATS.length, at.matrix)
       at.matrix.decompose(at.position, at.quaternion, at.scale)
       if (Math.abs(at.position.x) > 0.01 || Math.abs(at.position.z - HERO_AT.z) > 0.3) return

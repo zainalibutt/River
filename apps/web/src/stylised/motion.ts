@@ -758,6 +758,11 @@ const STANCES = {
     rx: -0.05, ry: -0.02, rz: -0.36, rp: 62, rw: 0, rc: 0.3,
     lx: 0, ly: 0.24, lz: -0.3, lw: -60, lc: 0.35, lean: 1, twist: 4, tilt: -2,
   },
+  /** The same in a gown, with the hanging hand held clear of the skirt. */
+  gowned: {
+    rx: -0.135, ry: 0.0, rz: -0.3, rp: 58, rw: -10, rc: 0.26,
+    lx: 0.01, ly: 0.245, lz: -0.285, lw: -60, lc: 0.35, lean: 1, twist: 4, tilt: -2,
+  },
 } satisfies Record<string, Partial<Pose>> // biome-ignore format: a hand a line
 export type Stance = keyof typeof STANCES
 

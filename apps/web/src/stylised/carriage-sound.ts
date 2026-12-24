@@ -1,9 +1,22 @@
 import { tableSound } from '@/lib/table-sound'
 import { room } from './acoustics'
+import { made, THING_RATE } from './ambience'
 import { loadRecording } from './ambience-track'
 
 /** Each recording is sent for on its first use. A failed read can be tried again. */
 function recording(name: string, loop = false) {
+  return played((context) => loadRecording(context, name), loop)
+}
+
+/** A glass that has gone off the sill, from somewhere below. */
+const clink = played(async (context) => {
+  const samples = made('clink', 0.37)
+  const buffer = context.createBuffer(1, samples.length, THING_RATE)
+  buffer.copyToChannel(samples, 0)
+  return buffer
+})
+
+function played(fetched: (context: BaseAudioContext) => Promise<AudioBuffer | null>, loop = false) {
   let pending: Promise<AudioBuffer | null> | undefined
   return (pan = 0, volume = 1) => {
     const out = tableSound.output()
@@ -13,7 +26,7 @@ function recording(name: string, loop = false) {
     let cancelled = false
     let playing: AudioBufferSourceNode | undefined
     let level: GainNode | undefined
-    pending ??= loadRecording(context, name).then((buffer) => {
+    pending ??= fetched(context).then((buffer) => {
       if (!buffer) pending = undefined
       return buffer
     })
@@ -46,6 +59,7 @@ export const carriage = {
   land: recording('cat-jump'),
   purr: recording('cat-purr', true),
   meow: recording('cat-meow'),
+  clink,
   lighterOpen: recording('lighter-open'),
   lighterStrike: recording('lighter-strike'),
   lighterShut: recording('lighter-shut'),

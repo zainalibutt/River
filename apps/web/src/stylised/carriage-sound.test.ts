@@ -29,6 +29,7 @@ function output() {
     createGain: node,
     createStereoPanner: node,
     decodeAudioData: async () => ({}),
+    createBuffer: () => ({ copyToChannel: () => {} }),
   } as unknown as AudioContext
   const master = {} as GainNode
   vi.spyOn(tableSound, 'output').mockReturnValue({ context, master })
@@ -56,7 +57,8 @@ describe('small sounds in the carriage', () => {
     expect(stop).toHaveBeenCalledOnce()
     for (const play of Object.values(carriage)) play()
     const urls = new Set(fetch.mock.calls.map(([url]) => url))
-    expect(urls.size).toBe(Object.keys(carriage).length)
+    // The glass is worked out here, and is in no file.
+    expect(urls.size).toBe(Object.keys(carriage).filter((name) => name !== 'clink').length)
     let total = 0
     for (const url of urls) {
       expect(url).toMatch(/^\/audio\/carriage\/[a-z-]+\.(ogg|m4a)$/)
