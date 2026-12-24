@@ -18,6 +18,8 @@ interface Cut {
   open: number
   flare: number
   folds: number
+  /** How far the two points in front come down below the rest of it. */
+  points?: number
 }
 const FLOOR = -0.965
 const COAT: Cut = { to: -0.2, open: 0.5, flare: 0.022, folds: 0 }
@@ -25,6 +27,7 @@ const CUTS: Partial<Record<Wardrobe['outfit'], Cut>> = {
   dinner: COAT,
   silk: COAT,
   roll: COAT,
+  waistcoat: { to: -0.035, open: 0.17, flare: 0.004, folds: 0, points: 0.05 },
   mandarin: { to: -0.27, open: 0.1, flare: 0.034, folds: 0 },
   gown: { to: FLOOR, open: 0, flare: 0.2, folds: 0.1 },
   // The cuts that are bought: one hangs like a sack, one is buttoned across, and the dearest is cut away.
@@ -39,9 +42,9 @@ export const HEM = 0.045
 const TOP = 0.085
 
 const ROUND = 48
-/** How far out from the middle the body comes in each direction, at and just above the hips. */
-function girth(body: THREE.Object3D, hip: THREE.Vector3Like): number[] {
-  const out = new Array<number>(ROUND).fill(0.12)
+/** How far out from the middle the body comes in each direction, between two heights over the hips. */
+function girth(body: THREE.Object3D, hip: THREE.Vector3Like, from: number, to: number): number[] {
+  const found = new Array<number>(ROUND).fill(0)
   const at = new THREE.Vector3()
   body.traverse((node) => {
     const mesh = node as THREE.SkinnedMesh
@@ -50,10 +53,18 @@ function girth(body: THREE.Object3D, hip: THREE.Vector3Like): number[] {
     // Everything they have on, whether it is drawn with the body or by itself.
     for (const i of (mesh.userData.worn ?? []) as readonly number[]) {
       at.fromBufferAttribute(points as THREE.BufferAttribute, i).sub(hip)
-      if (at.y < 0.035 || at.y > 0.13 || Math.abs(at.x) > 0.24 || Math.abs(at.z) > 0.24) continue
+      if (at.y < from || at.y > to || Math.abs(at.x) > 0.24 || Math.abs(at.z) > 0.24) continue
+      // There are points inside a body as well, where one part of it is closed off under another.
+      if (Math.hypot(at.x, at.z) < 0.07) continue
       const k = Math.round((Math.atan2(at.x, at.z) / (Math.PI * 2)) * ROUND + ROUND) % ROUND
-      out[k] = Math.max(out[k] ?? 0, Math.hypot(at.x, at.z))
+      found[k] = Math.max(found[k] ?? 0, Math.hypot(at.x, at.z))
     }
+  })
+  // Where there is no point in some direction, it is as far as in the nearest ones that have any.
+  const out = found.map((far, k) => {
+    for (let by = 1; far === 0 && by < ROUND / 2; by++)
+      far = Math.max(found[(k + by) % ROUND] ?? 0, found[(k - by + ROUND) % ROUND] ?? 0)
+    return far || 0.12
   })
   // The middle of three neighbours, then a soft average: a body is round where a few points are not.
   const near = (list: readonly number[], k: number) => list[(k + ROUND) % ROUND] ?? 0.12
@@ -81,6 +92,126 @@ function legs(a: number, down: number): number {
   return out
 }
 
+/** How far out a gown has to go to clear the shoes under it, which stand apart and well before the hips. */
+function shoes(a: number, down: number): number {
+  const near = Math.max(0, Math.min(1, (down - 0.08) / 0.8))
+  const [before, round] = [0.05, 0.285]
+  const along = before * Math.cos(a)
+  return (along + Math.sqrt(round * round - before * before + along * along)) * near * near * (3 - 2 * near) // biome-ignore format: one sum
+}
+
+const [hips, over, away] = [new THREE.Vector3(), new THREE.Matrix4(), new THREE.Matrix4()]
+/** Lets a skirt hang from the hips however they are tipped, with its hem on the floor and over their feet. */
+export function plumb(
+  cloth: THREE.Object3D,
+  pelvis: THREE.Object3D,
+  root: THREE.Object3D,
+  feet: readonly THREE.Object3D[] = [],
+): void {
+  pelvis.updateWorldMatrix(true, false)
+  over.copy(root.matrixWorld).invert().multiply(pelvis.matrixWorld)
+  hips.setFromMatrixPosition(over)
+  const { elements: e } = over
+  const turned = Math.atan2(e[8], e[10])
+  // Over their feet, that is, wherever the hips have gone: back, in a bow.
+  stood.set(0, 0, 0)
+  for (const foot of feet) {
+    foot.updateWorldMatrix(true, false)
+    stood.add(
+      step
+        .setFromMatrixPosition(foot.matrixWorld)
+        .applyMatrix4(back.copy(root.matrixWorld).invert())
+        .divideScalar(feet.length),
+    )
+  }
+  stood.sub(hips).applyAxisAngle(UP, -turned)
+  const [aside, before] = feet.length > 0 ? [stood.x, stood.z - STANDS] : [0, 0]
+  cloth.matrixAutoUpdate = false
+  cloth.matrix
+    .makeRotationY(turned)
+    .multiply(
+      leant.set(
+        1,
+        aside / FLOOR,
+        0,
+        0,
+        0,
+        hips.y / -FLOOR,
+        0,
+        0,
+        0,
+        before / FLOOR,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+      ),
+    )
+    .setPosition(hips)
+    .premultiply(away.copy(over).invert())
+  cloth.matrixWorldNeedsUpdate = true
+}
+const [stood, step, UP] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]
+const [leant, back] = [new THREE.Matrix4(), new THREE.Matrix4()]
+/** How far before the hips the feet are when nobody is leaning. */
+const STANDS = 0.04
+
+function boneOf(set: THREE.Skeleton | null, name: string) {
+  const i = set?.bones.findIndex((bone) => bone.name === name) ?? -1
+  const [bone, made] = [set?.bones[i], set?.boneInverses[i]]
+  return bone === undefined || made === undefined ? undefined : { bone, made }
+}
+
+/** How far below the hips a long skirt has stopped going with them, and only hangs. */
+const FREE = -0.3
+/**
+ * What hangs, put on: a skirt to the floor, or the tails of a coat. Its waist goes with the hips and the spine, as the rest of the gown does there; the
+ * hem goes with a bone of its own, which is always plumb; and in between it is some of each, so that
+ * somebody can bow in it.
+ */
+export function onHips(
+  made: THREE.BufferGeometry,
+  body: THREE.Object3D,
+  surface: THREE.Material,
+): { cloth: THREE.SkinnedMesh; hangs: THREE.Bone } | null {
+  let bones: THREE.Skeleton | null = null
+  body.traverse((node) => {
+    const mesh = node as THREE.SkinnedMesh
+    if (mesh.isSkinnedMesh && mesh.name.endsWith('_body')) bones = mesh.skeleton
+  })
+  const [pelvis, spine] = ['pelvis', 'spine'].map((name) => boneOf(bones, name))
+  if (pelvis === undefined || spine === undefined) return null
+  const points = made.getAttribute('position')
+  const [index, weight] = [new Uint16Array(points.count * 4), new Float32Array(points.count * 4)]
+  for (let i = 0; i < points.count; i++) {
+    const x = Math.max(0, Math.min(1, (TOP - points.getY(i)) / (TOP - FREE)))
+    const free = x * x * (3 - 2 * x)
+    const up = THREE.MathUtils.smoothstep(points.getY(i), 0.02, 0.14) * (1 - free)
+    index.set([0, 1, 2, 0], i * 4)
+    weight.set([1 - free - up, free, up, 0], i * 4)
+  }
+  made.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4))
+  made.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4))
+  const hangs = new THREE.Bone()
+  hangs.name = 'hem'
+  const cloth = new THREE.SkinnedMesh(made, surface)
+  cloth.bind(
+    new THREE.Skeleton(
+      [pelvis.bone, hangs, spine.bone],
+      // It is cut in the space of the hips, and the spine has to be told where that was.
+      [
+        new THREE.Matrix4(),
+        new THREE.Matrix4(),
+        spine.made.clone().multiply(pelvis.made.clone().invert()),
+      ],
+    ),
+    new THREE.Matrix4(),
+  )
+  return { cloth, hangs }
+}
+
 /** The hanging part for what they have on, in the hip joint's own space; null for what does not hang. */
 export function drape(
   body: THREE.Object3D,
@@ -89,8 +220,13 @@ export function drape(
 ): THREE.BufferGeometry | null {
   const cut = CUTS[inFile(body, worn).outfit]
   if (cut === undefined) return null
-  const size = girth(body, hip)
-  const around = (a: number) => {
+  // It is fastened where the body is narrower than it is a hand lower down.
+  const [most, narrow] = [girth(body, hip, 0.035, 0.13), girth(body, hip, TOP - 0.012, TOP + 0.022)]
+  // A coat made for sitting in stands well out in front, where nothing of the person does.
+  const widest = most.map((far, k) =>
+    Math.cos((k / ROUND) * Math.PI * 2) < 0.3 ? far : Math.min(far, (narrow[k] ?? far) + 0.03),
+  )
+  const at = (size: readonly number[], a: number) => {
     const k = (((a / (Math.PI * 2)) * ROUND) % ROUND) + ROUND
     const i = Math.floor(k)
     return (size[i % ROUND] ?? 0.12) * (1 - k + i) + (size[(i + 1) % ROUND] ?? 0.12) * (k - i)
@@ -105,17 +241,29 @@ export function drape(
     const edge = cut.open * Math.max(0, v - 0.08) ** 1.9
     for (let c = 0; c <= wide; c++) {
       const a = edge + (Math.PI * 2 - 2 * edge) * (c / wide)
-      const hips = around(a) + 0.007 + 0.016 * Math.sin(Math.min(1, (v * (TOP - cut.to)) / 0.16) * (Math.PI / 2)) // biome-ignore format: one sum
+      const down = THREE.MathUtils.smoothstep(TOP - y, 0, TOP - 0.02)
+      const waist = Math.min(at(widest, a), at(narrow, a)) * (1 - down) + at(widest, a) * down + 0.007 + (cut.points ? 0.003 : 0.016) * Math.sin(Math.min(1, (v * (TOP - cut.to)) / 0.16) * (Math.PI / 2)) // biome-ignore format: one sum
       const free = Math.max(0, v - (cut.folds > 0 ? 0.12 : 0.3))
       const fold = cut.folds * free * Math.cos(a * 10 + 1.1 * Math.sin(a * 2) + v * 1.4)
       // The hem of a coat falls away at the front corners, and hangs a little long behind.
       const lift = cut.open > 0.2 ? 0.07 * Math.max(0, Math.cos(a)) ** 6 * v ** 4 : 0
+      const front = Math.abs(a > Math.PI ? a - Math.PI * 2 : a)
+      const point = (cut.points ?? 0) * Math.exp(-(((front - 0.26) / 0.2) ** 2)) * v ** 2
       const train = cut.folds > 0 ? 0.12 * Math.max(0, -Math.cos(a)) * v ** 3 : 0
-      const under = legs(a, Math.max(0, -y)) + 0.006
-      const hang = hips + cut.flare * free ** 1.2
-      const reach =
-        Math.max(hang, y < 0 ? under : hang + (under - hang) * (1 - y / TOP)) * (1 + fold)
-      points.push(new THREE.Vector3(Math.sin(a) * reach, y + lift, Math.cos(a) * reach - train))
+      const under =
+        Math.max(
+          legs(a, Math.max(0, -y)),
+          cut.folds > 0 ? shoes(a, -y) / (1 - cut.folds * free) : 0,
+        ) + 0.006
+      // Fullest right behind, where a body is and its few points do not say so.
+      const behind = 0.01 * Math.max(0, -Math.cos(a)) ** 2 * Math.min(1, (TOP - y) * 22)
+      const hang = waist + behind + cut.flare * free ** 1.2
+      // A gown eases from one to the other, so that no line shows where the cloth meets what is under it.
+      const round = cut.folds > 0 ? (hang ** 7 + under ** 7) ** (1 / 7) : Math.max(hang, under)
+      const reach = (y < 0 ? round : hang + (round - hang) * (1 - y / TOP)) * (1 + fold)
+      points.push(
+        new THREE.Vector3(Math.sin(a) * reach, y + lift - point, Math.cos(a) * reach - train),
+      )
       laid.push([(a > Math.PI ? a - Math.PI * 2 : a) * 0.15, y + hip.y])
     }
   }

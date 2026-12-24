@@ -356,6 +356,198 @@
   height: 100%;
 }
 
+/* Slips of paper along the top of a drawer, one for each thing in it. */
+.slips {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: calc(var(--u) * 5);
+}
+.slips button {
+  display: grid;
+  align-content: center;
+  height: calc(var(--u) * 54);
+  padding: 0 calc(var(--u) * 7);
+  overflow: hidden;
+  border: 0;
+  border-radius: calc(var(--u) * 3);
+  background: rgb(18 5 9 / 58%);
+  box-shadow: inset 0 0 0 1px rgb(222 178 112 / 24%);
+  text-align: left;
+  transition:
+    background 0.2s,
+    transform 0.24s cubic-bezier(0.25, 1.4, 0.4, 1);
+}
+.slips :is(span, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.slips span {
+  font-size: max(13px, var(--u) * 16);
+  font-weight: 600;
+  line-height: 1.3;
+}
+.slips small {
+  color: #d3bd9f;
+  font-size: max(12px, var(--u) * 13);
+  line-height: 1.3;
+}
+.slips button:hover {
+  background: rgb(60 20 30 / 80%);
+}
+.slips button[aria-selected="true"] {
+  background: linear-gradient(170deg, #fbf3e0, #e2d0a8);
+  box-shadow: 0 5px 10px rgb(0 0 0 / 45%);
+  color: #2a1712;
+  transform: translateY(calc(var(--u) * 3));
+}
+.slips button[aria-selected="true"] small {
+  color: #6d2230;
+}
+/* The one thing that is out has the drawer to itself. */
+.section {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(var(--u) * 14);
+}
+.section .place {
+  height: calc(var(--u) * 126);
+  padding: calc(var(--u) * 13);
+}
+.section .tray button {
+  font-size: max(14px, var(--u) * 16);
+}
+.section .wheel {
+  width: calc(var(--u) * 330);
+  height: calc(var(--u) * 330);
+}
+.section .folds {
+  gap: calc(var(--u) * 6);
+  padding: 0 calc(var(--u) * 10) 0 calc(var(--u) * 24);
+}
+.section .folds button {
+  height: calc(var(--u) * 62);
+}
+.section .folds span {
+  width: calc(var(--u) * 136);
+  font-size: max(14px, var(--u) * 17);
+}
+.section .cuttings {
+  height: calc(var(--u) * 300);
+}
+.section .cuttings button {
+  width: calc(var(--u) * 78);
+  height: calc(var(--u) * 246);
+  margin-left: calc(var(--u) * -39);
+}
+.section .tags > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.section .tags i {
+  height: calc(var(--u) * 150);
+}
+.section .tags svg {
+  height: calc(var(--u) * 120);
+}
+/* Where nothing is kept. */
+.place em {
+  width: 34%;
+  border-top: 2px solid rgb(222 178 112 / 45%);
+  transform: rotate(-32deg);
+}
+
+/* Photographs of somebody in the whole of it. */
+.looks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: calc(var(--u) * 10) calc(var(--u) * 9);
+}
+.looks button,
+.hooks > div > button {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  padding: calc(var(--u) * 5);
+  border: 0;
+  border-radius: 3px;
+  background: linear-gradient(165deg, #fbf3e0, #dec9a0);
+  box-shadow: 0 4px 9px rgb(0 0 0 / 50%);
+  color: #2a1712;
+  transition:
+    transform 0.24s cubic-bezier(0.25, 1.4, 0.4, 1),
+    box-shadow 0.2s;
+}
+.looks button {
+  height: calc(var(--u) * 178);
+}
+.looks button:nth-child(3n + 1) {
+  transform: rotate(-0.9deg);
+}
+.looks button:nth-child(4n + 3) {
+  transform: rotate(0.8deg);
+}
+:is(.looks, .hooks) :is(img, .awaited) {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 2px;
+  background: radial-gradient(80% 70% at 50% 34%, #6d2a38, #1d0a10);
+  object-fit: cover;
+  object-position: 50% 0;
+}
+:is(.looks, .hooks) button > span {
+  overflow: hidden;
+  padding-top: calc(var(--u) * 4);
+  font-size: max(12px, var(--u) * 14);
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.looks button:hover,
+.hooks > div > button:hover {
+  transform: translateY(-4px);
+}
+.looks button[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 3px #e0b25c,
+    0 6px 12px rgb(0 0 0 / 55%);
+}
+.hooks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(var(--u) * 12) calc(var(--u) * 16);
+  justify-items: center;
+}
+.hooks > div {
+  width: calc(var(--u) * 190);
+}
+.hooks > div > button {
+  width: 100%;
+  height: calc(var(--u) * 216);
+}
+.hooks > div > .empty {
+  border: 1px dashed rgb(222 178 112 / 60%);
+  background: rgb(18 5 9 / 45%);
+  color: #e9dcc0;
+  grid-template-rows: none;
+  place-content: center;
+}
+.hooks p {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+}
+.hooks p button {
+  border: 0;
+  background: none;
+  color: #d5bd98;
+  font-size: max(13px, var(--u) * 15);
+}
+
 /* What slides. */
 .sliding {
   position: relative;
@@ -466,14 +658,6 @@
   display: block;
   width: 100%;
   height: 100%;
-}
-
-.well[data-drawer="face"] {
-  justify-content: space-evenly;
-}
-.well[data-drawer="face"] .wheel {
-  width: calc(var(--u) * 290);
-  height: calc(var(--u) * 290);
 }
 
 /* Cuttings. */

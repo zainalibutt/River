@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { block, grain, plain, rod } from './carriage'
 import { STYLISED_CAST } from './cast'
 import { Character, type Clock } from './character'
+import { plumb } from './drape'
 import { makeCoin, perform, rigOf } from './emote-body'
 import { type Doing, doingAt, roundAt } from './emotes'
 import { CHAIN, layChain, SWAYS } from './fitting-extras'
@@ -25,13 +26,14 @@ import { BUILDS, JACKETS, type Wardrobe } from './wardrobe'
  */
 
 /** What the camera has come in to look at. */
-export type Focus = 'whole' | 'face' | 'chest'
+export type Focus = 'whole' | 'face' | 'chest' | 'hands'
 const SHOTS: Record<Focus, { at: THREE.Vector3; aim: THREE.Vector3; fov: number }> = {
   whole: {
     at: new THREE.Vector3(0.5, 1.3, 4.35),
     aim: new THREE.Vector3(0.56, 1.05, 0),
     fov: 31.5,
   },
+  hands: { at: new THREE.Vector3(0.2, 1.3, 2.3), aim: new THREE.Vector3(0.32, 1.06, 0), fov: 30 },
   chest: { at: new THREE.Vector3(0.2, 1.55, 2.35), aim: new THREE.Vector3(0.3, 1.42, 0), fov: 28 },
   face: { at: new THREE.Vector3(0.12, 1.72, 1.75), aim: new THREE.Vector3(0.2, 1.7, 0), fov: 25 },
 }
@@ -360,6 +362,15 @@ function Moved({
     }
     const { rig } = made.current
     perform(rig, pose.current, doing.current, clock.current.now, coin)
+    // A long skirt was hung before any of that.
+    const [pelvis, hem] = ['pelvis', 'hem'].map((name) => body.getObjectByName(name))
+    if (pelvis !== undefined && hem !== undefined)
+      plumb(
+        hem,
+        pelvis,
+        rig.root,
+        ['foot_l', 'foot_r'].flatMap((name) => rig.bones.get(name) ?? []),
+      )
     // The skirts of a coat are cut from the same cloth as the rest of it.
     for (const part of rig.bones.get('pelvis')?.children ?? []) {
       const mesh = part as THREE.Mesh

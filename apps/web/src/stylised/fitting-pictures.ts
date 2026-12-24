@@ -18,7 +18,9 @@ import { FACE, FACE_LIGHT, LAMP, PRINTED } from './light'
 import { type Build, dress, inFile, type Wardrobe } from './wardrobe'
 
 /** What there is a picture of, and what about the look it depends on. */
-export type Shown = 'outfit' | 'cut' | 'hat' | 'eyes' | 'beard' | 'pin' | 'pocket' | 'ears' | 'gloves' // biome-ignore format: a list
+export type Thing = 'outfit' | 'cut' | 'hat' | 'eyes' | 'beard' | 'pin' | 'pocket' | 'ears' | 'gloves' // biome-ignore format: a list
+/** Or somebody in the whole of a look. */
+export type Shown = Thing | 'look'
 interface Order {
   key: string
   kind: Shown
@@ -55,6 +57,7 @@ const TAKEN: Record<Shown, { from: readonly [number, number, number]; size: read
   pocket: { from: [0.3, 0.1, 1], size: [180, 180], room: 1.35 },
   ears: { from: [0.5, 0.05, 1], size: [180, 180], room: 1.2 },
   gloves: { from: [0.75, 0.05, 1], size: [220, 180], room: 1.08 },
+  look: { from: [-0.3, 0.06, 1], size: [240, 330], room: 1, frame: [-0.27, 0.27, 0.8, 1.53] },
 } // biome-ignore format: a row a kind
 
 const pictures = new Map<string, string>()
@@ -65,7 +68,8 @@ const scenes = new Map<Build, THREE.Object3D>()
 /** Everything about a look that a picture would show. The rest of it can change without another being taken. */
 function keyOf(kind: Shown, thing: string, worn: Wardrobe): string {
   const { build, jacket, accent, hair, weave, print } = worn
-  const about: Record<Shown, readonly unknown[]> = {
+  if (kind === 'look') return [build, kind, thing, Object.values(worn).join()].join('/')
+  const about: Record<Thing, readonly unknown[]> = {
     outfit: [jacket, weave, accent],
     cut: thing === 'turban' || thing === 'scarf' ? [accent, print] : [hair],
     hat: [jacket, accent],
@@ -193,7 +197,6 @@ function form(at: Studio, build: Build) {
     const clear = (mesh.material as THREE.Material).name === 'glass'
     mesh.material = clear ? lens : cloth
     if (!clear) mesh.geometry.setAttribute('finish', mesh.geometry.getAttribute('uv'))
-    if (mesh.name.endsWith('_eyes')) mesh.visible = false
     if (mesh.name.endsWith('_body')) found = mesh
   })
   if (found === null) return null
@@ -225,13 +228,14 @@ async function take(at: Studio, { key, kind, worn }: Order): Promise<void> {
   if (made === null) return
   const { body, hip } = made
   for (const other of at.forms.values()) other.body.visible = other === made
-  const garment = kind === 'outfit'
+  const whole = kind === 'look'
+  const garment = kind === 'outfit' || whole
   dress(body, worn, garment ? hip.y + HEM : Number.NEGATIVE_INFINITY)
   let named: Record<string, number> = {}
   body.traverse((node) => {
     if (node.userData.pieces !== undefined) named = node.userData.pieces
   })
-  const thing = inFile(body, worn)[kind]
+  const thing = whole ? '' : inFile(body, worn)[kind]
   const wanted = new Set(
     (kind === 'gloves'
       ? ['hands']
@@ -253,7 +257,8 @@ async function take(at: Studio, { key, kind, worn }: Order): Promise<void> {
   body.updateMatrixWorld(true)
   body.traverse((node) => {
     const mesh = node as THREE.Mesh
-    if (!mesh.isMesh || !node.visible) return
+    if (node.name.endsWith('_eyes')) node.visible = whole
+    if (whole || !mesh.isMesh || !node.visible) return
     const part = mesh.geometry.getAttribute('uv1')
     const place = mesh.geometry.getAttribute('position')
     const keep = (v: number) => {
@@ -291,7 +296,7 @@ async function take(at: Studio, { key, kind, worn }: Order): Promise<void> {
     for (const [x, y] of [[0.105, 1.24], [0.075, 1.155]] as const) points.push(new THREE.Vector3(x, y, 0.147)) // biome-ignore format: a pair
   })
   at.props.block.visible = kind === 'cut'
-  at.props.hanger.visible = garment
+  at.props.hanger.visible = kind === 'outfit'
 
   const { from, size, room, frame } = TAKEN[kind]
   const { camera, renderer, scene } = at
@@ -387,14 +392,17 @@ export function usePicture(kind: Shown, thing: string, worn: Wardrobe): string |
     orders.push({
       key,
       kind,
-      first: worn[kind] === thing,
+      first: kind !== 'look' && worn[kind] === thing,
       after: performance.now() + (last.current === undefined ? 0 : 280),
-      worn: {
-        ...worn,
-        ...BARE,
-        ...(kind === 'outfit' ? { weave: worn.weave } : {}),
-        [kind]: thing,
-      } as Wardrobe,
+      worn:
+        kind === 'look'
+          ? worn
+          : ({
+              ...worn,
+              ...BARE,
+              ...(kind === 'outfit' ? { weave: worn.weave } : {}),
+              [kind]: thing,
+            } as Wardrobe),
     })
     start()
   }, [key, kind, thing, worn])

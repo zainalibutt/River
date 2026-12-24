@@ -2,14 +2,14 @@
 
 import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { type RefObject, useContext, useEffect, useMemo } from 'react'
+import { type RefObject, useContext, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { copyBody } from './body-copy'
 import { type Drink, STYLISED_CAST, type StylisedId } from './cast'
 import type { Walk } from './coming'
 import { useFade } from './coming-fade'
 import { movingAt, planted, walkBody, walkPose } from './coming-walk'
-import { drape, HEM } from './drape'
+import { drape, HEM, onHips, plumb } from './drape'
 import { makeCoin, perform } from './emote-body'
 import { AtTable } from './emote-fan'
 import { actOf, type Doing } from './emotes'
@@ -247,7 +247,8 @@ export function Character({
   const drinkAt = place ?? BY_HAND
   const drinks = carries ?? (place === null ? undefined : member.drink)
   const smokes = drinks === 'cigar'
-  const away = own !== undefined
+  // Moving as somebody else, and at no place of the table: one of those at the bar.
+  const away = own !== undefined && seat === undefined
   const manner = useMemo(
     () => own ?? (drinks === undefined ? dry(member.manner) : member.manner),
     [own, drinks, member.manner],
@@ -353,6 +354,12 @@ export function Character({
     [body, made, saucer, holder, parted],
   )
 
+  /** What hangs from somebody standing. */
+  const skirt = useRef<THREE.Object3D | null>(null)
+  const feet = useMemo(
+    () => ['foot_l', 'foot_r'].flatMap((name) => rig.bones.get(name) ?? []),
+    [rig],
+  )
   useEffect(() => {
     if (worn === undefined) return
     if (!upright) {
@@ -363,13 +370,21 @@ export function Character({
     dress(body, worn, hip.y + HEM)
     const hung = drape(body, hip, worn)
     if (hung === null) return
-    const cloth = new THREE.Mesh(hung, castSurface())
+    const pelvis = rig.bones.get('pelvis')
+    if (pelvis === undefined) return
+    const long = onHips(hung, body, castSurface())
+    const cloth = long?.cloth ?? new THREE.Mesh(hung, castSurface())
     cloth.castShadow = true
     cloth.receiveShadow = true
     cloth.frustumCulled = false
-    rig.bones.get('pelvis')?.add(cloth)
+    pelvis.add(cloth)
+    if (long !== null) pelvis.add(long.hangs)
+    skirt.current = long?.hangs ?? null
     return () => {
+      skirt.current = null
       cloth.removeFromParent()
+      long?.hangs.removeFromParent()
+      long?.cloth.skeleton.dispose()
       hung.dispose()
     }
   }, [body, rig, worn, upright])
@@ -534,6 +549,8 @@ export function Character({
         perform(rig, pose, plans.doing, now, coin, hat)
       else coin.visible = false
     } else coin.visible = false
+    const pelvis = rig.bones.get('pelvis')
+    if (skirt.current !== null && pelvis !== undefined) plumb(skirt.current, pelvis, rig.root, feet)
     onPose?.(pose)
   })
 

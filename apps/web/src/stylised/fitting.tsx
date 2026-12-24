@@ -19,11 +19,13 @@ import { ACTS, type ActName, begin, type Doing, EMOTES, type EmoteName, FLIPS, m
 import styles from './fitting.module.css'
 import { tile } from './fitting-cloth'
 import { type Colour, Dial, Fan, Hand, type Kept, Pile, Rail, Tags, Tray } from './fitting-controls' // biome-ignore format: one line
+import { HouseLooks, OwnLooks, type Section, Sections } from './fitting-looks'
 import { strike } from './fitting-pictures'
 import { FittingRoom, FOUND, type Focus } from './fitting-room'
 import { EMOTE_SIGNS, WRAP_SIGNS } from './fitting-signs'
 import { hear, wake } from './fitting-sound'
 import { PRINTED } from './light'
+import { isIn, LOOKS } from './looks'
 import {
   ACCENTS,
   anybody,
@@ -249,6 +251,8 @@ export function Fitting({
   ]
 
   const [drawer, setDrawer] = useState<Drawer>('clothes')
+  /** Which part of each drawer is out. They are found as they were left. */
+  const [open, setOpen] = useState<Partial<Record<Drawer, string>>>({ clothes: 'cut' })
   const [lit, setLit] = useState(false)
   const [playing, setPlaying] = useState<{ id: EmoteName; n: number } | null>(null)
   const turn = useRef(FOUND)
@@ -453,8 +457,71 @@ export function Fitting({
     />
   )
 
+  /** One thing out of a drawer at a time, and the glass drawn up to where it is worn. */
+  const says = (id: string) => (id === 'none' ? 'None' : (NAMES[id] ?? id))
+  const one = (kind: Kept['kind'], name: string, ids: readonly string[], focus: Focus, words?: Record<string, string>) => ({ id: kind, name, focus, now: words?.[worn[kind]] ?? says(worn[kind]), body: <Tray sets={[tray(kind, name, ids, words)]} across={3} worn={worn} onPick={put} /> }) // biome-ignore format: one thing
+  const wearAll = (next: Wardrobe) => change('outfit', { ...select(null), ...next })
+  const lapelled = LAPELLED.includes(worn.outfit)
+  const scarf = worn.cut === 'scarf'
+  const parts: Partial<Record<Drawer, (Section & { focus: Focus })[]>> = {
+    clothes: [
+      { id: 'looks', name: 'Looks', now: LOOKS.find((look) => isIn(worn, look))?.name ?? 'Your own', focus: 'whole', body: <HouseLooks worn={worn} onWear={wearAll} /> }, // biome-ignore format: one thing
+      {
+        id: 'cut',
+        name: 'Cut',
+        now: cutChoices.find(({ id }) => id === worn.outfit)?.name,
+        focus: 'whole',
+        body: (
+          <Rail
+            name="Cut"
+            kind="outfit"
+            choices={cutChoices}
+            value={worn.outfit}
+            worn={worn}
+            onPick={(id) => {
+              const entry = cuts.find((entry) => pieces[entry.id]?.value === id)
+              if (entry) preview(entry)
+              else change('outfit', { ...select(null), outfit: id as Wardrobe['outfit'] })
+            }}
+          />
+        ),
+      },
+      { id: 'cloth', name: 'Cloth', now: JACKETS[worn.jacket]?.name, focus: 'whole', body: <Fan name="Cloth" colours={CLOTH} order={shop ? [...CLOTH_ROW, ...JACKETS.slice(12).map((_, i) => 12 + i)] : CLOTH_ROW} value={worn.jacket} weave={(colour) => cloth(worn.weave, colour)} onPick={set('jacket')} /> }, // biome-ignore format: one thing
+      { id: 'weave', name: 'Weave', now: says(worn.weave), focus: 'chest', body: <Pile name="Weave" choices={named(WEAVES)} value={worn.weave} look={(id) => cloth(id as Wardrobe['weave'], hue)} onPick={set('weave')} /> }, // biome-ignore format: one thing
+      { id: 'yours', name: 'Yours', now: 'Four hooks', focus: 'whole', body: <OwnLooks worn={worn} onWear={wearAll} /> }, // biome-ignore format: one thing
+    ],
+    hair: [
+      { id: 'cut', name: 'Style', now: says(worn.cut), focus: 'face', body: <Rail name="Style" kind="cut" choices={named(CUTS)} value={worn.cut} worn={worn} onPick={set('cut')} /> }, // biome-ignore format: one thing
+      ...(wound
+        ? [
+            { id: 'silk', name: 'Silk', now: ACCENTS[worn.accent]?.name, focus: 'face' as const, body: silks }, // biome-ignore format: one thing
+            { id: 'print', name: 'Print', now: says(worn.print), focus: 'face' as const, body: <Tags name="Print" choices={named(scarf ? PRINTS : PRINTS.filter((id) => id !== 'edged')).map((choice) => ({ ...choice, look: cloth(choice.id as Wardrobe['print'], silk) }))} value={worn.print} onPick={set('print')} /> }, // biome-ignore format: one thing
+          ]
+        : [
+            { id: 'colour', name: 'Colour', now: HAIR[worn.hair]?.name, focus: 'face' as const, body: <Dial name="Hair" colours={HAIR} order={HAIR_ROUND} value={worn.hair} onPick={set('hair')} /> }, // biome-ignore format: one thing
+            one('hat', 'Hat', HATS, 'face'),
+          ]),
+      ...(scarf ? [{ id: 'drape', name: 'Drape', now: says(worn.wrap), focus: 'face' as const, body: <Tags name="Drape" choices={named(WRAPS).map((choice) => ({ ...choice, sign: WRAP_SIGNS[choice.id as Wardrobe['wrap']] }))} value={worn.wrap} onPick={set('wrap')} /> }] : []), // biome-ignore format: one thing
+    ],
+    face: [
+      { id: 'skin', name: 'Skin', now: SKIN[worn.skin]?.name, focus: 'face', body: <Dial name="Skin" colours={SKIN} order={SKIN_ROUND} value={worn.skin} onPick={set('skin')} /> }, // biome-ignore format: one thing
+      one('eyes', 'Spectacles', GLASSES, 'face'),
+      one('beard', 'Beard', BEARDS, 'face'),
+    ],
+    details: [
+      ...(lapelled || scarf ? [one('pin', scarf ? 'Pin' : 'Lapel', LAPELS, 'chest')] : []),
+      ...(lapelled ? [one('pocket', 'Pocket', POCKETS, 'chest', { square: 'Folded' })] : []),
+      one('gloves', 'Gloves', GLOVES, 'hands', { silk: 'Silk' }),
+      ...(scarf ? [] : [one('ears', 'Earrings', EARS, 'face')]),
+      { id: 'silk', name: 'Silk', now: ACCENTS[worn.accent]?.name, focus: 'chest', body: silks },
+      ...(shop && extras.length > 0 ? [{ id: 'jewels', name: 'Counter', now: 'For sale', focus: 'chest' as const, body: <Pieces shop={shop} items={extras} selected={item} pick={preview} /> }] : []), // biome-ignore format: one thing
+    ],
+  }
+  const sections = parts[drawer] ?? []
+  const out = sections.find(({ id }) => id === open[drawer]) ?? sections[0]
+
   const dragged = useRef<{ id: number; x: number } | null>(null)
-  const shot = drawers.find(({ id }) => id === drawer)?.focus ?? 'whole'
+  const shot = out?.focus ?? drawers.find(({ id }) => id === drawer)?.focus ?? 'whole'
   const controls = (
     <>
       <button
@@ -622,94 +689,11 @@ export function Fitting({
           role="tabpanel"
           aria-labelledby={`drawer-${drawer}`}
         >
-          {drawer === 'clothes' ? (
-            <>
-              <Rail
-                name="Cut"
-                kind="outfit"
-                choices={cutChoices}
-                value={worn.outfit}
-                worn={worn}
-                onPick={(id) => {
-                  const entry = cuts.find((entry) => pieces[entry.id]?.value === id)
-                  if (entry) preview(entry)
-                  else change('outfit', { ...select(null), outfit: id as Wardrobe['outfit'] })
-                }}
-              />{' '}
-              {/* biome-ignore format: one thing */}
-              <div className={styles.pair}>
-                <Fan name="Cloth" colours={CLOTH} order={shop?[...CLOTH_ROW,...JACKETS.slice(12).map((_,i)=>12+i)]:CLOTH_ROW} value={worn.jacket} weave={(colour) => cloth(worn.weave, colour)} onPick={set('jacket')} /> {/* biome-ignore format: one thing */}
-                <Pile name="Weave" choices={named(WEAVES)} value={worn.weave} look={(id) => cloth(id as Wardrobe['weave'], hue)} onPick={set('weave')} /> {/* biome-ignore format: one thing */}
-              </div>
-            </>
-          ) : null}
-          {drawer === 'hair' ? (
-            <>
-              <Rail
-                name="Style"
-                kind="cut"
-                choices={named(CUTS)}
-                value={worn.cut}
-                worn={worn}
-                onPick={set('cut')}
-              />{' '}
-              {/* biome-ignore format: one thing */}
-              <div className={styles.pair}>
-                {wound ? (
-                  silks
-                ) : (
-                  <Dial name="Hair" colours={HAIR} order={HAIR_ROUND} value={worn.hair} onPick={set('hair')} /> // biome-ignore format: one thing
-                )}
-                <div className={styles.stack}>
-                  {wound ? (
-                    <>
-                      {worn.cut === 'scarf' ? (
-                        <Tags name="Drape" choices={named(WRAPS).map((choice) => ({ ...choice, sign: WRAP_SIGNS[choice.id as Wardrobe['wrap']] }))} value={worn.wrap} onPick={set('wrap')} /> // biome-ignore format: one thing
-                      ) : null}
-                      <Tags name="Print" choices={named(worn.cut === 'scarf' ? PRINTS : PRINTS.filter((id) => id !== 'edged')).map((choice) => ({ ...choice, look: cloth(choice.id as Wardrobe['print'], silk) }))} value={worn.print} onPick={set('print')} /> {/* biome-ignore format: one thing */}
-                    </>
-                  ) : (
-                    <Tray sets={[tray('hat', 'Hat', HATS)]} across={2} worn={worn} onPick={put} />
-                  )}
-                </div>
-              </div>
-            </>
-          ) : null}
-          {drawer === 'face' ? (
-            <>
-              <Dial
-                name="Skin"
-                colours={SKIN}
-                order={SKIN_ROUND}
-                value={worn.skin}
-                onPick={set('skin')}
-              />{' '}
-              {/* biome-ignore format: one thing */}
-              <Tray sets={[tray('eyes', 'Spectacles', GLASSES), tray('beard', 'Beard', BEARDS)]} across={4} worn={worn} onPick={put} />{' '}
-              {/* biome-ignore format: one thing */}
-            </>
-          ) : null}
-          {drawer === 'details' ? (
-            <>
-              <Tray
-                sets={[
-                  ...(LAPELLED.includes(worn.outfit) || worn.cut === 'scarf'
-                    ? [tray('pin', worn.cut === 'scarf' ? 'Scarf pin' : 'Lapel', LAPELS)]
-                    : []),
-                  ...(LAPELLED.includes(worn.outfit)
-                    ? [tray('pocket', 'Pocket square', POCKETS, { square: 'Folded' })]
-                    : []),
-                  tray('gloves', 'Gloves', GLOVES, { silk: 'Silk' }),
-                  ...(worn.cut === 'scarf' ? [] : [tray('ears', 'Earrings', EARS)]),
-                ]}
-                across={5}
-                worn={worn}
-                onPick={put}
-              />
-              {shop ? <Pieces shop={shop} items={extras} selected={item} pick={preview} /> : null}
-              {silks}
-            </>
-          ) : null}
+          <Sections
+            of={sections}
+            open={open[drawer] ?? ''}
+            onOpen={(id) => setOpen((had) => ({ ...had, [drawer]: id }))}
+          />
           {drawer === 'manners' ? (
             <Hand
               cards={[

@@ -13,7 +13,7 @@ import {
   type WheelEvent,
 } from 'react'
 import styles from './fitting.module.css'
-import { type Shown, usePicture } from './fitting-pictures'
+import { type Shown, type Thing, usePicture } from './fitting-pictures'
 import {
   held,
   nearestTo,
@@ -665,7 +665,7 @@ export function Pile({
 }
 
 export interface Kept {
-  kind: Exclude<Shown, 'outfit' | 'cut'>
+  kind: Exclude<Thing, 'outfit' | 'cut'>
   /** What the set is, for somebody who is listening and not looking. */
   name: string
   choices: readonly Choice[]
@@ -686,7 +686,9 @@ export function Tray({
 }) {
   const [over, setOver] = useState<string | null>(null)
   const places = useRef<(HTMLButtonElement | null)[]>([])
-  const all = sets.flatMap((set) => set.choices.map((choice) => ({ ...choice, set })))
+  const all = sets.flatMap((set) =>
+    [{ id: 'none', name: 'None' }, ...set.choices].map((choice) => ({ ...choice, set })),
+  )
   const [reached, setReached] = useState(0)
   const move = (event: KeyboardEvent, i: number) => {
     const by = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: across, ArrowUp: -across }[event.key]
@@ -719,13 +721,13 @@ export function Tray({
             onFocus={() => setReached(i)}
             onKeyDown={(event) => move(event, i)}
             onClick={() => {
-              if (on) hear.down()
+              if (on || id === 'none') hear.down()
               else hear.lift()
               onPick(set.kind, on ? 'none' : id)
             }}
           >
             <i className={styles.place}>
-              <Picture kind={set.kind} thing={id} worn={worn} />
+              {id === 'none' ? <em /> : <Picture kind={set.kind} thing={id} worn={worn} />}
             </i>
             <span>{name}</span>
           </button>
