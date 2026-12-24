@@ -9,13 +9,14 @@ import { CarriagePicture } from '@/components/carriage-picture'
 import { DailyChips } from '@/components/daily-chips'
 import { FriendsSheet } from '@/components/friends-sheet'
 import { MenuDrift } from '@/components/menu-drift'
-import { Emblem } from '@/components/menu-emblems'
 import { MenuIcon } from '@/components/menu-icons'
 import { RiverIntro } from '@/components/river-intro'
 import { RiverMusicControl } from '@/components/river-music-control'
 import { RiverSettings, usePreferences } from '@/components/river-settings'
 import { RiverSoundControl } from '@/components/river-sound-control'
 import { RollingAmount } from '@/components/rolling-amount'
+import { TableTilt, type Travel } from '@/components/table-tilt'
+import { ViewSlider } from '@/components/view-slider'
 import {
   createRiverAuthClient,
   ensureRiverSession,
@@ -90,47 +91,33 @@ type NameCheck =
   | { kind: 'claiming'; name: string }
   | { kind: 'failed'; name: string }
 
-/** The table drawn flat, or sat at in the carriage. */
-function ViewChoice({ view, onChange }: { view: TableView; onChange: (view: TableView) => void }) {
+/** What you have. What of it goes to the table is said on the plate that takes it there. */
+function Purse({ balance }: { balance: number | null }) {
   return (
-    <fieldset className="club-choice-row club-view-choice">
-      <legend className="club-choice-legend">Table view</legend>
-      {(['two', 'three'] as const).map((each) => (
-        <button
-          key={each}
-          type="button"
-          aria-pressed={view === each}
-          onClick={() => onChange(each)}
-        >
-          <Emblem name={each === 'two' ? 'flat' : 'deep'} />
-          {each === 'two' ? '2D' : '3D'}
-        </button>
-      ))}
-    </fieldset>
+    <div className="club-purse">
+      <div className="club-capsule-label">Your chips</div>
+      <div className="club-capsule-value">
+        {balance === null ? (
+          '—'
+        ) : (
+          <RollingAmount value={balance} abbreviated={false} bigBlind={null} />
+        )}
+      </div>
+    </div>
   )
 }
 
-/** What you have and what of it goes to the table with you: the two figures the page is for. */
-function Purse({ balance }: { balance: number | null }) {
+/** The one brass thing on the page: the way to a table, with what it costs to sit down cut into it. */
+function PlayPlate({ balance, onPlay }: { balance: number | null; onPlay: () => void }) {
   const { minBuyIn, defaultBuyIn } = DEFAULT_STAKE
   const buyIn = balance === null ? defaultBuyIn : affordableBuyIn(balance, minBuyIn, defaultBuyIn)
   return (
-    <div className="club-purse">
-      <div className="club-capsule-figure">
-        <div className="club-capsule-label">Your chips</div>
-        <div className="club-capsule-value">
-          {balance === null ? (
-            '—'
-          ) : (
-            <RollingAmount value={balance} abbreviated={false} bigBlind={null} />
-          )}
-        </div>
-      </div>
-      <div className={`club-purse-buy-in${buyIn === null ? ' short' : ''}`}>
-        <div className="club-capsule-label">{buyIn === null ? 'You need' : 'Buy-in'}</div>
-        <div>{(buyIn ?? minBuyIn).toLocaleString('en-GB')}</div>
-      </div>
-    </div>
+    <button type="button" className="club-plate" aria-label="Quick Play" onClick={onPlay}>
+      <span className="club-plate-title">Quick Play</span>
+      <span className="club-plate-price">
+        {buyIn === null ? 'You need' : 'Buy-in'} {(buyIn ?? minBuyIn).toLocaleString('en-GB')}
+      </span>
+    </button>
   )
 }
 
@@ -188,6 +175,11 @@ export function ClubMenu() {
       // Storage itself is blocked: the choice lasts as long as the page.
     }
   }, [])
+  const [travel, setTravel] = useState<Travel>({ at: null, to: 'two', turn: 0 })
+  const onTravel = useCallback(
+    (at: number | null, to: TableView) => setTravel((was) => ({ at, to, turn: was.turn + 1 })),
+    [],
+  )
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [preferences, setPreferences] = usePreferences()
   const [inviteLink, setInviteLink] = useState('')
@@ -536,6 +528,7 @@ export function ClubMenu() {
       <div className="club-home-art" aria-hidden="true">
         <CarriagePicture />
         <MenuDrift />
+        {TABLE_VIEW_CHOICE ? <TableTilt travel={travel} /> : null}
       </div>
       <header className="club-home-header">
         {/* The river spade over the name: the lockup the intro ends on, so the curtain
@@ -584,19 +577,21 @@ export function ClubMenu() {
               </p>
             </section>
           ) : null}
-          <section className="club-home-play" aria-label="Solo play">
+          <section
+            className="club-home-play"
+            aria-label="Solo play"
+            // One thing on the page is brass, and while a seat is held that is the way back to it.
+            data-held={seatHeldMs > 0 ? '' : undefined}
+          >
             <Purse balance={me?.balance ?? null} />
-            <button
-              type="button"
-              // One thing on the page is brass, and while a seat is held that is the way back to it.
-              className={`club-home-play-button ${seatHeldMs > 0 ? 'rc-plain' : 'rc-main'}`}
-              aria-label="Quick Play"
-              onClick={() => router.push(startTableHref({ bots: 'fill', preset: 'random' }))}
-            >
-              <span className="club-home-action-title">Quick Play</span>
-            </button>
+            <PlayPlate
+              balance={me?.balance ?? null}
+              onPlay={() => router.push(startTableHref({ bots: 'fill', preset: 'random' }))}
+            />
             <div className="club-home-choices">
-              {TABLE_VIEW_CHOICE ? <ViewChoice view={tableView} onChange={chooseView} /> : null}
+              {TABLE_VIEW_CHOICE ? (
+                <ViewSlider view={tableView} onChange={chooseView} onTravel={onTravel} />
+              ) : null}
               <button
                 type="button"
                 className="club-home-options"
@@ -618,7 +613,6 @@ export function ClubMenu() {
             </p>
           ) : null}
           <section className="club-home-friends" aria-labelledby="club-friends-title">
-            <Emblem name="key" />
             <h2 id="club-friends-title" className="club-home-row-title">
               Private room
             </h2>
@@ -653,20 +647,16 @@ export function ClubMenu() {
             <nav className="club-capsule-links" aria-label="Your account">
               {!me.anonymous && memberName?.chosen !== false && profile !== null ? (
                 <button type="button" className="club-link" onClick={() => router.push(profile)}>
-                  <Emblem name="profile" />
                   Your profile
                 </button>
               ) : null}
               <button type="button" className="club-link" onClick={() => router.push('/record')}>
-                <Emblem name="record" />
                 Your record
               </button>
               <button type="button" className="club-link" onClick={() => setFriendsOpen(true)}>
-                <Emblem name="friends" />
                 Friends
               </button>
               <button type="button" className="club-link" onClick={() => router.push('/privacy')}>
-                <Emblem name="privacy" />
                 Privacy
               </button>
             </nav>
@@ -676,39 +666,42 @@ export function ClubMenu() {
                 setMe((current) => (current === null ? current : { ...current, balance }))
               }
             />
-            <div className="club-capsule-identity">
-              <span className="club-capsule-portrait" aria-hidden="true">
-                {(memberName?.chosen === true ? memberName.name : me.anonymous ? 'G' : 'M').slice(
-                  0,
-                  1,
-                )}
-              </span>
-              <div className="club-capsule-name">
-                {me.anonymous ? 'Guest' : memberName?.chosen === true ? memberName.name : 'Member'}
-              </div>
-              {me.anonymous ? (
-                signIn === 'sent' ? (
-                  <div className="club-capsule-sub">Check your email</div>
-                ) : (
-                  <button
-                    type="button"
-                    className="club-link"
-                    onClick={() => setSignIn(signIn === 'editing' ? 'idle' : 'editing')}
-                  >
-                    Sign in to keep this
+            {me.anonymous && signIn !== 'sent' ? (
+              // Nobody yet: a ticket in their hand, to be made out in a name.
+              <button
+                type="button"
+                className="club-ticket"
+                aria-label="Sign in to keep this"
+                onClick={() => setSignIn(signIn === 'editing' ? 'idle' : 'editing')}
+              >
+                <span>Guest</span>
+                <strong>Keep your chips</strong>
+              </button>
+            ) : (
+              <div className="club-capsule-identity">
+                <span className="club-capsule-portrait" aria-hidden="true">
+                  {(memberName?.chosen === true ? memberName.name : me.anonymous ? 'G' : 'M').slice(
+                    0,
+                    1,
+                  )}
+                </span>
+                <div className="club-capsule-name">
+                  {me.anonymous
+                    ? 'Guest'
+                    : memberName?.chosen === true
+                      ? memberName.name
+                      : 'Member'}
+                </div>
+                <div className="club-capsule-sub">
+                  {me.anonymous ? 'Check your email' : me.admin ? 'Developer' : 'Signed in'}
+                </div>
+                {!me.anonymous && memberName !== null && !memberName.chosen ? (
+                  <button type="button" className="club-link" onClick={openNaming}>
+                    Choose your name
                   </button>
-                )
-              ) : (
-                <>
-                  <div className="club-capsule-sub">{me.admin ? 'Developer' : 'Signed in'}</div>
-                  {memberName !== null && !memberName.chosen ? (
-                    <button type="button" className="club-link" onClick={openNaming}>
-                      Choose your name
-                    </button>
-                  ) : null}
-                </>
-              )}
-            </div>
+                ) : null}
+              </div>
+            )}
           </footer>
         ) : null}
 
@@ -926,14 +919,6 @@ export function ClubMenu() {
                       Six seats
                     </button>
                   </fieldset>
-                ) : null}
-                {TABLE_VIEW_CHOICE ? (
-                  <>
-                    <span className="club-choice-caption" aria-hidden="true">
-                      View
-                    </span>
-                    <ViewChoice view={tableView} onChange={chooseView} />
-                  </>
                 ) : null}
                 <button type="button" className="club-primary" onClick={startTable}>
                   Take a seat

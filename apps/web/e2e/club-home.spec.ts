@@ -220,22 +220,12 @@ for (const viewport of [
         // Layout can land a hair under a whole pixel; a 44 px target is still 44 px.
         expect(Math.round(box?.height ?? 0)).toBeGreaterThanOrEqual(44)
         if (name === 'Quick Play' && box !== null) {
-          const title = button.getByText(name, { exact: true })
-          await expect
-            .poll(() =>
-              title.evaluate(async (element) => {
-                await document.fonts.ready
-                return getComputedStyle(element).fontFamily
-              }),
-            )
-            .toContain('Source Sans')
-          const titleBox = await title.boundingBox()
-          expect(titleBox).not.toBeNull()
-          if (titleBox !== null) {
-            const titleCenter = titleBox.x + titleBox.width / 2
-            const buttonCenter = box.x + box.width / 2
-            expect(Math.abs(titleCenter - buttonCenter)).toBeLessThanOrEqual(2)
-          }
+          // The name and the price are cut into one plate, the name first and neither over the edge.
+          const title = await button.getByText(name, { exact: true }).boundingBox()
+          const price = await button.getByText(/^(Buy-in|You need) [\d,]+$/).boundingBox()
+          expect(title?.x ?? 0).toBeGreaterThan(box.x)
+          expect(price?.x ?? 0).toBeGreaterThan((title?.x ?? 0) + (title?.width ?? 0))
+          expect((price?.x ?? 0) + (price?.width ?? 0)).toBeLessThan(box.x + box.width)
         }
         if (['Quick Play', 'Nyx 1v1', 'Create'].includes(name)) {
           const size = page.viewportSize()

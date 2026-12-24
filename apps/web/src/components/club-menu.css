@@ -1,13 +1,19 @@
 /*
  * The front page: an invitation, and a game already under way behind it.
  *
- * Everything to read stands in one narrow column down the dark side of the carriage; the rest of
- * the screen is the room's. One thing on the page is brass.
+ * There is one lamp. The page is dark, and the light goes to whatever is about to be chosen: things
+ * answer by being lit, never by growing, sliding or putting on a border. Everything to read stands in
+ * one narrow column down the unlit side of the carriage, and one thing in it is brass.
+ *
+ * It is drawn for a screen 1920 across, in units of --u, which is a dot of that screen.
  */
 
 .club-home {
-  --menu: 410px;
-  --edge: clamp(40px, 7.5vw, 144px);
+  --u: clamp(0.74px, min(100vw / 1920, 100vh / 1040), 1.34px);
+  --menu: calc(492 * var(--u));
+  --edge: calc(144 * var(--u));
+  --lit: 420ms;
+  --move: cubic-bezier(0.2, 0, 0, 1);
 
   display: grid;
   box-sizing: border-box;
@@ -29,7 +35,7 @@
   pointer-events: none;
 }
 
-/* The moving room lies over the still and fades in only once it is playing. */
+/* The film lies over the still and fades in only once it is playing. */
 .club-home-drift {
   position: absolute;
   width: 100%;
@@ -39,7 +45,7 @@
   transition: opacity 1200ms ease-out;
 }
 
-.club-home-drift video {
+:is(.club-home-drift video, .club-home-tilt) {
   position: absolute;
   width: 100%;
   height: 100%;
@@ -52,20 +58,31 @@
   opacity: 1;
 }
 
+/* What the bead is showing, over the film for as long as it shows it. */
+.club-home-tilt {
+  opacity: 0;
+  transition: opacity 700ms ease-out;
+}
+
+.club-home-tilt.seen {
+  opacity: 1;
+  transition-duration: 220ms;
+}
+
 /* The lamp does not reach the near wall: that is where the lettering goes. */
 .club-home-art::after {
   content: "";
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(0deg, rgb(10 12 14 / 88%), rgb(10 12 14 / 52%) 9%, transparent 24%),
+    linear-gradient(0deg, rgb(10 12 14 / 90%), rgb(10 12 14 / 56%) 9%, transparent 22%),
     linear-gradient(
       90deg,
-      rgb(12 13 15 / 90%),
-      rgb(12 13 15 / 84%) calc((var(--edge) + var(--menu)) * 0.7),
-      rgb(12 13 15 / var(--near, 60%)) calc(var(--edge) + var(--menu)),
-      rgb(12 13 15 / 12%) calc(var(--edge) + var(--menu) + 11vw),
-      transparent calc(var(--edge) + var(--menu) + 19vw)
+      rgb(10 12 14 / 95%),
+      rgb(10 12 14 / 92%) calc(var(--edge) + var(--menu) * 0.76),
+      rgb(10 12 14 / var(--near, 76%)) calc(var(--edge) + var(--menu)),
+      rgb(10 12 14 / 30%) calc(var(--edge) + var(--menu) * 1.34),
+      transparent calc(var(--edge) + var(--menu) * 1.7)
     ),
     radial-gradient(ellipse 30% 24% at 100% 0, rgb(10 12 14 / 70%), transparent);
 }
@@ -79,18 +96,18 @@
 }
 
 .club-home-mark {
-  --mark-size: 72px;
+  --mark-size: calc(66 * var(--u));
 
   display: block;
   width: var(--mark-size);
   height: var(--mark-size);
-  margin: 0 auto 14px;
+  margin: 0 auto calc(12 * var(--u));
   background: url("/brand/river-mark.svg") center / contain no-repeat;
   filter: drop-shadow(0 4px 18px rgb(0 0 0 / 55%));
 }
 
 .club-home .club-wordmark-name {
-  font-size: 60px;
+  font-size: calc(62 * var(--u));
   letter-spacing: 0.42em;
   text-align: center;
   text-indent: 0.42em;
@@ -98,33 +115,21 @@
 }
 
 .club-home-tagline {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  margin: 14px 0 0;
-  color: var(--rc-brass-hi);
+  margin: calc(10 * var(--u)) 0 0;
+  color: var(--rc-dim);
   font-family: var(--font-fraunces), Georgia, serif;
-  font-size: 14px;
-  letter-spacing: 0.38em;
+  font-size: max(11px, calc(13 * var(--u)));
+  letter-spacing: 0.42em;
   line-height: 1.5;
-  text-indent: 0.38em;
+  text-align: center;
+  text-indent: 0.42em;
   text-transform: uppercase;
   white-space: nowrap;
 }
 
-.club-home-tagline::before,
-.club-home-tagline::after {
-  width: 56px;
-  height: 1px;
-  background: currentColor;
-  content: "";
-  opacity: 0.7;
-}
-
 .club-home-tools {
   position: absolute;
-  top: 32px;
+  top: calc(32 * var(--u));
   right: calc(var(--edge) - 12px);
   display: flex;
   gap: 4px;
@@ -144,50 +149,223 @@
 
 .club-home-content {
   grid-row: 3;
-  padding-top: 44px;
+  padding-top: calc(36 * var(--u));
 }
 
 .club-home-play {
   display: grid;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-/* What you have, and what of it goes to the table. */
-.club-purse {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  margin-bottom: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(14 * var(--u));
+  margin-bottom: calc(20 * var(--u));
 }
 
 .club-purse .club-capsule-label {
   color: var(--rc-dim);
-  font: 400 14px / 20px var(--rc-text);
+  font: 400 max(14px, calc(15 * var(--u))) / 1.35 var(--rc-text);
   letter-spacing: 0.02em;
   text-transform: none;
 }
 
 .club-capsule-value {
   color: var(--rc-ivory);
-  font: 500 34px / 38px var(--rc-title);
+  font: 500 calc(38 * var(--u)) / 1.1 var(--rc-title);
   font-variant-numeric: lining-nums tabular-nums;
   letter-spacing: -0.01em;
 }
 
-.club-purse-buy-in {
-  color: var(--rc-brass-hi);
-  font: 500 21px / 34px var(--rc-title);
-  font-variant-numeric: lining-nums tabular-nums;
-  text-align: right;
-}
+/* The plate: brushed brass, the lettering and a line round it cut into the metal. */
+.club-plate {
+  --shine: 22%;
 
-.club-purse-buy-in.short {
-  color: #f0a59c;
-}
-
-.club-home-play-button {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
   width: 100%;
+  min-height: calc(88 * var(--u));
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 calc(28 * var(--u));
+  border: 0;
+  border-radius: 6px;
+  background:
+    radial-gradient(60% 140% at var(--shine) 0, rgb(255 246 220 / 50%), transparent 60%),
+    url("/menu/brushed.webp") 0 0 / 256px 128px,
+    linear-gradient(180deg, #dcc085, #c5a365 55%, #9c7a42);
+  background-blend-mode: normal, soft-light, normal;
+  box-shadow:
+    inset 0 1px 0 #fff0c8,
+    inset 0 -2px 0 rgb(70 48 14 / 60%),
+    0 calc(18 * var(--u)) calc(40 * var(--u)) rgb(0 0 0 / 50%);
+  color: #1a1208;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    --shine var(--lit) var(--move),
+    box-shadow 70ms ease-out,
+    filter 70ms ease-out,
+    transform 70ms ease-out;
+}
+
+@property --shine {
+  inherits: false;
+  initial-value: 22%;
+  syntax: "<percentage>";
+}
+
+.club-plate::after {
+  position: absolute;
+  border: 1px solid rgb(72 48 14 / 38%);
+  border-radius: 3px;
+  box-shadow:
+    0 1px 0 rgb(255 240 200 / 38%),
+    inset 0 1px 0 rgb(255 240 200 / 20%);
+  content: "";
+  inset: 6px;
+  pointer-events: none;
+}
+
+.club-plate-title {
+  font: 500 calc(31 * var(--u)) / 1.1 var(--rc-title);
+  letter-spacing: -0.01em;
+  text-shadow: 0 1px 0 rgb(255 240 200 / 45%);
+}
+
+.club-plate-price {
+  color: #35250c;
+  font: 600 max(15px, calc(17 * var(--u))) / 1.2 var(--rc-text);
+  font-variant-numeric: lining-nums tabular-nums;
+  text-shadow: 0 1px 0 rgb(255 240 200 / 38%);
+}
+
+/* A seat is being held: the brass is the way back to it, and this is lacquer until then. */
+.club-home-play[data-held] .club-plate {
+  background: rgb(16 20 22 / 92%);
+  box-shadow: inset 0 1px 0 rgb(255 244 214 / 10%);
+  color: var(--rc-ivory);
+}
+
+.club-home-play[data-held] .club-plate::after {
+  content: none;
+}
+
+.club-home-play[data-held] .club-plate :is(span) {
+  color: inherit;
+  text-shadow: none;
+}
+
+/* How to look at the table, and how to set it. */
+.club-home-choices {
+  display: flex;
+  min-height: max(44px, calc(56 * var(--u)));
+  align-items: center;
+  justify-content: space-between;
+}
+
+.club-view {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.club-view button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--rc-dim);
+  font: 600 max(16px, calc(19 * var(--u))) / 1 var(--rc-text);
+  text-align: center;
+  cursor: pointer;
+  transition: color var(--lit) ease-out;
+}
+
+.club-view button:first-of-type {
+  min-width: 36px;
+  text-align: left;
+}
+
+.club-view button[aria-pressed="true"] {
+  color: var(--rc-ivory);
+}
+
+.club-view-groove {
+  --bead: max(30px, calc(34 * var(--u)));
+
+  position: relative;
+  width: calc(182 * var(--u));
+  height: var(--bead);
+  cursor: grab;
+  touch-action: none;
+}
+
+.club-view[data-held] .club-view-groove {
+  cursor: grabbing;
+}
+
+/* The groove, and five fine marks under it. */
+.club-view-groove::before {
+  position: absolute;
+  height: 10px;
+  border-radius: 5px;
+  background: #07090a;
+  box-shadow:
+    inset 0 2px 3px #000,
+    0 1px 0 rgb(255 244 214 / 14%);
+  content: "";
+  inset: 50% 0 auto;
+  transform: translateY(-50%);
+}
+
+.club-view-groove::after {
+  position: absolute;
+  height: 5px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--rc-brass) 0 1px,
+    transparent 1px calc((100% - 1px) / 4)
+  );
+  content: "";
+  inset: calc(50% + 11px) calc(var(--bead) / 2) auto;
+  opacity: 0.4;
+}
+
+.club-view-travelled {
+  position: absolute;
+  width: calc(var(--bead) / 2 + (100% - var(--bead)) * var(--at));
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #123d32, #1f6350);
+  inset: 50% auto auto 1px;
+  opacity: calc(0.35 + 0.65 * var(--at));
+  transform: translateY(-50%);
+  transition: width 240ms var(--move);
+}
+
+.club-view-bead {
+  position: absolute;
+  z-index: 1;
+  width: var(--bead);
+  height: var(--bead);
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 30%, #fff0c8, #e5ca91 28%, #c5a365 62%, #7a5c2c);
+  box-shadow: 0 4px 8px rgb(0 0 0 / 60%);
+  inset: 0 auto auto calc((100% - var(--bead)) * var(--at));
+  transition:
+    left 240ms var(--move),
+    filter var(--lit) ease-out,
+    box-shadow 70ms ease-out;
+}
+
+.club-view[data-held] :is(.club-view-bead, .club-view-travelled) {
+  transition: none;
+}
+
+.club-view[data-held] .club-view-bead {
+  box-shadow: 0 2px 4px rgb(0 0 0 / 60%);
 }
 
 .menu-icon {
@@ -201,130 +379,158 @@
   stroke-width: 1.6;
 }
 
-.club-home-action-title {
-  font-family: var(--rc-text);
-  font-size: 20px;
-}
-
-/* One fine line, in brass. */
-.emblem {
-  display: block;
-  width: 26px;
-  height: 26px;
-  flex: none;
-  fill: none;
-  stroke: var(--rc-brass);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.35;
-  transition: stroke 420ms ease-out;
-}
-
-/* How to look at the table, and how to set it. */
-.club-home-choices {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  gap: 10px;
-}
-
-.club-home-options,
-.club-home-choices .club-view-choice button {
+/* Words that do something: a brass line is drawn under them. */
+:is(.club-home-options, .club-home-secondary) {
   display: inline-flex;
-  min-height: 50px;
+  min-height: 44px;
   align-items: center;
-  justify-content: center;
   gap: 10px;
-  padding: 0 10px;
+  padding: 0;
+  border: 0;
+  background:
+    linear-gradient(var(--rc-brass-hi), var(--rc-brass-hi)) 0 calc(50% + 0.85em) / 0 2px no-repeat;
   color: var(--rc-ivory);
-  font: 500 16px / 1.3 var(--rc-text);
-  letter-spacing: 0.01em;
+  font: 500 max(16px, calc(18 * var(--u))) / 1.3 var(--rc-text);
   white-space: nowrap;
   cursor: pointer;
+  transition: background-size 140ms ease-out;
 }
 
 .club-home-options {
-  border: 1px solid rgb(242 235 221 / 13%);
-  border-radius: 5px;
-  background: rgb(14 17 19 / 66%);
+  color: var(--rc-dim);
+  transition:
+    background-size 140ms ease-out,
+    color var(--lit) ease-out;
 }
 
-.club-home-options .menu-icon {
-  color: var(--rc-brass);
+/* ------------------------------------------------------------------ house --- */
+
+/* The two of the house: one dark picture, and a half of it each. */
+.club-house {
+  display: flex;
+  height: calc(212 * var(--u));
+  overflow: hidden;
+  border-radius: 4px;
+  background: #07080a;
 }
 
-/* The two of the house. */
-.club-home-house {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  gap: 10px;
-}
-
-.club-home-court {
-  display: grid;
-  min-height: 104px;
-  grid-template-rows: 1fr auto auto;
-  padding: 14px 16px;
-  border: 1px solid rgb(242 235 221 / 13%);
-  border-radius: 5px;
-  background: linear-gradient(180deg, rgb(30 33 34 / 70%), rgb(12 14 16 / 76%));
+.club-house-half {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: calc(14 * var(--u)) calc(18 * var(--u));
+  overflow: hidden;
+  border: 0;
+  background: none;
   color: var(--rc-ivory);
   text-align: left;
   cursor: pointer;
 }
 
-.club-home-court .emblem {
-  width: 28px;
-  height: 28px;
+.club-house-half.nyx {
+  align-items: flex-end;
+  text-align: right;
 }
 
-.club-home-court-name {
-  font: 500 23px / 28px var(--rc-title);
+.club-house-half:only-child {
+  background: linear-gradient(90deg, #07080a, #0c0d13);
+}
+
+.club-house-portrait {
+  position: absolute;
+  inset: 0;
+  transition: opacity var(--lit) ease-out;
+}
+
+.club-house-half:only-child .club-house-portrait {
+  left: 34%;
+}
+
+.club-house-portrait::after {
+  position: absolute;
+  background: linear-gradient(0deg, rgb(8 10 12 / 92%), transparent 46%);
+  content: "";
+  inset: 0;
+}
+
+.club-house-portrait :is(picture, img) {
+  position: absolute;
+  display: block;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+}
+
+.club-house-portrait img {
+  object-fit: cover;
+}
+
+.club-house-portrait .lit {
+  opacity: 0;
+  transition: opacity var(--lit) ease-out;
+}
+
+:is(.club-house-name, .club-house-detail) {
+  position: relative;
+}
+
+.club-house-name {
+  padding-bottom: 1px;
+  background: linear-gradient(var(--rc-brass-hi), var(--rc-brass-hi)) 0 100% / 0 2px no-repeat;
+  font: 500 calc(29 * var(--u)) / 1.2 var(--rc-title);
   letter-spacing: -0.01em;
+  transition: background-size 220ms var(--move);
 }
 
-.club-home-court-detail {
+.club-house-half.nyx .club-house-name {
+  background-position: 100% 100%;
+}
+
+.club-house-detail {
+  margin-top: 2px;
   color: var(--rc-dim);
-  font: 400 14px / 18px var(--rc-text);
+  font: 400 max(14px, calc(15 * var(--u))) / 1.3 var(--rc-text);
 }
 
-/* The private room. */
+/* A strip of lacquer: a room of your own. */
 .club-home-friends {
   display: flex;
   box-sizing: border-box;
-  min-height: 74px;
+  min-height: calc(64 * var(--u));
   align-items: center;
-  gap: 12px;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--rc-line);
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: calc(14 * var(--u));
+  padding: 0 calc(18 * var(--u));
+  border-radius: 4px;
+  background: rgb(16 20 22 / 94%);
+  box-shadow: inset 0 1px 0 rgb(255 244 214 / 10%);
 }
 
 .club-home-row-title {
-  flex: 1;
   margin: 0;
   color: var(--rc-ivory);
-  font: 500 22px / 1.2 var(--rc-title);
+  font: 500 calc(23 * var(--u)) / 1.2 var(--rc-title);
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
 
 .club-home-friend-actions {
   display: flex;
-  gap: 8px;
+  align-items: center;
 }
 
 .club-home-secondary {
-  min-width: 64px;
-  min-height: 44px;
-  padding: 0 13px;
-  border: 1px solid rgb(242 235 221 / 16%);
-  border-radius: 5px;
-  background: rgb(16 20 22 / 62%);
-  color: var(--rc-ivory);
-  font: 600 16px / 1.5 var(--rc-text);
-  cursor: pointer;
+  min-width: 44px;
+  justify-content: center;
+}
+
+.club-home-secondary + .club-home-secondary {
+  margin-left: calc(22 * var(--u));
 }
 
 .club-home-content > .club-error {
@@ -369,29 +575,21 @@
   grid-column: 1 / -1;
   grid-row: 5;
   align-items: center;
-  gap: 32px;
-  padding: 24px 0 28px;
+  gap: calc(40 * var(--u));
+  padding: 16px 0 calc(34 * var(--u));
 }
 
 .club-capsule-links {
   display: flex;
-  gap: 28px;
+  gap: calc(30 * var(--u));
   margin-right: auto;
 }
 
 .club-capsule-links .club-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
   color: var(--rc-dim);
   font-weight: 400;
   text-decoration-color: transparent;
   white-space: nowrap;
-}
-
-.club-capsule-links .emblem {
-  width: 20px;
-  height: 20px;
 }
 
 .club-capsule-links .club-link:hover {
@@ -411,8 +609,6 @@
   grid-template-columns: 44px auto;
   align-items: center;
   column-gap: 12px;
-  padding-left: 32px;
-  border-left: 1px solid var(--rc-line);
 }
 
 .club-capsule-portrait {
@@ -442,12 +638,40 @@
   line-height: 20px;
 }
 
-/* The day's spin: a line of the foot, and a small light on it while it waits. */
+/* Nobody yet: a railway ticket, a bite out of each end of it. */
+.club-ticket {
+  display: grid;
+  min-width: 220px;
+  min-height: 60px;
+  align-content: center;
+  padding: 6px 28px;
+  border: 0;
+  background: linear-gradient(165deg, #f7ead0, #dcc79c);
+  color: #2a1712;
+  cursor: pointer;
+  filter: brightness(0.86);
+  mask:
+    radial-gradient(circle 9px at 0 50%, transparent 8.5px, #000 9px) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle 9px at 100% 50%, transparent 8.5px, #000 9px) 100% 0 / 51% 100% no-repeat;
+  text-align: left;
+  transition: filter var(--lit) ease-out;
+}
+
+.club-ticket span {
+  font: 400 14px / 18px var(--rc-text);
+}
+
+.club-ticket strong {
+  font: 500 20px / 24px var(--rc-title);
+  letter-spacing: -0.01em;
+}
+
+/* The day's chip: in the light while it is there to be spun for. */
 .club-daily {
   display: grid;
   grid-template-columns: auto auto;
   align-items: center;
-  column-gap: 12px;
+  column-gap: 14px;
 }
 
 .club-daily > .club-capsule-label {
@@ -475,38 +699,55 @@
   grid-column: 2;
 }
 
-.club-daily-claim,
-.club-daily-waiting {
+:is(.club-daily-claim, .club-daily-waiting) {
   display: grid;
-  width: 46px;
-  height: 46px;
+  width: 48px;
+  height: 48px;
   padding: 0;
-  border: 1px solid var(--rc-edge);
-  border-radius: 5px;
-  background: rgb(16 20 22 / 70%);
-  color: var(--rc-dim);
+  border: 0;
+  border-radius: 50%;
+  background: none;
   place-items: center;
 }
 
 .club-daily-claim {
-  border-color: var(--rc-brass);
-  color: var(--rc-brass-hi);
   cursor: pointer;
 }
 
-.club-daily-gift {
-  width: 23px;
-  height: 23px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.5;
+.club-daily-chip {
+  width: 48px;
+  height: 48px;
+  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 60%));
+  transition: filter var(--lit) ease-out;
 }
 
-.club-daily-gift-lid {
-  transform-origin: 50% 40%;
-  transition: transform var(--rc-over);
+.club-daily-chip .edge {
+  fill: #5b1822;
+}
+
+.club-daily-chip .marks {
+  fill: none;
+  stroke: #e5ca91;
+  stroke-dasharray: 4 6;
+  stroke-width: 6;
+}
+
+.club-daily-chip .face {
+  fill: #6d1f2b;
+}
+
+.club-daily-chip .ring {
+  fill: none;
+  stroke: #c5a365;
+  stroke-width: 0.8;
+}
+
+.club-daily-chip .spade {
+  fill: #e5ca91;
+}
+
+.club-daily-waiting .club-daily-chip {
+  filter: grayscale(0.6) brightness(0.42);
 }
 
 /* ----------------------------------------------------------------- sheets --- */
@@ -653,23 +894,6 @@
   mask:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 8.6 6.3 12.4 13.6 4'/%3E%3C/svg%3E")
     center / contain no-repeat;
-}
-
-.club-home-choices .club-view-choice {
-  border-color: rgb(242 235 221 / 16%);
-  border-radius: 6px;
-}
-
-.club-home-choices .club-view-choice button[aria-pressed="false"] {
-  color: var(--rc-dim);
-}
-
-.club-home-choices .club-view-choice button[aria-pressed="false"] .emblem {
-  stroke: var(--rc-dim);
-}
-
-.club-home-choices .club-view-choice button[aria-pressed="true"]::before {
-  content: none;
 }
 
 /* Settings: ruled rows, each with a switch that also says which way it is. */
@@ -833,104 +1057,100 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.club-home :is(.club-home-options, .club-home-secondary, .club-choice-row button) {
-  transition:
-    background-color var(--rc-over),
-    border-color var(--rc-over),
-    color var(--rc-over);
-}
-
 @media (hover: hover) {
+  .club-plate:hover {
+    --shine: 40%;
+  }
+
   .club-home :is(.club-home-options, .club-home-secondary):hover {
-    border-color: rgb(242 235 221 / 34%);
-    background: var(--rc-charcoal-hi);
+    background-size: 100% 2px;
+    color: var(--rc-ivory);
   }
 
-  .club-home-court:hover:not(:disabled) {
-    border-color: rgb(197 163 101 / 62%);
-    background-color: rgb(197 163 101 / 7%);
+  .club-view button:hover {
+    color: var(--rc-ivory);
   }
 
-  .club-home :is(.club-home-court, .club-home-options, .club-capsule-links button):hover .emblem {
-    stroke: var(--rc-brass-hi);
+  .club-view-groove:hover .club-view-bead {
+    filter: brightness(1.08);
+  }
+
+  .club-ticket:hover {
+    filter: brightness(1);
+  }
+
+  .club-daily-claim:hover .club-daily-chip {
+    filter: drop-shadow(0 4px 8px rgb(0 0 0 / 60%)) brightness(1.22);
   }
 
   .club-home :is(.club-choice-row, .club-choice-grid) button:hover {
     color: var(--rc-ivory);
   }
 
-  .club-daily-claim:hover .club-daily-gift-lid {
-    transform: translateY(-2px) rotate(-6deg);
+  .club-house:has(.club-house-half:hover:not(:disabled)) .club-house-half:not(:hover) {
+    & .club-house-portrait {
+      opacity: 0.4;
+    }
+  }
+
+  .club-house-half:hover:not(:disabled) {
+    & .lit {
+      opacity: 1;
+    }
+
+    & .club-house-name {
+      background-size: 100% 2px;
+    }
   }
 }
 
-.club-home :is(.club-home-options, .club-home-secondary, .club-home-court):active:not(:disabled) {
-  filter: brightness(0.85);
+.club-house-half:focus-visible {
+  outline-offset: -3px;
+}
+
+.club-house-half:focus-visible .lit {
+  opacity: 1;
+}
+
+/* With no hand to hover, both of them are found half in the light. */
+@media (hover: none) {
+  .club-house-portrait .lit {
+    opacity: 0.6;
+  }
+}
+
+.club-plate:active {
+  box-shadow:
+    inset 0 1px 0 #fff0c8,
+    inset 0 -2px 0 rgb(70 48 14 / 60%),
+    0 4px 10px rgb(0 0 0 / 50%);
+  filter: brightness(0.9);
+  transform: translateY(2px);
+}
+
+.club-home
+  :is(.club-home-options, .club-home-secondary, .club-house-half, .club-ticket):active:not(
+    :disabled
+  ) {
+  filter: brightness(0.86);
 }
 
 .club-home button:disabled {
   cursor: default;
 }
 
-.club-home-court:disabled .emblem {
-  stroke: var(--rc-dim);
+/* Midas is at another table: his outline, and nobody in it. */
+.club-house-half:disabled .club-house-portrait {
+  opacity: 0.35;
 }
 
 /* ------------------------------------------------------------------ sizes --- */
 
-/* A short laptop: the same column, closer set. */
-@media (max-height: 860px) {
-  .club-home-mark {
-    --mark-size: 56px;
-
-    margin-bottom: 10px;
-  }
-
-  .club-home .club-wordmark-name {
-    font-size: 48px;
-  }
-
-  .club-home-tagline {
-    margin-top: 10px;
-    font-size: 12px;
-  }
-
-  .club-home-content {
-    padding-top: 30px;
-  }
-
-  .club-home-play {
-    gap: 10px;
-    margin-bottom: 10px;
-  }
-
-  .club-home-friends {
-    min-height: 62px;
-    margin-top: 10px;
-    padding-top: 10px;
-  }
-
-  .club-home-account {
-    padding: 16px 0 18px;
-  }
-
-  .club-home-tools {
-    top: 20px;
-  }
-}
-
-/* A narrower screen: a narrower column, so that it stops short of the first man at the table. */
-@media (max-width: 1500px) {
-  .club-home {
-    --menu: 348px;
-    --edge: clamp(28px, 4.6vw, 64px);
-  }
-}
-
-/* Narrower still, it cannot help standing in front of him, and he steps back into the dark. */
+/* A narrower screen: it cannot help standing in front of the table, and the table steps back. */
 @media (max-width: 1180px) {
   .club-home {
-    --near: 86%;
+    --near: 88%;
+    --edge: clamp(28px, 5vw, 64px);
   }
 
   .club-home-account {
@@ -945,6 +1165,7 @@
 /* Upright: the room above, the menu along the bottom of it. */
 @media (max-width: 900px) and (orientation: portrait) {
   .club-home {
+    --u: 0.78px;
     --menu: 100%;
     --edge: 20px;
 
@@ -959,10 +1180,10 @@
       linear-gradient(180deg, rgb(10 12 14 / 88%), rgb(10 12 14 / 58%) 14%, transparent 25%),
       linear-gradient(
         0deg,
-        rgb(12 14 16 / 97%) 400px,
-        rgb(12 14 16 / 88%) 490px,
-        rgb(12 14 16 / 40%) 560px,
-        transparent 620px
+        rgb(10 12 14 / 97%) 440px,
+        rgb(10 12 14 / 88%) 520px,
+        rgb(10 12 14 / 40%) 590px,
+        transparent 650px
       );
   }
 
@@ -986,16 +1207,10 @@
   }
 
   .club-home-tagline {
-    gap: 8px;
     margin-top: 7px;
     font-size: 10px;
-    letter-spacing: 0.26em;
-    text-indent: 0.26em;
-  }
-
-  .club-home-tagline::before,
-  .club-home-tagline::after {
-    width: 16px;
+    letter-spacing: 0.3em;
+    text-indent: 0.3em;
   }
 
   .club-home-tools {
@@ -1011,16 +1226,44 @@
 
   .club-home-play {
     gap: 10px;
-    margin-bottom: 14px;
+    margin-bottom: 10px;
   }
 
-  .club-home-play-button {
-    min-height: 60px;
+  .club-purse {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
   }
 
   .club-capsule-value {
     font-size: 26px;
-    line-height: 30px;
+  }
+
+  .club-plate {
+    min-height: 64px;
+    padding: 0 22px;
+  }
+
+  .club-plate-title {
+    font-size: 26px;
+  }
+
+  .club-view-groove {
+    width: min(150px, 38vw);
+  }
+
+  .club-house {
+    height: 138px;
+  }
+
+  .club-house-name {
+    font-size: 23px;
+  }
+
+  .club-home-friends {
+    min-height: 52px;
+    margin-top: 10px;
+    padding: 0 16px;
   }
 
   .club-home-row-title {
@@ -1035,28 +1278,32 @@
     padding: 12px 0 0;
   }
 
-  .club-capsule-identity {
+  .club-ticket {
+    min-width: 0;
+    min-height: 48px;
+    grid-column: 2;
     grid-row: 1;
-    grid-column: 1;
-    padding: 0;
-    border: 0;
+    padding: 4px 22px;
+  }
+
+  .club-ticket strong {
+    font-size: 17px;
+    line-height: 20px;
   }
 
   .club-daily {
-    grid-row: 2;
-    grid-column: 1 / -1;
+    grid-row: 1;
+    grid-column: 1;
     justify-content: start;
-    padding-top: 8px;
   }
 
-  .club-daily-claim,
-  .club-daily-waiting {
-    width: 44px;
-    height: 44px;
+  .club-capsule-identity {
+    grid-column: 2;
+    grid-row: 1;
   }
 
   .club-capsule-links {
-    grid-row: 3;
+    grid-row: 2;
     grid-column: 1 / -1;
     justify-content: space-between;
     margin: 0;
@@ -1099,31 +1346,55 @@
 /* The shorter phones give up air rather than any of the picture's faces. */
 @media (max-width: 900px) and (max-height: 780px) and (orientation: portrait) {
   .club-home-play {
-    gap: 8px;
-    margin-bottom: 10px;
+    gap: 6px;
+    margin-bottom: 8px;
   }
 
-  .club-home-play-button {
+  .club-plate {
     min-height: 56px;
   }
 
+  .club-house {
+    height: 104px;
+  }
+
   .club-home-friends {
-    min-height: 52px;
+    min-height: 46px;
     margin-top: 8px;
-    padding-top: 8px;
   }
 
   .club-home-account {
     row-gap: 0;
-    padding-top: 8px;
-  }
-
-  .club-daily {
-    padding-top: 4px;
+    padding-top: 6px;
   }
 }
 
 @media (max-width: 345px) {
+  .club-plate {
+    padding: 0 18px;
+  }
+
+  .club-view-groove {
+    width: 92px;
+  }
+
+  .club-home-account {
+    column-gap: 8px;
+  }
+
+  .club-daily {
+    column-gap: 8px;
+  }
+
+  .club-home-account .club-daily :is(.club-capsule-label, .club-capsule-sub) {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .club-daily :is(.club-daily-claim, .club-daily-waiting) {
+    width: 44px;
+  }
+
   .club-home .club-wordmark-name {
     font-size: 27px;
   }
@@ -1133,47 +1404,15 @@
     text-indent: 0.18em;
   }
 
-  .club-home-row-title {
-    font-size: 20px;
-  }
-
-  .club-home-secondary {
-    min-width: 0;
-    padding: 0 13px;
-  }
-
-  .club-home-options {
-    padding: 0 8px;
+  .club-ticket {
+    padding: 4px 16px;
   }
 }
 
 /* A phone on its side: the mark, the ways in, and the rest below the fold. */
 @media (max-height: 520px) and (orientation: landscape) {
-  .club-purse > div {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-  }
-
-  .club-home-options,
-  .club-home-choices .club-view-choice button {
-    min-height: 44px;
-  }
-
-  .club-home-court {
-    min-height: 58px;
-    grid-template-columns: auto 1fr;
-    grid-template-rows: auto auto;
-    column-gap: 12px;
-    padding: 6px 12px;
-  }
-
-  .club-home-court .emblem {
-    grid-row: 1 / span 2;
-    align-self: center;
-  }
-
   .club-home {
+    --u: 0.72px;
     --menu: 360px;
     --edge: max(24px, env(safe-area-inset-left));
 
@@ -1182,21 +1421,21 @@
 
   .club-home-header {
     grid-row: 1;
-    padding-top: 10px;
+    padding-top: 8px;
   }
 
   .club-home-mark {
-    --mark-size: 24px;
+    --mark-size: 20px;
 
-    margin-bottom: 4px;
+    margin-bottom: 2px;
   }
 
   .club-home .club-wordmark-name {
-    font-size: 26px;
+    font-size: 24px;
   }
 
   .club-home-tagline {
-    margin-top: 4px;
+    margin-top: 2px;
     font-size: 9px;
   }
 
@@ -1206,36 +1445,35 @@
 
   .club-home-content {
     grid-row: 2;
-    padding-top: 12px;
+    padding-top: 6px;
   }
 
   .club-home-play {
-    gap: 8px;
-    margin-bottom: 8px;
-  }
-
-  .club-home-play-button {
-    min-height: 48px;
+    gap: 4px;
+    margin-bottom: 4px;
   }
 
   .club-purse {
-    padding: 0;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
   }
 
   .club-capsule-value {
     font-size: 20px;
-    line-height: 28px;
   }
 
-  .club-purse-buy-in {
-    font-size: 17px;
-    line-height: 28px;
+  .club-plate {
+    min-height: 48px;
+  }
+
+  .club-house {
+    height: 84px;
   }
 
   .club-home-friends {
     min-height: 44px;
     margin-top: 6px;
-    padding-top: 6px;
   }
 
   /* The foot goes beside the choices, where there is room for it. */
@@ -1285,7 +1523,8 @@
     animation: none;
   }
 
-  .club-home :is(button, a, .menu-icon, .club-daily-gift-lid, .emblem),
+  .club-home :is(button, a, svg, picture, span),
+  .club-home .club-home-tilt,
   .club-home-dialog .club-setting-toggle strong::after {
     transition: none;
   }
