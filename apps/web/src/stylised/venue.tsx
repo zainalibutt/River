@@ -33,9 +33,10 @@ import { Warming } from './loading-room'
 import { CONDUCTOR } from './pieces'
 import { FELT } from './rig'
 import { Soundtrack } from './soundtrack'
-import { arrange, companyOf, HERO, HERO_AT, POT, SEATS } from './stage'
+import { arrange, BOARD_PITCH, companyOf, HERO, HERO_AT, SEATS } from './stage'
 import { NightTable } from './table'
 import type { Mood } from './train'
+import { useTrainParts } from './train-outside'
 
 /** How far the dealing has got: the cards face up, and how long until the pot is paid. */
 export interface FeltNews {
@@ -115,10 +116,17 @@ function Plates({
     camera.updateMatrixWorld()
     const pot = seatRefs.current.get('pot')
     if (pot !== undefined) {
-      point.set(POT[0] + 0.05, POT[1] + 0.02, POT[2]).project(camera)
-      pot.style.visibility = point.z > 1 || Math.abs(point.x) > 1 ? 'hidden' : 'visible'
-      pot.style.setProperty('--seat-x', `${(point.x + 1) * 50}%`)
-      pot.style.setProperty('--seat-y', `${(1 - point.y) * 50}%`)
+      // Under the lowest corner that the five cards have in the picture, so that it is never on them.
+      let [low, across, seen] = [1, 0, true]
+      for (const [x, z] of BOARD_ENDS) {
+        point.set(x, FELT, z).project(camera)
+        low = Math.min(low, point.y)
+        across += point.x / BOARD_ENDS.length
+        seen &&= point.z < 1
+      }
+      pot.style.visibility = seen && Math.abs(across) < 0.95 ? 'visible' : 'hidden'
+      pot.style.setProperty('--seat-x', `${(across + 1) * 50}%`)
+      pot.style.setProperty('--seat-y', `calc(${(1 - low) * 50}% + 10px)`)
     }
     seatIds.forEach((id, seat) => {
       const element = seatRefs.current.get(id)
@@ -157,6 +165,11 @@ function Plates({
   return null
 }
 
+/** The four corners of where the five cards lie, dealt or not, and the name of the train under them. */
+const BOARD_ENDS = [-1, 1].flatMap((side) =>
+  [-0.07, 0.125].map((z) => [side * (2 * BOARD_PITCH + 0.05), 0.02 + z] as const),
+)
+
 /** Keeps a room nobody can see going, a few times a second: the hand is played on, and can be heard. */
 function Ticking() {
   const invalidate = useThree((s) => s.invalidate)
@@ -188,9 +201,12 @@ function Room({
   still,
   view,
   open,
+  outside,
   onOpen,
   onFail,
 }: Props & {
+  /** Whether all there is to be seen of the train on the way in has come, or is not wanted. */
+  outside: boolean
   still: boolean
   view: RefObject<View>
   /** Whether it is being drawn yet. */
@@ -312,7 +328,7 @@ function Room({
         mood={mood}
         onSeated={open ? undefined : onSeated}
       />
-      {open ? null : <Warming seated={all.current} onWarm={onOpen} onFail={onFail} />}
+      {open ? null : <Warming seated={all.current && outside} onWarm={onOpen} onFail={onFail} />}
       <Filming hand={film} clock={clock} still={still} mood={mood} view={view} />
       <Soundtrack hand={state.hand} clock={clock} mood={mood} />
       <Plates seatIds={seatIds} seatRefs={seatRefs} heroSeat={heroSeat} />
@@ -347,6 +363,11 @@ export const NightTrainVenue = memo(function NightTrainVenue(props: Props) {
   const [open, setOpen] = useState(false)
   /** Whether the way in is still to be filmed, or is being. */
   const [owed, setOwed] = useState(firstArrival)
+  const train = useTrainParts(owed)
+  // Without a train to come in by, they are simply there.
+  useEffect(() => {
+    if (train === false) setOwed(false)
+  }, [train])
   // The film is drawn finer than the screen it is shown on, wherever the machine can manage it.
   const [grand, setGrand] = useState(true)
   const heavy = useCallback(() => setGrand(false), [])
@@ -465,11 +486,18 @@ export const NightTrainVenue = memo(function NightTrainVenue(props: Props) {
             still={still}
             view={view}
             open={open}
+            outside={!owed || train !== null}
             onOpen={onOpen}
             onFail={setBroken}
           />
-          {owed ? (
-            <ArrivalShot open={open} onStart={film} onHeavy={heavy} onDone={arrived} />
+          {owed && train ? (
+            <ArrivalShot
+              open={open}
+              train={train}
+              onStart={film}
+              onHeavy={heavy}
+              onDone={arrived}
+            />
           ) : null}
         </Suspense>
       </Canvas>

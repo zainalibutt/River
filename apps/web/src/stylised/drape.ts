@@ -23,13 +23,14 @@ interface Cut {
 }
 const FLOOR = -0.965
 const COAT: Cut = { to: -0.2, open: 0.5, flare: 0.022, folds: 0 }
+const GOWN: Cut = { to: FLOOR, open: 0, flare: 0.2, folds: 0.1 }
 const CUTS: Partial<Record<Wardrobe['outfit'], Cut>> = {
   dinner: COAT,
   silk: COAT,
   roll: COAT,
   waistcoat: { to: -0.035, open: 0.17, flare: 0.004, folds: 0, points: 0.05 },
   mandarin: { to: -0.27, open: 0.1, flare: 0.034, folds: 0 },
-  gown: { to: FLOOR, open: 0, flare: 0.2, folds: 0.1 },
+  gown: GOWN,
   // The cuts that are bought: one hangs like a sack, one is buttoned across, and the dearest is cut away.
   luggage: { to: -0.25, open: 0.34, flare: 0.034, folds: 0 },
   commuter: COAT,
@@ -82,6 +83,27 @@ export function girth(
       (near(firm, k - 2) + 2 * near(firm, k - 1) + 3 * near(firm, k) + 2 * near(firm, k + 1) + near(firm, k + 2)) / 9, // biome-ignore format: one sum
     ),
   )
+}
+
+/** The colour a gown really has at the waist: the bodice is made darker than the silk it is dyed as. */
+export function silkOf(body: THREE.Object3D, hip: THREE.Vector3Like, dyed: string): THREE.Color {
+  const [sum, one] = [new THREE.Color(0, 0, 0), new THREE.Color()]
+  let many = 0
+  body.traverse((node) => {
+    const mesh = node as THREE.SkinnedMesh
+    if (!mesh.isSkinnedMesh || !mesh.name.endsWith('_body')) return
+    const [points, colours, part] = ['position', 'color', 'uv1'].map((name) =>
+      mesh.geometry.getAttribute(name),
+    )
+    if (points === undefined || colours === undefined || part === undefined) return
+    for (const i of (mesh.userData.worn ?? []) as readonly number[]) {
+      const up = points.getY(i) - hip.y
+      if (part.getX(i) !== 1 || up < 0.05 || up > 0.3) continue
+      sum.add(one.fromBufferAttribute(colours as THREE.BufferAttribute, i))
+      many++
+    }
+  })
+  return many === 0 ? one.set(dyed) : sum.multiplyScalar(1 / many)
 }
 
 /** How far out the legs come under it: two thighs a little forward of the hips, thicker than they are apart. */
@@ -163,7 +185,7 @@ const [leant, back] = [new THREE.Matrix4(), new THREE.Matrix4()]
 /** How far before the hips the feet are when nobody is leaning. */
 const STANDS = 0.04
 
-function boneOf(set: THREE.Skeleton | null, name: string) {
+export function boneOf(set: THREE.Skeleton | null, name: string) {
   const i = set?.bones.findIndex((bone) => bone.name === name) ?? -1
   const [bone, made] = [set?.bones[i], set?.boneInverses[i]]
   return bone === undefined || made === undefined ? undefined : { bone, made }
@@ -171,6 +193,11 @@ function boneOf(set: THREE.Skeleton | null, name: string) {
 
 /** How far below the hips a long skirt has stopped going with them, and only hangs. */
 const FREE = -0.3
+/** How much of it hangs at a height over the hips, and how much goes with the spine; the rest is the hips'. */
+export function hangsBy(y: number): readonly [number, number] {
+  const free = 1 - THREE.MathUtils.smoothstep(y, FREE, TOP)
+  return [free, THREE.MathUtils.smoothstep(y, 0.02, 0.14) * (1 - free)]
+}
 /**
  * What hangs, put on: a skirt to the floor, or the tails of a coat. Its waist goes with the hips and the spine, as the rest of the gown does there; the
  * hem goes with a bone of its own, which is always plumb; and in between it is some of each, so that
@@ -191,9 +218,7 @@ export function onHips(
   const points = made.getAttribute('position')
   const [index, weight] = [new Uint16Array(points.count * 4), new Float32Array(points.count * 4)]
   for (let i = 0; i < points.count; i++) {
-    const x = Math.max(0, Math.min(1, (TOP - points.getY(i)) / (TOP - FREE)))
-    const free = x * x * (3 - 2 * x)
-    const up = THREE.MathUtils.smoothstep(points.getY(i), 0.02, 0.14) * (1 - free)
+    const [free, up] = hangsBy(points.getY(i))
     index.set([0, 1, 2, 0], i * 4)
     weight.set([1 - free - up, free, up, 0], i * 4)
   }
@@ -217,14 +242,9 @@ export function onHips(
   return { cloth, hangs }
 }
 
-/** The hanging part for what they have on, in the hip joint's own space; null for what does not hang. */
-export function drape(
-  body: THREE.Object3D,
-  hip: THREE.Vector3Like,
-  worn: Wardrobe,
-): THREE.BufferGeometry | null {
-  const cut = CUTS[inFile(body, worn).outfit]
-  if (cut === undefined) return null
+/** Where the cloth is that hangs, in the hip joint's own space: so far round, and so far down it. */
+export type Hang = (a: number, v: number) => THREE.Vector3
+export function hangOf(body: THREE.Object3D, hip: THREE.Vector3Like, cut: Cut = GOWN): Hang {
   // It is fastened where the body is narrower than it is a hand lower down.
   const [most, narrow] = [girth(body, hip, 0.035, 0.13), girth(body, hip, TOP - 0.012, TOP + 0.022)]
   // A coat made for sitting in stands well out in front, where nothing of the person does.
@@ -236,6 +256,41 @@ export function drape(
     const i = Math.floor(k)
     return (size[i % ROUND] ?? 0.12) * (1 - k + i) + (size[(i + 1) % ROUND] ?? 0.12) * (k - i)
   }
+  return (a, v) => {
+    const y = TOP + (cut.to - TOP) * v
+    const down = THREE.MathUtils.smoothstep(TOP - y, 0, cut.folds > 0 ? 0.17 : TOP - 0.02)
+    const waist = Math.min(at(widest, a), at(narrow, a)) * (1 - down) + at(widest, a) * down + 0.007 + (cut.points ? 0.003 : 0.016) * Math.sin(Math.min(1, (v * (TOP - cut.to)) / 0.16) * (Math.PI / 2)) // biome-ignore format: one sum
+    const free = Math.max(0, v - (cut.folds > 0 ? 0.12 : 0.3))
+    const fold = cut.folds * free * Math.cos(a * 10 + 1.1 * Math.sin(a * 2) + v * 1.4)
+    // The hem of a coat falls away at the front corners, and hangs a little long behind.
+    const lift = cut.open > 0.2 ? 0.07 * Math.max(0, Math.cos(a)) ** 6 * v ** 4 : 0
+    const front = Math.abs(a > Math.PI ? a - Math.PI * 2 : a)
+    const point = (cut.points ?? 0) * Math.exp(-(((front - 0.26) / 0.2) ** 2)) * v ** 2
+    const train = cut.folds > 0 ? 0.12 * Math.max(0, -Math.cos(a)) * v ** 3 : 0
+    const under =
+      Math.max(
+        legs(a, Math.max(0, -y)),
+        cut.folds > 0 ? shoes(a, -y) / (1 - cut.folds * free) : 0,
+      ) + 0.006
+    // Fullest right behind, where a body is and its few points do not say so.
+    const behind = 0.01 * Math.max(0, -Math.cos(a)) ** 2 * Math.min(1, (TOP - y) * 22)
+    const hang = waist + behind + cut.flare * free ** 1.2
+    // A gown eases from one to the other, so that no line shows where the cloth meets what is under it.
+    const round = cut.folds > 0 ? (hang ** 7 + under ** 7) ** (1 / 7) : Math.max(hang, under)
+    const reach = (y < 0 ? round : hang + (round - hang) * (1 - y / TOP)) * (1 + fold)
+    return new THREE.Vector3(Math.sin(a) * reach, y + lift - point, Math.cos(a) * reach - train)
+  }
+}
+
+/** The hanging part for what they have on, in the hip joint's own space; null for what does not hang. */
+export function drape(
+  body: THREE.Object3D,
+  hip: THREE.Vector3Like,
+  worn: Wardrobe,
+): THREE.BufferGeometry | null {
+  const cut = CUTS[inFile(body, worn).outfit]
+  if (cut === undefined) return null
+  const hang = hangOf(body, hip, cut)
   const [wide, tall] = [cut.folds > 0 ? 88 : 40, cut.folds > 0 ? 18 : 9]
   const points: THREE.Vector3[] = []
   /** Where each is on the cloth it is cut from: round, and up from the floor of the pose it was made in. */
@@ -246,29 +301,7 @@ export function drape(
     const edge = cut.open * Math.max(0, v - 0.08) ** 1.9
     for (let c = 0; c <= wide; c++) {
       const a = edge + (Math.PI * 2 - 2 * edge) * (c / wide)
-      const down = THREE.MathUtils.smoothstep(TOP - y, 0, TOP - 0.02)
-      const waist = Math.min(at(widest, a), at(narrow, a)) * (1 - down) + at(widest, a) * down + 0.007 + (cut.points ? 0.003 : 0.016) * Math.sin(Math.min(1, (v * (TOP - cut.to)) / 0.16) * (Math.PI / 2)) // biome-ignore format: one sum
-      const free = Math.max(0, v - (cut.folds > 0 ? 0.12 : 0.3))
-      const fold = cut.folds * free * Math.cos(a * 10 + 1.1 * Math.sin(a * 2) + v * 1.4)
-      // The hem of a coat falls away at the front corners, and hangs a little long behind.
-      const lift = cut.open > 0.2 ? 0.07 * Math.max(0, Math.cos(a)) ** 6 * v ** 4 : 0
-      const front = Math.abs(a > Math.PI ? a - Math.PI * 2 : a)
-      const point = (cut.points ?? 0) * Math.exp(-(((front - 0.26) / 0.2) ** 2)) * v ** 2
-      const train = cut.folds > 0 ? 0.12 * Math.max(0, -Math.cos(a)) * v ** 3 : 0
-      const under =
-        Math.max(
-          legs(a, Math.max(0, -y)),
-          cut.folds > 0 ? shoes(a, -y) / (1 - cut.folds * free) : 0,
-        ) + 0.006
-      // Fullest right behind, where a body is and its few points do not say so.
-      const behind = 0.01 * Math.max(0, -Math.cos(a)) ** 2 * Math.min(1, (TOP - y) * 22)
-      const hang = waist + behind + cut.flare * free ** 1.2
-      // A gown eases from one to the other, so that no line shows where the cloth meets what is under it.
-      const round = cut.folds > 0 ? (hang ** 7 + under ** 7) ** (1 / 7) : Math.max(hang, under)
-      const reach = (y < 0 ? round : hang + (round - hang) * (1 - y / TOP)) * (1 + fold)
-      points.push(
-        new THREE.Vector3(Math.sin(a) * reach, y + lift - point, Math.cos(a) * reach - train),
-      )
+      points.push(hang(a, v))
       laid.push([(a > Math.PI ? a - Math.PI * 2 : a) * 0.15, y + hip.y])
     }
   }
@@ -289,7 +322,8 @@ export function drape(
     }
   const made = new THREE.BufferGeometry().setFromPoints(corners)
   made.computeVertexNormals()
-  const colour = new THREE.Color(JACKETS[worn.jacket]?.jacket ?? '#16171d')
+  const dyed = JACKETS[worn.jacket]?.jacket ?? '#16171d'
+  const colour = cut.folds > 0 ? silkOf(body, hip, dyed) : new THREE.Color(dyed)
   const [colours, finish] = [new Float32Array(corners.length * 3), new Float32Array(corners.length * 2)] // biome-ignore format: a pair
   for (let i = 0; i < corners.length; i++) {
     colours.set([colour.r, colour.g, colour.b], i * 3)

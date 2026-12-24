@@ -18,7 +18,7 @@ import { overHead } from './heads'
 import { hold, holding, LIES } from './held'
 import { partFingers } from './held-hand'
 import { houseSurface, isHouse, shimmer } from './house'
-import { overLap } from './lap'
+import { overLap, rising } from './lap'
 import { FACE, FACE_LIGHT, LAMP } from './light'
 import { type Beat, dry, type Look, type Manner, type Pose, poseAt, type Stand } from './motion'
 import {
@@ -313,6 +313,7 @@ export function Character({
       // Skinned bounds are those of the rest pose; a seated player never leaves the frame alone.
       mesh.frustumCulled = false
     })
+    body.userData.person = seat ?? -1
     const rig = createRig(body)
     const has = drinks === undefined ? null : holding(rig, drinks, id)
     const made = drinks === undefined ? null : smokes ? makeCigar() : makeDrink(drinks, has?.ear)
@@ -333,7 +334,7 @@ export function Character({
     const stands = drinks !== undefined && carries === undefined
     const holder = !stands ? null : smokes ? makeDish() : makeHolder(drinks)
     return { body, rig, has, made, saucer, holder, parted: parted as THREE.BufferGeometry | null }
-  }, [scene, id, drinks, smokes, carries, away])
+  }, [scene, id, drinks, smokes, carries, away, seat])
   useEffect(
     () => () => {
       // The geometry is the cache's; the skeleton, and the texture its bones are sent in, are ours.
@@ -364,6 +365,8 @@ export function Character({
 
   /** What hangs from somebody standing. */
   const skirt = useRef<THREE.Object3D | null>(null)
+  /** The skirt of somebody who sits, on their way up. */
+  const gown = useRef<ReturnType<typeof rising>>(null)
   const feet = useMemo(
     () => ['foot_l', 'foot_r'].flatMap((name) => rig.bones.get(name) ?? []),
     [rig],
@@ -376,13 +379,23 @@ export function Character({
         ? overLap(body, rig.seat, worn, castSurface())
         : null
       if (cloth === null) return
-      cloth.castShadow = true
-      cloth.receiveShadow = true
-      cloth.frustumCulled = false
-      rig.root.add(cloth)
+      // The body was measured with its clothes on. Now what the skirt covers comes out from under it.
+      dress(body, worn, rig.seat.y + HEM)
+      const risen = rising(cloth, body, rig.seat)
+      gown.current = risen
+      for (const part of [cloth, risen?.cloth]) {
+        if (part === undefined) continue
+        part.castShadow = true
+        part.receiveShadow = true
+        part.frustumCulled = false
+        rig.root.add(part)
+      }
       return () => {
-        cloth.removeFromParent()
-        cloth.geometry.dispose()
+        gown.current = null
+        for (const part of [cloth, risen?.cloth]) {
+          part?.removeFromParent()
+          part?.geometry.dispose()
+        }
       }
     }
     const hip = rig.seat
@@ -570,6 +583,7 @@ export function Character({
     } else coin.visible = false
     const pelvis = rig.bones.get('pelvis')
     if (skirt.current !== null && pelvis !== undefined) plumb(skirt.current, pelvis, rig.root, feet)
+    gown.current?.follow(rig.root, feet, pose.rise)
     onPose?.(pose)
   })
 

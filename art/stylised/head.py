@@ -782,7 +782,7 @@ def headscarf(look: Look) -> Field:
 
     def folds(p):
         a = np.arctan2(p[..., 0], p[..., 2] + 0.02)
-        return 0.0022 * np.sin(a * 9 + p[..., 1] * 60) * smooth((p[..., 1] + 0.07) / 0.05)
+        return 0.0031 * np.sin(a * 9 + p[..., 1] * 60) * smooth((p[..., 1] + 0.07) / 0.05)
 
     hood = union(grow(scalp, 0.017), ellipsoid((0, 0.030, 0.020), (0.098 * look.wide, 0.104, 0.106)), capsule((0, 0.012, -0.050), (0, 0.004, -0.150), 0.084, 0.074), k=0.022)
     open_ = ellipsoid((0, -0.120, -0.026 * fl), (0.0625 * look.wide, 0.085, 0.082 * fl))

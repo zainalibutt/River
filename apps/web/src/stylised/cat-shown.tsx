@@ -90,7 +90,11 @@ function coat() {
   for (const [i, leg] of legs.entries()) {
     oval(leg.high, COAT, 0, 0, 0, 1, 1, 1, 9, 5)
     oval(leg.low, COAT, 0, 0, 0, 1, 1, 1)
-    oval(leg.paw, SHIRT, 0, 0, 0.3, 1.52, 1.12, i % 2 ? 2.22 : 2.5)
+    // A paw: the foot, and four toes along the front of it.
+    const long = i % 2 ? 2.05 : 2.4
+    oval(leg.paw, SHIRT, 0, 0.04, 0.1, 1.42, 1.1, long, 10, 6)
+    for (const [k, toe] of [-1.02, -0.36, 0.36, 1.02].entries())
+      oval(leg.paw, SHIRT, toe, -0.2, long - (k % 3 ? 0.18 : 0.62), 0.45, 0.68, 0.78, 6, 4)
   }
   oval(bib, SHIRT, 0, 0, 0, 1, 1, 1, 10, 6)
   put(neck, new THREE.CylinderGeometry(4.43, 4.7, 0.86, 16, 1, true).scale(1, 1, 0.96), BRASS)
@@ -281,7 +285,9 @@ function glassOf() {
 }
 
 /** His cork lies before him on the rail; how far a pat sends it, and how high he has it in the air. */
-const CORK = { r: 0.0125, long: 0.036, out: 0.055, far: 0.062, high: 0.27 }
+const CORK = { r: 0.0125, long: 0.032, out: 0.08, far: 0.05, high: 0.27 }
+/** He sits a little turned, so what lies before his paws is as much to one side. */
+const ASIDE = 0.12 * Math.sin(0.14)
 const bung = new THREE.CylinderGeometry(CORK.r, CORK.r * 1.14, CORK.long, 14).rotateX(Math.PI / 2)
 const bark = new THREE.MeshStandardMaterial({ color: '#d9a566', roughness: 0.9 })
 /** How far behind the crest of the rail the middle of him is. */
@@ -293,7 +299,7 @@ function corkOf() {
     const [x, y, z] = catAt()
     const { up, over } = p.cork
     cork.position.set(
-      x + p.cork.x * CORK.far,
+      x + ASIDE + p.cork.x * CORK.far,
       y + CORK.r + up * CORK.high,
       z + CORK.out - 0.02 * up,
     )

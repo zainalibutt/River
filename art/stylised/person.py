@@ -233,7 +233,7 @@ def person(look: Look) -> tuple[dict, list[Part]]:
         fall = cut(both(grow(union(blend(body, 0.055), neck.field, k=0.05), 0.024), ellipsoid(tuple(j["neck"] + v(0, -0.020, -0.030)), (0.150, 0.170, 0.118)), k=0.012),
                    lambda p: p[..., 2] - (nz - 0.125) - 0.0060 * np.sin(p[..., 0] * 70), k=0.004)
         silk = union(on(face.headscarf(look)), fall, k=0.020)
-        parts.append(Part("scarf", "scarf", silk, (-0.24, -0.26, nz - 0.20), high, 0.0032, [head, neck, chest_, body[0]], 2600, 0.030, "satin"))
+        parts.append(Part("scarf", "scarf", silk, (-0.24, -0.26, nz - 0.20), high, 0.0032, [head, neck, chest_, body[0]], 4600, 0.030, "silk"))
     for name, (f, colour, finish) in face.hat(look).items():
         parts.append(Part(name, colour, on(f), low, high, 0.0020 * hs, [head], ({"cap": 3400} if look.hat == "turban" else {"cap": 420, "band": 300, "peak": 260}).get(name, 420), finish=finish))
 

@@ -395,7 +395,7 @@ export function silk(
 ): void {
   const made = cutOut(mesh, corners)
   layOver(made)
-  soften(made, soft ? 0.5 : 0.42)
+  soften(made, soft ? 1 : 0.42)
   hang(mesh, made, clothOf(print, hex, true))
 }
 

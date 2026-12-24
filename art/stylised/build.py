@@ -12,7 +12,7 @@ from house import person
 from look import Look, lin
 
 FINISH = {"cloth": (0.86, 0), "skin": (0.62, 0), "hair": (0.92, 0), "leather": (0.38, 0), "metal": (0.28, 1),
-          "satin": (0.42, 0), "glass": (0.08, 0), "eye": (0.66, 0), "glint": (0.05, 0), "lip": (0.34, 0),
+          "satin": (0.42, 0), "silk": (0.42, 0), "glass": (0.08, 0), "eye": (0.66, 0), "glint": (0.05, 0), "lip": (0.34, 0),
           "tired": (0.93, 0), "worsted": (0.74, 0), "fine": (0.60, 0),
           # And for the two players of the house alone: see house.py.
           "sleek": (0.54, 0), "plate": (0.54, 0), "mask": (0.36, 0), "thread": (0.34, 0.5), "beaten": (0.30, 1), "gold": (0.20, 1), "gem": (0.10, 0)}

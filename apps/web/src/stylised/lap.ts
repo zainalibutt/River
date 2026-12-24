@@ -1,12 +1,12 @@
 /**
  * The skirt of a gown on somebody sitting down: over the lap, off the knees and to the floor.
  *
- * It is cut in the pose the cast is made in, and goes with their own hips and legs. So it is still a
- * skirt when they get up, walk or stand behind all their chips.
+ * It is cut in the pose the cast is made in, and goes with their own hips and legs. A lap is no shape for
+ * somebody on their feet, so as they get up every point of it goes over to where it would hang.
  */
 
 import * as THREE from 'three'
-import { girth, TOP } from './drape'
+import { boneOf, girth, hangOf, hangsBy, plumb, silkOf, TOP } from './drape'
 import { clothOf } from './fitting-cloth'
 import type { Wardrobe } from './wardrobe'
 import { JACKETS } from './wardrobe'
@@ -85,6 +85,8 @@ export function overLap(
   const weight = new Float32Array((ROUND + 1) * (DOWN + 1) * 4)
   let along = 0
   let was: THREE.Vector3 | null = null
+  /** How far down the front each ring is. */
+  const lies: number[] = []
   for (let r = 0; r <= DOWN; r++) {
     // The first ring is the waist they really have, and it eases into the rest.
     const at = (r / DOWN) * RINGS.length - 1
@@ -96,6 +98,7 @@ export function overLap(
     const middle = new THREE.Vector3(0, fy, fz)
     if (was !== null) along += was.distanceTo(middle)
     was = middle
+    lies.push(along)
     for (let c = 0; c <= ROUND; c++) {
       const a = (c / ROUND) * Math.PI * 2 - Math.PI
       const [s, o] = [Math.sin(a), Math.cos(a)]
@@ -165,16 +168,17 @@ export function overLap(
   for (let i = 0; i < normals.count; i++) {
     const r = Math.floor((i % n) / row) / DOWN
     one.fromBufferAttribute(normals, i)
-    one.y *= 0.35 + 0.65 * THREE.MathUtils.smoothstep(r, 0.45, 0.7)
+    one.y *= flatAt(r)
     one.normalize()
     normals.setXYZ(i, one.x, one.y, one.z)
   }
   const dyed = JACKETS[worn.jacket]?.jacket ?? '#16171d'
-  const colour = new THREE.Color(dyed)
+  const colour = silkOf(body, hip, dyed)
   const [colours, finish] = [new Float32Array(n * 6), new Float32Array(n * 4)]
   for (let i = 0; i < n * 2; i++) {
     colours.set([colour.r, colour.g, colour.b], i * 3)
-    finish.set([0.6, 0], i * 2)
+    // As the bodice is. Anything near 0.62 is lit as skin.
+    finish.set([0.42, 0], i * 2)
   }
   const twice = <T extends Uint16Array | Float32Array>(list: T, into: T): T => {
     into.set(list)
@@ -190,5 +194,109 @@ export function overLap(
   const cloth = new THREE.SkinnedMesh(made, made.userData.cloth ?? surface)
   cloth.name = 'lap'
   cloth.bind(wearer.skeleton, wearer.bindMatrix)
+  cloth.userData.lies = lies.map((far) => far / along)
   return cloth
+}
+
+/** How far up somebody is when their skirt begins to hang, and when it does nothing else. */
+const [LEAVES, HANGS] = [0.22, 0.96]
+/** A lap is lit flatter than it is; what hangs is lit as it is. */
+const flatAt = (r: number) => 0.35 + 0.65 * THREE.MathUtils.smoothstep(r, 0.45, 0.7)
+
+/**
+ * The same cloth on somebody getting up. While they sit it is the lap's own; from there on every point is
+ * so much of the way from where the lap has it to where it would hang. Put with `hip` in the pose the
+ * body was made in, once what is under it has been cut away.
+ */
+export function rising(
+  lap: THREE.SkinnedMesh,
+  body: THREE.Object3D,
+  hip: THREE.Vector3Like,
+): {
+  cloth: THREE.Mesh
+  follow: (root: THREE.Object3D, feet: readonly THREE.Object3D[], rise: number) => void
+} | null {
+  // biome-ignore format: one answer
+  const { skeleton, geometry } = lap
+  const [pelvis, spine] = [boneOf(skeleton, 'pelvis'), boneOf(skeleton, 'spine')]
+  if (pelvis === undefined || spine === undefined) return null
+  const hang = hangOf(body, hip)
+  const lies = lap.userData.lies as readonly number[]
+  const [row, n] = [ROUND + 1, (ROUND + 1) * (DOWN + 1)]
+  const hung = Array.from({ length: n }, (_, i) =>
+    hang(((i % row) / ROUND) * Math.PI * 2 - Math.PI, lies[Math.floor(i / row)] ?? 1),
+  )
+  const shares = hung.map((point) => hangsBy(point.y))
+  const [sat, index, weight] = ['position', 'skinIndex', 'skinWeight'].map((name) => geometry.getAttribute(name)) as [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute] // biome-ignore format: three of a kind
+  const made = new THREE.BufferGeometry()
+  for (const name of ['color', 'finish', 'uv']) made.setAttribute(name, geometry.getAttribute(name))
+  made.setIndex(geometry.index)
+  const points = new THREE.BufferAttribute(new Float32Array(n * 6), 3)
+  made.setAttribute('position', points)
+  const cloth = new THREE.Mesh(made, lap.material)
+  cloth.name = 'risen'
+  cloth.visible = false
+
+  const hem = new THREE.Object3D()
+  const home = pelvis.made.clone().invert()
+  const [back, on, up, by] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] // biome-ignore format: four of a kind
+  const legs = skeleton.bones.map(() => new THREE.Matrix4())
+  const used = [...new Set(Array.from(index.array as Uint16Array))]
+  const [point, part, stands] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+  return {
+    cloth,
+    follow(root, feet, rise) {
+      const k = THREE.MathUtils.smoothstep(rise, LEAVES, HANGS)
+      lap.visible = k === 0
+      cloth.visible = k > 0
+      if (k === 0) return
+      root.updateWorldMatrix(true, true)
+      back.copy(root.matrixWorld).invert()
+      for (const b of used) {
+        const [bone, was] = [skeleton.bones[b], skeleton.boneInverses[b]]
+        if (bone === undefined || was === undefined) continue
+        legs[b]?.copy(back).multiply(bone.matrixWorld).multiply(was).multiply(lap.bindMatrix)
+      }
+      plumb(hem, pelvis.bone, root, feet)
+      on.copy(back).multiply(pelvis.bone.matrixWorld)
+      by.copy(on).multiply(hem.matrix)
+      up.copy(back).multiply(spine.bone.matrixWorld).multiply(spine.made).multiply(home)
+      for (let i = 0; i < n; i++) {
+        const [at, [free, bends]] = [hung[i] ?? stands, shares[i] ?? [1, 0]]
+        stands
+          .copy(at)
+          .applyMatrix4(on)
+          .multiplyScalar(1 - free - bends)
+        stands.addScaledVector(part.copy(at).applyMatrix4(by), free)
+        if (bends > 0) stands.addScaledVector(part.copy(at).applyMatrix4(up), bends)
+        point.set(0, 0, 0)
+        if (k < 1)
+          for (let j = 0; j < 4; j++) {
+            const share = weight.getComponent(i, j)
+            const leg = legs[index.getComponent(i, j)]
+            if (share > 0 && leg !== undefined)
+              point.addScaledVector(part.fromBufferAttribute(sat, i).applyMatrix4(leg), share)
+          }
+        point.lerp(stands, k)
+        points.setXYZ(i, point.x, point.y, point.z)
+        points.setXYZ(n + i, point.x, point.y, point.z)
+      }
+      points.needsUpdate = true
+      made.computeVertexNormals()
+      const normals = made.getAttribute('normal')
+      for (const side of [0, n])
+        for (let r = 0; r <= DOWN; r++) {
+          const [p, q] = [side + r * row, side + r * row + ROUND]
+          point.fromBufferAttribute(normals, p).add(part.fromBufferAttribute(normals, q))
+          for (const i of [p, q]) normals.setXYZ(i, point.x, point.y, point.z)
+        }
+      for (let i = 0; i < n * 2; i++) {
+        point.fromBufferAttribute(normals, i)
+        point.y *= THREE.MathUtils.lerp(flatAt(Math.floor((i % n) / row) / DOWN), 1, k)
+        point.normalize()
+        normals.setXYZ(i, point.x, point.y, point.z)
+      }
+      normals.needsUpdate = true
+    },
+  }
 }

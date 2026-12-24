@@ -194,7 +194,7 @@ describe('Porter', () => {
   it('shares the coat and leaves room for the walnut shelf', () => {
     const { mesh } = porter()
     expect(mesh.geometry).toBe(porter().mesh.geometry)
-    expect(mesh.geometry.getAttribute('position').count / 3 + 12).toBeLessThanOrEqual(2500)
+    expect(mesh.geometry.getAttribute('position').count / 3 + 12).toBeLessThanOrEqual(3200)
     expect(mesh.geometry.groups).toHaveLength(0)
     expect(Array.isArray(mesh.material)).toBe(false)
   })
