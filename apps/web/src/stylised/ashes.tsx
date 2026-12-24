@@ -3,9 +3,17 @@
 /** The cigars left burning on the rail, and the corners of the picture. */
 
 import { useFrame } from '@react-three/fiber'
-import { type RefObject, useEffect, useMemo } from 'react'
+import {
+  createContext,
+  type RefObject,
+  useContext,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+} from 'react'
 import * as THREE from 'three'
 import type { Clock } from './character'
+import { keepsake, onKeep } from './keepsakes'
 import { FLAT } from './light'
 import { CIGAR, laidIn, makeCigar, makeDish, SHARED } from './props'
 import { ashAt } from './stage'
@@ -91,8 +99,15 @@ export function Corners() {
   )
 }
 
+export const ShowingKeepsake = createContext(false)
+
 export function Ashes({ clock }: { clock: RefObject<Clock> }) {
-  return ashAt().map(({ at, turn }, i) => (
-    <Cigar key={at.join()} at={at} turn={turn} seed={i * 0.37} clock={clock} />
-  ))
+  // The one by the viewer's hand makes room for whatever they have of their own.
+  const own = useSyncExternalStore(onKeep, keepsake, () => null)
+  const showing = useContext(ShowingKeepsake)
+  return ashAt().map(({ at, turn }, i) =>
+    i === 0 && (showing || own !== null) ? null : (
+      <Cigar key={at.join()} at={at} turn={turn} seed={i * 0.37} clock={clock} />
+    ),
+  )
 }
