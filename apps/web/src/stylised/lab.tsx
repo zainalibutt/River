@@ -10,6 +10,7 @@ import { comingsOf } from './coming'
 import { DOORWAY_COMPANY, Doorway } from './doorway'
 import { Dressing } from './dressing'
 import { EngineTable } from './engine-table'
+import { FilmCamera } from './film-camera'
 import { Fitting } from './fitting'
 import { spin } from './house'
 import { KeepsakeLab } from './keepsake-lab'
@@ -34,11 +35,13 @@ import {
 import { NightTable } from './table'
 import type { Mood } from './train'
 import { Train } from './train'
+import { OWN } from './wardrobe'
 
 /**
  * The visual workbench. Everything on it is driven by one clock that can be stopped, slowed
  * or dragged, and by the address bar, so a frame somebody is arguing about has a link:
  * ?mode=table|solo|engine&seats=6|7|9&t=12.5&view=seat&who=wren&gesture=bet&paused=1&clean=1
+ * ?free=1 stands the camera where window.riverFilm says, for filming.
  * ?secret=4 has the lamp rung at four seconds.
  */
 
@@ -287,6 +290,13 @@ export function StylisedLab() {
     [query],
   )
   const soloBeats = useMemo(() => (gesture === '' ? [] : [{ at: 0.4, gesture }]), [gesture])
+  // ?worn={"outfit":"gown"} : one of the two who can be dressed, in something else.
+  const soloWorn = useMemo(() => {
+    const asked = query.get('worn')
+    return asked === null || (who !== 'avery' && who !== 'quinn')
+      ? undefined
+      : { ...OWN[who], ...JSON.parse(asked) }
+  }, [query, who])
   const soloLooks = useMemo(() => [{ at: -1, yaw: 0, pitch: 6 }], [])
   const length = solo
     ? gesture === ''
@@ -346,6 +356,7 @@ export function StylisedLab() {
           </>
         ) : null}
         <Gauge onMeter={onMeter} />
+        {query.get('free') === '1' ? <FilmCamera /> : null}
         <Suspense fallback={null}>
           {solo ? <Train clock={clock} bench /> : null}
           {solo ? (
@@ -358,9 +369,10 @@ export function StylisedLab() {
               beats={soloBeats}
               stands={soloStands}
               looks={soloLooks}
+              worn={soloWorn}
             />
           ) : doorway ? (
-            <Doorway clock={clock} mood={MOOD} tall={view === 'doorway-tall'} />
+            <Doorway clock={clock} mood={MOOD} tall={view === 'doorway-tall'} secret={secret} />
           ) : mode === 'engine' ? (
             <EngineRoom
               clock={clock}

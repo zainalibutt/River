@@ -71,10 +71,13 @@ export function Doorway({
   clock,
   mood,
   tall,
+  secret = null,
 }: {
   clock: RefObject<Clock>
   mood: RefObject<Mood>
   tall: boolean
+  /** When the other train goes by, if it does. */
+  secret?: number | null
 }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const occupied = useMemo(() => SEATS.map((seat) => seat.index).filter((i) => i !== HERO), [])
@@ -88,7 +91,7 @@ export function Doorway({
   }, [camera, tall])
   return (
     <>
-      <NightTable state={TABLE} clock={clock} mood={mood} occupied={occupied} />
+      <NightTable state={TABLE} clock={clock} mood={mood} occupied={occupied} secret={secret} />
       <Offered />
     </>
   )

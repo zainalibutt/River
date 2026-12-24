@@ -6,6 +6,7 @@ import type * as THREE from 'three'
 import { ShowingKeepsake } from './ashes'
 import { Character, type Clock } from './character'
 import { chair, closerTo } from './director'
+import { FilmCamera } from './film-camera'
 import { TOUCHES } from './keepsake-acts'
 import { homeOf } from './keepsake-carry'
 import { useTouches } from './keepsake-play'
@@ -124,6 +125,7 @@ export function KeepsakeLab({ clock }: { clock: RefObject<Clock> }) {
       >
         <Runs clock={clock} playing={query.get('paused') !== '1'} />
         <Aim shot={shot} />
+        {query.get('free') === '1' ? <FilmCamera lens={lens} /> : null}
         <Lens lens={lens} />
         <Suspense fallback={null}>
           <group name="carriage">
