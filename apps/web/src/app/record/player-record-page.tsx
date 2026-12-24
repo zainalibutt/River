@@ -169,7 +169,7 @@ export function PlayerRecordPage() {
 
               <h3 className="record-heading">Against Nyx</h3>
               {nyx.hands === 0 ? (
-                <p className="club-folio-note">You have not sat with the champion yet.</p>
+                <p className="club-folio-note">You have not sat with Nyx yet.</p>
               ) : (
                 <ScoreRows card={nyx} />
               )}
