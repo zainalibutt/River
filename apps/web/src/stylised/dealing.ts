@@ -6,13 +6,14 @@
  * his hands are doing and what it sounds like, so the three can never drift apart.
  */
 
-import { add, between as amid, type Frame, facing, type Q4, within } from './dealer-hands'
+import { add, between as amid, type Frame, facing, JOINTS, type Q4, within } from './dealer-hands'
 import { handAt, inOrder } from './dealer-order'
 import {
   BURNED,
   cappedTo,
   capping,
   carriedAt,
+  cutting,
   DRAWS,
   dealing,
   dealtInHand,
@@ -29,17 +30,18 @@ import {
   quicker,
   READY,
   reaching,
-  SHUFFLES,
   type Stint,
   shuffling,
+  squaring,
   street,
+  surveying,
   type Throw,
   TURNED,
   thrown,
   turning,
   type Work,
 } from './dealer-work'
-import { type Beat, GESTURES, type Keys, type Pose } from './motion'
+import { type Beat, chance, GESTURES, type Keys, type Pose } from './motion'
 import { FELT } from './rig'
 import {
   type Act,
@@ -423,12 +425,57 @@ const shuffle = (got: number, pace: number): Work => {
 }
 /** How much quicker than his best he shuffles when there is a hand to be dealt. */
 const PACE = 1.22
+
+/** When he first picks the pack up in an empty car, and how long he will go on with nobody saying anything. */
+const [IDLES, TIRES] = [2.4, 900]
+/** How long he may have been at something when he is asked for a hand. */
+const LONGEST = 8
+type Idle = 'shuffle' | 'square' | 'cut'
+const idling = (what: Idle, n: number): Work =>
+  what === 'shuffle'
+    ? shuffle(0, n % 3 === 0 ? 0.94 : 1)
+    : once(what, what === 'square' ? squaring : cutting)
+const idles: { at: number; what: Idle }[] = []
+/**
+ * What he does with nobody asking him for anything, by the clock and nothing else, so that it is the same
+ * whenever it is asked about and whoever has forgotten the last hand. Never the same thing twice running,
+ * and a breath between one and the next.
+ */
+function idlesTo(until: number): readonly { at: number; what: Idle }[] {
+  for (let last = idles.at(-1); last === undefined || last.at < until; last = idles.at(-1)) {
+    const n = idles.length
+    if (last === undefined) {
+      idles.push({ at: IDLES, what: 'shuffle' })
+      continue
+    }
+    const what: Idle =
+      last.what !== 'shuffle' && chance(41, n) < 0.72
+        ? 'shuffle'
+        : last.what === 'square' || (last.what === 'shuffle' && chance(43, n) < 0.45)
+          ? 'cut'
+          : 'square'
+    idles.push({
+      at: last.at + idling(last.what, n - 1).length + 0.5 + 2.2 * chance(47, n),
+      what,
+    })
+  }
+  return idles
+}
+const idleBetween = (from: number, to: number): Stint[] =>
+  idlesTo(Math.min(to, from + TIRES)).flatMap(({ at, what }, n) =>
+    at >= from && at < Math.min(to, from + TIRES)
+      ? [{ at, work: idling(what, n), left: PACK }]
+      : [],
+  )
+/** Whether nothing has yet happened that takes a card out of the pack, or his hands off it. */
+const untouched = (hand: readonly Act[]): boolean =>
+  !hand.some(({ kind }) => /^(deal|board|gather|win|reveal)$/.test(kind))
+
 /** Everything he is asked to do with the pack, in order: each runs into the next, whenever that comes. */
 export function stintsOf(told: readonly Act[]): Stint[] {
   const hand = inOrder(told)
   const stints: Stint[] = []
   let left = PACK
-  let last = Number.NEGATIVE_INFINITY
   const finish = (upTo: number, seen: readonly Act[]) => {
     const at = drawnInAt(seen)
     if (at === null || at >= upTo) return
@@ -445,25 +492,22 @@ export function stintsOf(told: readonly Act[]): Stint[] {
     // With nothing shown the next hand is close behind, and he waits to see.
     const then = at + (caps ? 4.2 : GATHERS.in + 0.09)
     left = PACK
-    if (then < upTo)
-      stints.push({
-        at: then,
-        work: shuffle(got, PACE),
-        left,
-      })
+    if (then >= upTo) return
+    const again = shuffle(got, PACE)
+    stints.push({ at: then, work: again, left })
+    // A look round to see who is ready, and then whatever he does until somebody says so.
+    const looks = then + again.length + 0.2
+    const round = once('survey', surveying)
+    if (looks < upTo) stints.push({ at: looks, work: round, left })
+    stints.push(...idleBetween(looks + round.length + 0.3, upTo))
   }
   hand.forEach((act, i) => {
     const seen = hand.slice(0, i)
     if (act.kind === 'deal') {
       finish(act.at, seen)
-      const free = stints.at(-1)
-      const idle = free === undefined ? last : free.at + (free.work?.length ?? 0)
-      if (act.at - Math.max(last, idle) > SHUFFLES + 0.8 && servedIn(act).length > 0)
-        stints.push({
-          at: act.at - SHUFFLES - 0.3,
-          work: shuffle(0, 1),
-          left: PACK,
-        })
+      // The first hand of all, or one so long after the last that nobody remembers it.
+      if (stints.length === 0 && untouched(seen))
+        stints.push(...idleBetween(Math.max(IDLES, act.at - LONGEST), act.at))
       if (servedIn(act).length > 0) {
         left = PACK - 2 * servedIn(act).length
         stints.push({ at: act.at, work: dealWork(act), left })
@@ -475,9 +519,9 @@ export function stintsOf(told: readonly Act[]): Stint[] {
     } else if (act.kind === 'gather') stints.push({ at: act.at, work: null, left })
     else if (act.kind === 'win' && drawnInAt(seen) === null)
       stints.push({ at: contact(act).grip - 0.5, work: null, left })
-    last = Math.max(last, act.at)
   })
   finish(Number.POSITIVE_INFINITY, hand)
+  if (untouched(hand)) stints.push(...idleBetween(IDLES, Number.POSITIVE_INFINITY))
   return stints.sort((a, b) => a.at - b.at)
 }
 
@@ -515,19 +559,21 @@ const runs = new Map<string, Keys>()
 /** One unbroken run of work, as the pose has it. */
 function runKeys(stints: readonly Stint[], from: number, to: number): Keys {
   const key = stints
-    .filter(({ at }) => at < to)
+    // What came before had let go of him by the time this began, so the same work is only worked out once.
+    .filter(({ at }) => at >= from && at < to)
     .map(({ at, work }) => `${(at - from).toFixed(3)}/${work === null ? '-' : idOf(work)}`)
     .join(' ')
   const name = `${(to - from).toFixed(3)} ${key}`
   let keys = runs.get(name)
   if (keys === undefined) {
-    if (runs.size > 24) runs.clear()
+    if (runs.size > 48) runs.clear()
     const made: [number, Partial<Pose>][] = [[0, {}]]
     for (let t = 0.02; t < to - from; t += 0.02) {
       const { r, l, body } = handsAt(stints, from + t)
       const [rx = 0, ry = 0, rz = 0, rw = 0, rp = 0, rr = 0] = r
       const [lx = 0, ly = 0, lz = 0, lw = 0, lp = 0, lr = 0] = l
-      made.push([t * TEMPO, { ...body, rx, ry, rz, rw, rp, rr, lx, ly, lz, lw, lp, lr }])
+      const sure = Math.max(r[6 + JOINTS] ?? 0, l[6 + JOINTS] ?? 0)
+      made.push([t * TEMPO, { ...body, sure, rx, ry, rz, rw, rp, rr, lx, ly, lz, lw, lp, lr }])
     }
     made.push([(to - from) * TEMPO, {}])
     keys = made

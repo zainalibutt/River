@@ -84,9 +84,10 @@ export class LiveTable {
     own: Faces['own'] = null,
     pot = 0,
   ): void {
-    const past = [...this.state.past, ...this.state.hand].filter(
-      (act) => act.at > now - 14 && act.at <= now && act.kind !== 'deal',
-    )
+    const before = [...this.state.past, ...this.state.hand]
+    // The dealer's waiting is counted from the last pot, however long ago that was.
+    const won = before.findLast((act) => act.kind === 'win' && act.at <= now)?.at ?? now
+    const past = before.filter((act) => act.at > won - 14 && act.at <= now && act.kind !== 'deal')
     this.state = {
       past,
       // Closed by the moment it was dealt over, which stays put if the new hand turns out to start later.

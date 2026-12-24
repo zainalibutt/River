@@ -9,6 +9,7 @@
 
 import * as THREE from 'three'
 import { type Pose, RISE } from './motion'
+import { settle } from './wrist'
 
 export const FELT = 0.76
 /** The rail's crest, and how far in front of a sitter it runs. */
@@ -40,9 +41,13 @@ const STEP = 0.25
 
 const RAD = Math.PI / 180
 const FINGERS = ['index', 'middle', 'ring', 'pinky'] as const
+/** How much of the wrist's turn the forearm takes. */
+export const SHARED = 0.55
+/** An open hand's fingers stand a little apart, in degrees toward the thumb; closed, they come together. */
+const FAN = [3.4, 0.5, -2.6, -6.2] as const
 type Side = 'l' | 'r'
 
-interface Arm {
+export interface Arm {
   side: Side
   clavicle: THREE.Object3D
   upper: THREE.Object3D
@@ -63,6 +68,8 @@ interface Arm {
   curlAxis: THREE.Vector3
   /** Takes the bend out of the resting wrist: hand in line with the forearm. */
   inLine: THREE.Quaternion
+  /** How far the forearm is turned on itself in the pose it is in. */
+  turned: THREE.Quaternion
 }
 
 export interface Rig {
@@ -147,6 +154,7 @@ export function createRig(scene: THREE.Object3D): Rig {
       backAxis,
       curlAxis: new THREE.Vector3().crossVectors(outAxis, backAxis).negate().normalize(),
       inLine: new THREE.Quaternion().setFromUnitVectors(outAxis, b),
+      turned: new THREE.Quaternion(),
     }
   }
   const ankle = (side: 'l' | 'r') => {
@@ -196,7 +204,6 @@ const qUpper = new THREE.Quaternion()
 const qFore = new THREE.Quaternion()
 const qHand = new THREE.Quaternion()
 const qStep = new THREE.Quaternion()
-const twist = new THREE.Quaternion()
 const qTurn = new THREE.Quaternion()
 
 function poseHand(arm: Arm, pitch: number, yaw: number, roll: number) {
@@ -235,7 +242,7 @@ function withHead(rig: Rig, place: THREE.Vector3, w: number) {
   place.lerp(dirB.copy(place).sub(wasAt).applyQuaternion(faced).add(carriedTo), w)
 }
 
-function solveArm(rig: Rig, arm: Arm, pose: Pose, on?: Grasped) {
+function solveArm(rig: Rig, arm: Arm, pose: Pose, on?: Grasped, raisedBy?: number) {
   const r = arm.side === 'r'
   target.set(r ? pose.rx : pose.lx, r ? pose.ry : pose.ly, r ? pose.rz : pose.lz).add(arm.wrist)
   const atFace = THREE.MathUtils.clamp(r ? pose.rh : pose.lh, 0, 1)
@@ -314,15 +321,15 @@ function solveArm(rig: Rig, arm: Arm, pose: Pose, on?: Grasped) {
   else poseHand(arm, pose.lp, pose.lw, pose.lr)
   // Over the table a hand is set square to the felt. Off it, it goes where the forearm goes,
   // or the wrist would have to break to keep the palm level.
-  const raised = THREE.MathUtils.smoothstep(target.y, 0.94, 1.06)
+  const raised = raisedBy ?? THREE.MathUtils.smoothstep(target.y, 0.94, 1.06)
   if (raised > 0) qHand.slerp(qTurn.copy(qFore).multiply(arm.inLine).multiply(qHand), raised)
   if (atFace > 0) qHand.premultiply(qTurn.identity().slerp(faced, atFace))
   if (on !== undefined) qHand.slerp(on.turn, on.w)
-  // Half of the wrist's turn belongs to the forearm, or the skin wrings at the cuff.
+  // Half of the wrist's turn belongs to the forearm, or the skin wrings at the cuff, and neither of
+  // them goes further than it would on anybody.
   qHand.premultiply(qStep.copy(qFore).invert())
-  const t = dirA.set(qHand.x, qHand.y, qHand.z).dot(arm.foreAxis)
-  twist.set(arm.foreAxis.x * t, arm.foreAxis.y * t, arm.foreAxis.z * t, qHand.w).normalize()
-  qStep.identity().slerp(twist, 0.55)
+  settle(arm, qHand, qStep, SHARED, Math.max(Math.min(1, pose.sure), on?.w ?? 0))
+  arm.turned.copy(qStep)
   qFore.multiply(qStep)
   arm.hand.quaternion.copy(qStep).invert().multiply(qHand)
   arm.fore.quaternion.copy(qUpper).invert().multiply(qFore)
@@ -348,6 +355,10 @@ function solveArm(rig: Rig, arm: Arm, pose: Pose, on?: Grasped) {
     joints.forEach((joint, i) => {
       joint.quaternion.setFromAxisAngle(arm.curlAxis, (bend[i] ?? 0) * RAD)
     })
+    const open = (1 - THREE.MathUtils.smoothstep(curl, 0.2, 0.75)) * (1 - Math.min(1, grip)) ** 2
+    joints[0]?.quaternion.premultiply(
+      qStep.setFromAxisAngle(arm.backAxis, (FAN[f] ?? 0) * open * RAD * (r ? 1 : -1)),
+    )
   })
   arm.thumb.forEach((joint, i) => {
     // A pinch opens the thumb round to meet the fingers; a fist folds it across them.
@@ -360,6 +371,25 @@ function solveArm(rig: Rig, arm: Arm, pose: Pose, on?: Grasped) {
   if (on !== undefined)
     for (const [i, joint] of [...arm.fingers.flat(), ...arm.thumb].entries())
       joint.quaternion.slerp(on.joints[i] as THREE.Quaternion, on.w)
+}
+
+/** Open the pointing fingers against the curl already in the hand. */
+export function pointHand(arm: Arm, point: number, thumb: number, count = 1) {
+  if (point > 0) {
+    for (const joints of arm.fingers.slice(0, count))
+      joints.forEach((joint, i) => {
+        // The fingers are slightly bent even in the pose they were made in.
+        joint.quaternion.slerp(
+          qStep.setFromAxisAngle(arm.curlAxis, (i === 2 ? -21 : -14) * RAD),
+          point,
+        )
+      })
+  }
+  if (thumb > 0)
+    arm.thumb.forEach((joint, i) => {
+      const out = (arm.side === 'r' ? 1 : -1) * (i === 0 ? 27 : 12)
+      joint.quaternion.slerp(qStep.setFromAxisAngle(arm.backAxis, out * RAD), thumb)
+    })
 }
 
 const turn = (bone: THREE.Object3D, pitch: number, yaw: number, roll: number) =>
@@ -405,7 +435,7 @@ function standOn(rig: Rig, pose: Pose) {
   }
 }
 
-export function applyPose(rig: Rig, pose: Pose): void {
+export function applyPose(rig: Rig, pose: Pose, raised?: Partial<Record<Side, number>>): void {
   const bone = (name: string) => must(rig.bones, name)
   turn(bone('pelvis'), pose.lean * 0.3, 0, 0)
   bone('pelvis').position.x = rig.seat.x + pose.shift
@@ -433,8 +463,8 @@ export function applyPose(rig: Rig, pose: Pose): void {
     pose.hy * 0.6,
     pose.hr * 0.6 - pose.tilt * 0.4,
   )
-  solveArm(rig, rig.arms.l, pose)
-  solveArm(rig, rig.arms.r, pose)
+  solveArm(rig, rig.arms.l, pose, undefined, raised?.l)
+  solveArm(rig, rig.arms.r, pose, undefined, raised?.r)
   const lid = THREE.MathUtils.clamp(pose.lid, -rig.restLid, 1)
   for (const side of ['l', 'r']) {
     turn(

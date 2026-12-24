@@ -39,6 +39,8 @@ const CHANNELS = [
   'plant', 'step',
   // How far in the chair is drawn from where chairs stand, in metres, so that the elbows have room to bend.
   'drawn',
+  // How far the hands are on work that was measured out for them, and are left exactly as they are put.
+  'sure',
   // How much of the hand's last opening or closing the little finger has still to do.
   'rf', 'lf',
   // The chest, from -1 empty to 1 full.
@@ -455,6 +457,9 @@ const SWEEP: Keys = [
   [1.6, {}],
 ]
 
+/** The flat of a hand along the felt with a pot in front of it goes where the pot goes. */
+const surely = (keys: Keys): Keys =>
+  keys.map(([t, pose], i) => [t, i === 0 || i === keys.length - 1 ? pose : { ...pose, sure: 1 }])
 const push = (side: number): Keys => [
   [0, {}],
   [0.35, { rx: side * 0.02, ry: 0.03, rz: 0.22, rp: 8, rc: 0.1, lean: 8, hp: 10, gp: 12 }],
@@ -544,9 +549,9 @@ const SHUFFLE: Keys = (() => {
 })()
 
 Object.assign(GESTURES, {
-  sweep: SWEEP,
-  pushL: push(-1),
-  pushR: push(1),
+  sweep: surely(SWEEP),
+  pushL: surely(push(-1)),
+  pushR: surely(push(1)),
   shuffle: SHUFFLE,
 })
 
@@ -792,7 +797,17 @@ export interface Look {
 
 const HANDS = /^(r|l)(x|y|z|p|w|r|c|g|h)$/
 /** Channels that say where a thing is, not how big a gesture is: never scaled. */
-const PROPS = new Set<Channel>(['peel', 'reach', 'hold', 'lift', 'near', 'tip', 'drum', 'roll'])
+const PROPS = new Set<Channel>([
+  'peel',
+  'reach',
+  'hold',
+  'lift',
+  'near',
+  'tip',
+  'drum',
+  'roll',
+  'sure',
+])
 
 /** How far behind the hands the rest of a body runs, in seconds: a back, then a neck. Nobody moves all at once. */
 const TRAIL: Partial<Record<Channel, number>> = {

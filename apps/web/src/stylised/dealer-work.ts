@@ -1165,6 +1165,138 @@ export function quicker(work: Work, pace: number): Work {
 }
 
 // ---------------------------------------------------------------------------------------------
+// What he does with a pack while nobody has asked him for a card.
+
+const ROUND = { hp: -3, gp: -2 } as const
+/** A long look round the table with his hands in his lap: one side of it and then the other. */
+export function surveying(): Work {
+  const still = new Track('r').rest(0).rest(3.1)
+  return {
+    length: 3.1,
+    r: still,
+    l: new Track('l').rest(0).rest(3.1),
+    body: [
+      [0, {}],
+      [0.55, { ...ROUND, hy: 26, gy: 10, twist: 3 }],
+      [1.15, { ...ROUND, hy: 20, gy: 6, twist: 3, smileR: 0.16 }],
+      [1.8, { ...ROUND, hy: -22, gy: -10, twist: -3, smileR: 0.2 }],
+      [2.45, { ...ROUND, hy: -26, gy: -7, twist: -3, smileR: 0.1 }],
+      [3.1, {}],
+    ],
+    pack: (_, out) => {
+      pile(out, 0, PACK, RESTS_AT)
+      return PACK
+    },
+  }
+}
+
+/** The other hand drawn back off the pack while this one is at it. */
+const makesWay = (l: Track, from: number, to: number) => {
+  const aside: V3 = [0.102, 0.03, -0.066]
+  const top: Frame = { p: within(RESTS_AT, [0, FULL, 0]), q: RESTS_AT.q }
+  l.rest(0)
+    .on(from, top, steadies, aside, 1)
+    .on(to, top, steadies, aside, 1)
+    .rest(to + 0.6)
+}
+
+/** The pack picked up a finger's breadth and let down on its stand twice, to have its edges true. */
+export function squaring(): Work {
+  const [r, l] = [new Track('r'), new Track('l')]
+  r.rest(0)
+    .on(0.52, RESTS_AT, carries, [-0.012, 0.05, 0], 1.4)
+    .on(0.72, RESTS_AT, carries)
+    .on(0.78, RESTS_AT, carries)
+    .on(0.96, RESTS_AT, carries, [0, 0.02, 0])
+    .on(1.1, RESTS_AT, carries)
+    .on(1.22, RESTS_AT, carries, [0, 0.011, 0])
+    .on(1.34, RESTS_AT, carries)
+    .on(1.5, RESTS_AT, carries, [-0.002, 0.004, 0], 0.4)
+    .on(1.72, RESTS_AT, carries, [-0.012, 0.05, 0], 1.3)
+    .rest(2.3)
+  makesWay(l, 0.34, 1.7)
+  return {
+    length: 3.7,
+    r,
+    l,
+    body: [
+      [0, {}],
+      [0.5, { lean: 2, hp: 9, gp: 9, hy: 7 }],
+      [1.3, { lean: 2, hp: 10, gp: 10, hy: 7, twist: 2 }],
+      // And up, to see whether anybody is ready.
+      [1.85, { ...ROUND, hy: -14, gy: -8 }],
+      [2.7, { ...ROUND, hy: 14, gy: 8, smileL: 0.14 }],
+      [3.7, {}],
+    ],
+    pack: (t, out) => {
+      pile(out, 0, PACK, t > 0.78 && t < 1.34 ? times(r.frame(t), uncarry) : RESTS_AT)
+      return PACK
+    },
+  }
+}
+
+/** A slow cut with the one hand: the top half set down in front, the rest on it, and home again. */
+export function cutting(): Work {
+  const [r, l] = [new Track('r'), new Track('l')]
+  const up = (PACK / 2) * THICK
+  const raised = (frame: Frame): Frame => ({ p: add(frame.p, [0, up, 0]), q: frame.q })
+  const front: Frame = { p: [0.032, ON, 0.652], q: facing(14) }
+  const mid = (k: number, lift: number): Frame => {
+    const { p, q } = between(RESTS_AT, front, k)
+    return { p: add(p, [0, lift, 0]), q }
+  }
+  r.rest(0)
+    .on(0.56, raised(RESTS_AT), carries, [-0.014, 0.045, 0], 1.4)
+    .on(0.78, raised(RESTS_AT), carries)
+    .on(0.86, raised(RESTS_AT), carries)
+    .on(1.14, mid(0.42, 0.036), carries)
+    .on(1.44, front, carries)
+    .on(1.52, front, carries)
+    .on(1.72, mid(0.18, 0.05), carries, [-0.01, 0, 0], 1.4)
+    .on(1.98, RESTS_AT, carries)
+    .on(2.06, RESTS_AT, carries)
+    .on(2.34, mid(0.45, 0.042), carries)
+    .on(2.68, raised(front), carries)
+    .on(2.76, raised(front), carries)
+    // Down round the whole of it, and squared as it is taken.
+    .on(2.92, front, carries, [-0.002, 0.004, 0], 0.5)
+    .on(3.04, front, carries)
+    .on(3.36, mid(0.5, 0.03), carries)
+    .on(3.7, RESTS_AT, carries)
+    .on(3.78, RESTS_AT, carries)
+    .on(3.98, RESTS_AT, carries, [-0.012, 0.048, 0], 1.3)
+    .rest(4.55)
+  makesWay(l, 0.36, 3.95)
+  return {
+    length: 4.6,
+    r,
+    l,
+    body: [
+      [0, {}],
+      [0.6, { lean: 3, hp: 9, gp: 9, hy: 6 }],
+      [1.3, { lean: 3, hp: 9, gp: 10, hy: 2, twist: 2 }],
+      // The second half of it he can do while he looks at somebody.
+      [1.95, { lean: 3, hp: 0, gp: -1, hy: -16, gy: -8, smileR: 0.12 }],
+      [2.6, { lean: 3, hp: 1, gp: 0, hy: -12, gy: -5, smileR: 0.2 }],
+      [3.1, { lean: 3, hp: 9, gp: 9, hy: 4 }],
+      [3.8, { lean: 2, hp: 7, gp: 7, hy: 7 }],
+      [4.6, {}],
+    ],
+    pack: (t, out) => {
+      const half = PACK / 2
+      const has = times(r.frame(t), uncarry)
+      if (t >= 3.04) pile(out, 0, PACK, t < 3.7 ? has : RESTS_AT)
+      else {
+        // The bottom cards are counted first: they are the ones that stay, and then the ones on top.
+        pile(out, 0, half, t < 2.06 ? RESTS_AT : t < 2.68 ? has : raised(front))
+        pile(out, half, PACK, t < 0.86 ? raised(RESTS_AT) : t < 1.44 ? has : front)
+      }
+      return PACK
+    },
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
 // One thing after another.
 
 /** How long one thing takes to run into the next. */
