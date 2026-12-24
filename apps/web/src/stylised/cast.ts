@@ -18,8 +18,11 @@ export const CAST_IDS = [
   'mei',
   'samira',
 ] as const
-/** Everybody in the carriage: the players, the conductor, and the viewer's own two builds. */
-export const EVERYONE = [...CAST_IDS, 'albin', 'avery', 'quinn'] as const
+/** The two players of the house. */
+export const HOUSE_IDS = ['nyx', 'midas'] as const
+/** Everybody in the carriage: the players, the conductor, the viewer's own two builds, and the two players of the
+ * house, who sit only in their own seats: see house.ts. */
+export const EVERYONE = [...CAST_IDS, 'albin', 'avery', 'quinn', ...HOUSE_IDS] as const
 export type StylisedId = (typeof EVERYONE)[number]
 
 /** What somebody has by them. A cigar lies in a dish where the glass would stand, and is taken up the same way. */
@@ -439,6 +442,51 @@ export const STYLISED_CAST: Readonly<Record<StylisedId, CastMember>> = {
       habitEvery: 15.6,
       blinkEvery: 4.8,
       breath: 4.9,
+    },
+  },
+  // How these two sit and move is a costume as well, and is the same whatever they have been dealt.
+  nyx: {
+    name: 'Nyx',
+    role: 'The player of the house',
+    asset: asset('nyx'),
+    drink: 'martini',
+    manner: {
+      seed: 19,
+      tempo: 0.95,
+      size: 0.5,
+      posture: { drawn: 0.02, lean: 2, hp: -1, hr: -2, smileR: 0.12, lx: -0.04, rx: 0.03, lw: 6 },
+      attitudes: ['clasped', 'aslant', 'covered'],
+      habits: ['drum', 'riffle', 'sip', 'riffle'],
+      habitEvery: 14.3,
+      blinkEvery: 6.1,
+      breath: 5.6,
+      stance: 'hip',
+    },
+  },
+  midas: {
+    name: 'Midas',
+    role: 'The player of the house',
+    asset: asset('midas'),
+    drink: 'tumbler',
+    manner: {
+      seed: 20,
+      tempo: 0.86,
+      size: 0.58,
+      posture: {
+        drawn: 0.055,
+        lean: -2,
+        hp: -2,
+        tight: 0.05,
+        lx: -0.04,
+        rx: 0.04,
+        rc: 0.12,
+        lc: 0.12,
+      },
+      attitudes: ['back', 'propped', 'clasped'],
+      habits: ['riffle', 'drum', 'sip', 'drum'],
+      habitEvery: 13.1,
+      blinkEvery: 5.2,
+      breath: 5.4,
     },
   },
   avery: { name: 'Avery', role: 'The viewer', asset: asset('avery'), manner: OWN },

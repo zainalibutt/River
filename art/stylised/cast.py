@@ -1,5 +1,6 @@
 """The house cast. Each entry is a person first and a set of numbers second."""
 
+from house import HOUSE
 from look import Look
 
 CAST = {
@@ -132,3 +133,5 @@ CAST = {
                   colours=dict(skin="dda27f", lips="b06a5c", hair="cfc9c0", jacket="14151c", lapel="5c1420", shirt="f1e6d2", glove="efe9dc", accent="d9a648",
                                trousers="101117", shoes="0d0b0f", metal="e0b25c", peak="17131a", eye="6a8c9c")),
 }
+
+CAST |= HOUSE

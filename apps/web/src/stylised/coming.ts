@@ -89,6 +89,8 @@ const GAITS: Partial<Record<StylisedId, Partial<Gait>>> = {
   lucia: { pace: 1.1, stride: 0.98, wide: 0.045, sway: 5, turn: 9, arms: 19, lean: 0, chin: 4 },
   anton: { pace: 0.99, sway: 1.8, turn: 5, arms: 10, lean: 0, chin: 4 },
   mei: { pace: 1.2, stride: 0.86, wide: 0.05, sway: 2.6, turn: 6, arms: 17, lean: 4, chin: -3 },
+  nyx: { pace: 1.0, wide: 0.035, sway: 4.4, turn: 8, arms: 10, lean: 1, chin: 2 },
+  midas: { pace: 0.94, wide: 0.09, sway: 2.4, turn: 5, arms: 11, lean: -0.5, chin: 4 },
   samira: { pace: 1.06, stride: 0.95, wide: 0.05, sway: 3.6, turn: 7, arms: 13, lean: 1, chin: 1 },
 } // biome-ignore format: a person a line
 export const gaitOf = (id: StylisedId): Gait => ({ ...SUIT, ...GAITS[id] })

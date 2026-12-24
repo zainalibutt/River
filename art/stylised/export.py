@@ -24,7 +24,7 @@ from person import hand_chain, hand_frame
 from wardrobe import layers
 
 # Smooth skin against faceted cloth and hair is the house style: flesh moves, tailoring is cut.
-FACETED = {"cloth", "hair", "satin", "leather"}
+FACETED = {"cloth", "hair", "satin", "leather", "plate", "tired", "worsted", "fine"}
 CLOTH_DETAIL = 0.36
 # What the game may colour on the viewer's own two builds: a number on every vertex that says which it is.
 TINTED = {"avery", "quinn"}
@@ -119,7 +119,7 @@ def export(name: str, folder: str) -> None:
         top /= top.sum(1, keepdims=True)
         quant = np.floor(top * 255 + 0.5).astype("i4")
         quant[:, 0] += 255 - quant.sum(1)
-        finish = part.finish if part is not None else {"lid": "skin", "lash": "hair", "glint": "glint", "spark": "glint"}.get(kind, "eye")
+        finish = part.finish if part is not None else {"lid": look.colours.get("lid", "skin"), "lash": "hair", "glint": "glint", "spark": "glint"}.get(kind, "eye")
         colour = np.tile(np.array(ob.data.materials[0].diffuse_color)[:3], (len(points), 1))
         if part is not None and part.paint is not None:
             colour = part.paint((points - info["head_origin"]) / info["head_scale"])

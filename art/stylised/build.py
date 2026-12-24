@@ -8,13 +8,16 @@ from mathutils import Matrix, Vector
 
 from field import surface
 from head import EYE, EYE_R, smooth
+from house import person
 from look import Look, lin
-from person import person
 
 FINISH = {"cloth": (0.86, 0), "skin": (0.62, 0), "hair": (0.92, 0), "leather": (0.38, 0), "metal": (0.28, 1),
-          "satin": (0.42, 0), "glass": (0.08, 0), "eye": (0.66, 0), "glint": (0.05, 0), "lip": (0.34, 0)}
+          "satin": (0.42, 0), "glass": (0.08, 0), "eye": (0.66, 0), "glint": (0.05, 0), "lip": (0.34, 0),
+          "tired": (0.93, 0), "worsted": (0.74, 0), "fine": (0.60, 0),
+          # And for the two players of the house alone: see house.py.
+          "sleek": (0.54, 0), "plate": (0.54, 0), "mask": (0.36, 0), "thread": (0.34, 0.5), "beaten": (0.30, 1), "gold": (0.20, 1), "gem": (0.10, 0)}
 
-COMMON = {"teeth": "f3ead8", "tongue": "a8444a", "freckles": "a8633f", "peak": "17131a"}
+COMMON = {"teeth": "f3ead8", "tongue": "a8444a", "freckles": "a8633f", "peak": "17131a", "paper": "e6d3a6", "string": "b08d57"}
 
 
 def linear(hex_colour: str) -> tuple[float, float, float, float]:
@@ -63,7 +66,7 @@ def build_person(look: Look, detail: float = 1.0, faceted: bool = False, at=(0, 
         if keep is not None and not keep(part.name):
             continue
         try:
-            points, quads = surface(part.field, part.low, part.high, part.step)
+            points, quads = part.mesh() if getattr(part, "mesh", None) else surface(part.field, part.low, part.high, part.step)
         except ValueError as error:
             raise ValueError(f"{look.name}.{part.name}: {error}") from error
         mat = material(f"{look.name}.{part.colour}.{part.finish}", look.colours.get(part.colour, COMMON.get(part.colour, "888888")), part.finish)

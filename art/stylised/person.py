@@ -175,6 +175,7 @@ class Part:
     paint: Callable | None = None
 
 
+SUITS = ("luggage", "commuter", "dining", "chairman", "lastword")
 BARE = (0.050, 0.041, 0.027)
 LOW, HIGH = (-0.60, -0.72, -0.06), (0.60, 0.40, 1.42)
 
@@ -331,7 +332,11 @@ def person(look: Look) -> tuple[dict, list[Part]]:
         return out
 
     o = look.outfit
-    if o in ("suit", "waistcoat", "tux"):
+    if o in SUITS:                 # cut and sewn by themselves, on the same body: see tailor.py
+        import tailor
+
+        parts = [part for part in parts if part.name != "trousers"] + tailor.trousers(o, look, j) + tailor.suit(o, look, j)
+    elif o in ("suit", "waistcoat", "tux"):
         shirt(0.05)
         if {"open", "plain", "roll", "headscarf"} & set(look.extras):
             pass
