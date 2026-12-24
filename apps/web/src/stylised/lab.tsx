@@ -35,6 +35,7 @@ import {
 import { NightTable } from './table'
 import type { Mood } from './train'
 import { Train } from './train'
+import { useTrainParts } from './train-outside'
 import { OWN } from './wardrobe'
 
 /**
@@ -42,7 +43,7 @@ import { OWN } from './wardrobe'
  * or dragged, and by the address bar, so a frame somebody is arguing about has a link:
  * ?mode=table|solo|engine&seats=6|7|9&t=12.5&view=seat&who=wren&gesture=bet&paused=1&clean=1
  * ?free=1 stands the camera where window.riverFilm says, for filming.
- * ?secret=4 has the lamp rung at four seconds.
+ * ?secret=4 has the lamp rung at four seconds, and ?tunnel=4 the train go under a hill at the same time.
  */
 
 /** ?seats=9 sets the carriage for a nine-seat table, ?room= picks the company; the written hand still plays six of them. */
@@ -243,6 +244,7 @@ export function StylisedLab() {
   const [shown, setShown] = useState(0)
   const clock = useRef<Clock>({ now: Number(query.get('t') ?? 0) })
   const clean = query.get('clean') === '1'
+  const train = useTrainParts(view === 'arrival')
   const [still, setStill] = useState(
     () =>
       query.get('still') === '1' ||
@@ -263,6 +265,7 @@ export function StylisedLab() {
     return () => window.clearInterval(timer)
   }, [])
 
+  const tunnel = query.get('tunnel') === null ? null : Number(query.get('tunnel'))
   const secret = query.get('secret') === null ? null : Number(query.get('secret'))
   // ?coming=in3@0.5,out4@20 : who comes in, who goes, and when; with &still=1 they only appear and fade.
   const comings = useMemo(() => comingsOf(query.get('coming')), [query])
@@ -348,7 +351,7 @@ export function StylisedLab() {
       >
         <Rail clock={clock} playing={playing} speed={speed} length={length} />
         {solo || !(view === 'live' || view === 'arrival' || doorway) ? <Aim shot={shot} /> : null}
-        {view === 'arrival' ? <Arrival at={() => clock.current.now} /> : null}
+        {train ? <Arrival at={() => clock.current.now} train={train} /> : null}
         {mode === 'table' && view === 'live' ? (
           <>
             <Filming hand={DEMO_HAND} clock={clock} still={still} mood={MOOD} />
@@ -386,6 +389,7 @@ export function StylisedLab() {
               clock={clock}
               mood={MOOD}
               secret={secret}
+              tunnel={tunnel}
               {...(still && comings ? { occupied: seated, watched: true, still } : { comings })}
             />
           )}

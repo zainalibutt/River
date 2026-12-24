@@ -48,7 +48,7 @@ void main() {`
 const AS_SEEN = 'gl_FragColor = sRGBTransferOETF( col / 41.0 );'
 
 /** Marks a target as holding a finished picture: the room is drawn into it as it is on the screen. */
-function finished(target: THREE.WebGLRenderTarget) {
+export function finished(target: THREE.WebGLRenderTarget) {
   target.texture.colorSpace = THREE.SRGBColorSpace
   ;(target as THREE.WebGLRenderTarget & { isXRRenderTarget?: boolean }).isXRRenderTarget = true
 }

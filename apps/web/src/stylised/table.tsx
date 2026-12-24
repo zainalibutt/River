@@ -44,6 +44,7 @@ import {
 } from './stage'
 import { Memory } from './told'
 import { type Mood, Train } from './train'
+import { Tunnel } from './tunnel-shown'
 import { warmthOf } from './turn-light'
 import { onWear, PLAIN, wardrobe } from './wardrobe'
 
@@ -237,7 +238,10 @@ export const NightTable = memo(function NightTable({
   watched = false,
   still = false,
   comings,
+  tunnel = null,
 }: {
+  /** When there is a tunnel besides the ones on the line, for a bench. */
+  tunnel?: number | null
   /** Whether anybody who takes a seat from now on is seen to come in, and still, whether they only appear. */
   watched?: boolean
   still?: boolean
@@ -298,6 +302,7 @@ export const NightTable = memo(function NightTable({
         />
       </group>
       <Cat acts={acts} now={clock} passing={secret === null ? null : secret + SEEN_AFTER} />
+      <Tunnel clock={clock} mood={mood} calm={calm} called={tunnel} quiet={secret} />
       <Secret clock={clock} mood={mood} start={secret} calm={calm} onCall={setSecret} />
       <TableManners clock={clock} acts={acts} places={present}>
         {present.map((place) =>
