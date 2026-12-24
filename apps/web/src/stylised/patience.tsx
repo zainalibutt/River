@@ -11,22 +11,22 @@ import { type RefObject, Suspense, useEffect, useMemo, useRef, useState } from '
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Character, type Clock, type Grip } from './character'
-import { type Beat, chance, type Keys, type Look, type Manner } from './motion'
+import { type Beat, type Channel, chance, type Keys, type Look, type Manner } from './motion'
 import { OWN } from './wardrobe'
 
 /** The middle of their table, and how high it is. */
-export const CORNER = { x: -2.38, z: -1.18, top: 0.795, r: 0.215 }
+export const CORNER = { x: -2.35, z: -1.2, top: 0.795, r: 0.215 }
 const AWAY = 0.42
 export const PLAYS = { x: CORNER.x, z: CORNER.z - AWAY, facing: 0 }
 /** Beside it and turned from it, toward the room. */
-export const READS = { x: -2.88, z: -1.3, facing: 0.22 }
+export const READS = { x: -2.82, z: -1.32, facing: 0.22 }
 
 /** One game, in seconds: a card at a time, the cheat, and the cards gathered in. */
-export const GAME = 84
-const EVERY = 5.1
-const LAID = 12
+export const GAME = 46
+const EVERY = 4.3
+const LAID = 6
 /** When he looks round, has the card up, is caught, and puts it back; and when it is all gathered in. */
-export const CHEAT = { looks: 63, takes: 65.2, raps: 67.4, back: 70.2, gathers: 77 } as const
+export const CHEAT = { looks: 26.6, takes: 29.4, raps: 31.8, back: 37, gathers: 42.4 } as const
 /** Seconds into laying a card: when it leaves the pack, and when it is down. */
 const [TAKEN, DOWN] = [0.62, 1.5]
 
@@ -56,18 +56,21 @@ const lay = (column: number): Keys => {
   ]
 }
 const [taking, giving] = [0.07 + CHEATED.from * 0.033, 0.07 + CHEATED.to * 0.033]
-/** Up with one that should have stayed where it was, and held there when he hears the rap. */
+const caught = CHEAT.raps - CHEAT.takes
+const put = CHEAT.back - CHEAT.takes
+/** Up with one that should have stayed where it was; and at the rap both hands go up, the card in one of them. */
 const cheat: Keys = [
   [0, {}],
-  [0.5, { rx: taking, ry: 0.01, rz: 0.04, rg: 0.4, lean: 3 }],
-  [0.9, { rx: taking, ry: -0.004, rz: 0.04, rg: 0.9, lean: 4, tight: 0.4 }],
-  [1.7, { rx: giving, ry: 0.045, rz: 0.04, rg: 0.9, lean: 4, tight: 0.5 }],
-  [CHEAT.raps - CHEAT.takes + 0.12, { rx: giving, ry: 0.04, rz: 0.04, rg: 0.9, lean: 4, tight: 0.5 }],
-  [CHEAT.raps - CHEAT.takes + 0.3, { rx: giving, ry: 0.06, rz: 0.03, rg: 0.9, lean: -1, shrug: 6, browUpL: 0.8, browUpR: 0.8 }],
-  [CHEAT.back - CHEAT.takes - 0.6, { rx: giving, ry: 0.06, rz: 0.03, rg: 0.9, lean: -1, shrug: 4, browUpL: 0.6, browUpR: 0.6 }],
-  [CHEAT.back - CHEAT.takes, { rx: taking, ry: 0, rz: 0.04, rg: 0.8, lean: 2, shrug: -3, frown: 0.4 }],
-  [CHEAT.back - CHEAT.takes + 0.4, { rx: taking, ry: 0.03, rz: 0.03, rg: 0.1, shrug: -3, frown: 0.4 }],
-  [CHEAT.back - CHEAT.takes + 1.5, {}],
+  [0.5, { rx: taking, ry: 0.01, rz: 0.04, rg: 0.4, lean: 5 }],
+  [0.9, { rx: taking, ry: -0.004, rz: 0.04, rg: 0.9, lean: 7, tight: 0.4 }],
+  [1.7, { rx: giving, ry: 0.06, rz: 0.04, rg: 0.9, lean: 7, tight: 0.5 }],
+  [caught + 0.12, { rx: giving, ry: 0.05, rz: 0.04, rg: 0.9, lean: 7, tight: 0.5 }],
+  [caught + 0.4, { rx: 0.05, ry: 0.25, rz: 0.03, rp: -46, rg: 0.9, lx: 0.15, ly: 0.25, lz: 0.06, lp: -46, lc: 0.05, lean: -5, shrug: 9, browUpL: 1, browUpR: 1, open: 0.25 }],
+  [put - 2, { rx: 0.04, ry: 0.23, rz: 0.03, rp: -46, rg: 0.9, lx: 0.14, ly: 0.23, lz: 0.06, lp: -46, lc: 0.05, lean: -5, shrug: 7, browUpL: 0.8, browUpR: 0.8, hr: 6 }],
+  [put - 1.1, { rx: 0.03, ry: 0.13, rz: 0.05, rg: 0.9, lean: 0, shrug: -3, frown: 0.5 }],
+  [put, { rx: taking, ry: 0, rz: 0.04, rg: 0.8, lean: 4, shrug: -4, frown: 0.6, hp: 8 }],
+  [put + 0.4, { rx: taking, ry: 0.03, rz: 0.03, rg: 0.1, shrug: -4, frown: 0.5 }],
+  [put + 1.5, {}],
 ] // biome-ignore format: one key a line reads as a timeline
 const gather: Keys = [
   [0, {}],
@@ -75,15 +78,19 @@ const gather: Keys = [
   [1.7, { rx: 0.02, ry: 0.005, rz: 0.04, rw: 20, rc: 0.2, lean: 2, hp: 5 }],
   [2.6, {}],
 ]
-/** Two raps with the hand nearer to him. The book does not move, and nor do her eyes. */
+/** Two raps with the hand nearer to him, and a finger shaken at him. The book does not move, and nor do her eyes. */
 const rap: Keys = [
   [0, {}],
   [0.3, { lx: 0.2, ly: 0.03, lz: 0, lc: 0.8, lg: 0 }],
   [0.42, { lx: 0.23, ly: -0.075, lz: 0.01, lc: 0.85, lg: 0 }],
   [0.58, { lx: 0.23, ly: 0, lz: 0.01, lc: 0.85, lg: 0 }],
   [0.7, { lx: 0.23, ly: -0.075, lz: 0.01, lc: 0.85, lg: 0 }],
-  [1.1, { lx: 0.16, ly: 0.02, lz: 0.02, lc: 0.5 }],
-  [1.6, {}],
+  [1.2, { lx: 0.2, ly: 0.2, lz: 0.05, lc: 0.85, lp: -60, lg: 0 }],
+  ...[0, 1, 2, 3, 4].map((n): [number, Partial<Record<Channel, number>>] => [
+    1.5 + n * 0.26,
+    { lx: n % 2 ? 0.16 : 0.25, ly: 0.2, lz: 0.05, lc: 0.85, lp: -60, lw: n % 2 ? 18 : -18 },
+  ]),
+  [3.4, {}],
 ]
 const turnPage: Keys = [
   [0, {}],
@@ -119,10 +126,10 @@ export function gameAt(game: number): { his: Part; hers: Part } {
   const at = (t: number) => from + t
   his.looks.push(
     { at: at(CHEAT.looks), yaw: -58, pitch: 4 },
-    { at: at(CHEAT.looks + 1.3), yaw: 26, pitch: 2 },
+    { at: at(CHEAT.looks + 1.4), yaw: 42, pitch: 2 },
     { at: at(CHEAT.takes - 0.1), yaw: 8, pitch: 30 },
     { at: at(CHEAT.raps + 0.6), yaw: -62, pitch: 2 },
-    { at: at(CHEAT.back - 0.8), yaw: 6, pitch: 30 },
+    { at: at(CHEAT.back - 1.2), yaw: 6, pitch: 30 },
   )
   his.beats.push({ at: at(CHEAT.takes), gesture: 'nod', keys: cheat })
   his.beats.push({ at: at(CHEAT.gathers), gesture: 'nod', keys: gather })
@@ -269,7 +276,8 @@ function Game({ clock, grip }: { clock: RefObject<Clock>; grip: Grip }) {
         x = from.x + (grip.pinch.x - from.x) * held
         z = from.z + (grip.pinch.z + 0.012 - from.z) * held
         y += Math.max(0, grip.pinch.y - 0.006 - y) * held
-        tip = 0.35 * held
+        // Held up beside him it shows its face to the room.
+        tip = (0.35 + 1.1 * ease((grip.pinch.y - CORNER.top - 0.08) / 0.15)) * held
       }
       x += (pack.x - x) * swept
       z += (pack.z - z) * swept

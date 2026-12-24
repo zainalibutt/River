@@ -143,16 +143,21 @@ const CUPS: Readonly<Record<number, readonly number[]>> = {
 
 /**
  * Where a cigar has been left burning on the rail: the angle round the table from its right-hand
- * end, in degrees, the viewer's own side being 180 to 360. These are the two gaps that hold nobody's
- * drink, by the viewer's right hand and the conductor's, and no arm comes near either at any size.
+ * end, in degrees, the viewer's own side being 180 to 360. This and CATS are the two gaps that hold
+ * nobody's drink, by the viewer's right hand and the conductor's, and no arm comes near either at any size.
  */
-const ASHES = [286, 106]
+const ASHES = [286]
+/** The other is the cat's, when he comes to the table. */
+const CATS = 106
 
 /** Every cigar at the table as it is set now: on the crest of the rail, the lit end inward. */
-export function ashAt(): { at: Spot; turn: number }[] {
+export const ashAt = (): { at: Spot; turn: number }[] => crestAt(ASHES)
+export const catAt = (): Spot => crestAt([CATS])[0]?.at ?? [0, RAIL.top, -TABLE.rz]
+
+function crestAt(angles: readonly number[]): { at: Spot; turn: number }[] {
   const { rx, rz } = LAYOUT.table
   const crest = 0.42 - (RAIL.near + RAIL.far) / 2
-  return ASHES.map((degrees) => {
+  return angles.map((degrees) => {
     const a = (degrees * Math.PI) / 180
     const [ex, ez] = [Math.cos(a) * rx, -Math.sin(a) * rz]
     const [nx, nz] = [ex / rx ** 2, ez / rz ** 2]

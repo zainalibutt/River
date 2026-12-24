@@ -44,14 +44,27 @@ export function catCues(acts: readonly Act[], seed = 37) {
 const QUIET = catCues([])
 type Cues = ReturnType<typeof catCues>
 
-const WALK = 34
+/** When in his round he goes along the sill, to the end nearest his place at the table. */
+const WALK = 3
+/** At the table: when he jumps down to it, and when he goes back. */
+const TABLE = [
+  { from: 7.4, to: 33 },
+  { from: 104, to: 141 },
+] as const
+const LEAP = 0.62
+/** Which way he faces: along the sill, over the table at the viewer, and out of the window. */
+const [ALONG, OVER, OUT] = [-Math.PI / 2, 0.14, -Math.PI] as const
 function resting() {
   return {
     bar: false,
     visible: true,
     along: 0,
-    /** When in his round he goes along the sill. */
-    walks: WALK,
+    /** How far he has come from the sill to the table, how high he is on the way, and which way he faces. */
+    table: 0,
+    hop: 0,
+    heading: ALONG as number,
+    /** When he went to the table, and when he leaves it or left it. */
+    trips: TABLE.map(({ from, to }) => ({ from: from as number, to: to as number })),
     drop: 0,
     out: 0,
     landed: NEVER,
@@ -75,6 +88,9 @@ function resting() {
     turned: 0,
     rear: 0,
     bat: [0, 0] as [number, number],
+    /** Each front paw out to his cork, and where that has got to: to a side, and up. */
+    dab: [0, 0] as [number, number],
+    cork: { x: 0, up: 0, over: 0 },
     /** Front down and back up, after a rest. */
     stretch: 0,
     /** The paw that is out to somebody's glass, and the glass: how far it has gone, and for how long it has been falling. */
@@ -89,7 +105,7 @@ export type CatPose = ReturnType<typeof resting>
 const STRIDE = 0.17
 const STEP = STRIDE / 0.3
 const STEPS = 4
-const VISIT = 300
+const VISIT = 232
 
 /** Hind, fore, then the other side. Only a lifted paw goes on to the next mark. */
 function cross(p: CatPose, seconds: number) {
@@ -122,24 +138,30 @@ function visit(p: CatPose, t: number, cues: Cues, passing: number) {
   const n = Math.max(0, Math.floor(t / VISIT))
   const start = n * VISIT
   const s = t - start
-  let walkAt = WALK
+  const [one, two] = p.trips
+  if (!one || !two) return 0
+  one.to = TABLE[0].to
+  two.from = TABLE[1].from
   let off = 144 + 8 * chance(cues.seed, n)
-  let down = 244
+  let down = 200
   // A held paw has to come down before he can set off.
   for (let i = 0; i < cues.stops.length; i++) {
     const stop = cues.stops[i]
     if (!stop || stop.at > t || stop.at < start || washing(stop.at) <= 0.5) continue
     const at = stop.at - start
     const free = stop.until - start + 1.6
-    if (at < WALK) walkAt = Math.max(walkAt, free)
+    if (at < one.to) one.to = Math.max(one.to, free)
+    if (at < two.from) two.from = Math.max(two.from, free)
     if (at < off) off = Math.max(off, free + 4)
     else if (at < down) down = Math.max(down, free)
   }
-  const bar = off + 22 + 16 * chance(cues.seed + 1, n)
-  const home = down + 22 + 16 * chance(cues.seed + 2, n)
+  two.to = off - 3
+  const bar = off + 8 + 6 * chance(cues.seed + 1, n)
+  const home = down + 8 + 6 * chance(cues.seed + 2, n)
   const warning = passing - 4 - start
+  const alone = n > 0 && lastAt(cues.heard, t) === 0
   const stay =
-    (n > 0 && lastAt(cues.heard, t) === 0) ||
+    alone ||
     (warning >= off - 14 && warning <= bar + 1) ||
     (warning >= down - 14 && warning <= home + 1)
   p.bar = !stay && s > off + 1 && s < down + 1
@@ -152,10 +174,29 @@ function visit(p: CatPose, t: number, cues: Cues, passing: number) {
   p.visible = air < 0.64
   p.out = (p.bar ? 0.34 : 0.16) * ease(air / 0.24)
   p.drop = p.visible ? air * (0.94 - 4.7 * air) : -1.3
-  p.walks = walkAt
-  const walk = !stay && s < down ? s - walkAt : -1
+  // In a quiet carriage he keeps to the sill; once along it he is at that end until he goes to the bar.
+  const walk = !alone && s < Math.max(down, bar) ? s - WALK : -1
   cross(p, walk)
+  let leaping = 0
+  p.table = 0
+  p.hop = 0
+  p.heading = ALONG
+  for (const { from, to } of p.trips) {
+    if (alone || to - from < 14 || s < from - 1 || s > to + 2) continue
+    const [there, back] = [s - from, s - to].map((x) => Math.max(0, Math.min(1, x / LEAP)))
+    if (there === undefined || back === undefined) continue
+    p.table = there - back
+    p.hop = 4 * (0.3 * there * (1 - there) + 0.26 * back * (1 - back))
+    p.heading = mix(ALONG, OVER, ease((s - from + 0.5) / 0.8))
+    p.heading = mix(p.heading, OUT, ease((s - to + 0.75) / 0.8))
+    p.heading = mix(p.heading, ALONG, ease((s - to - LEAP) / 0.7))
+    leaping = Math.max(
+      between(s, from - 0.7, from - 0.15, from + LEAP + 0.1, from + LEAP + 0.7),
+      between(s, to - 0.95, to - 0.4, to + LEAP + 0.5, to + LEAP + 1.2),
+    )
+  }
   return Math.max(
+    leaping,
     between(walk, -0.85, -0.08, STEPS * STEP + 0.08, STEPS * STEP + 0.86),
     ease(air * 8),
   )
@@ -167,7 +208,15 @@ const [SNOW, STRETCH, GLASS] = [42, 67.6, 72 + 20]
 const TAPS = [1.4, 3.1, 6.6] as const
 const PUSHED = [0.35, 0.72, 1] as const
 /** When somebody has stood it up again: while he is at the bar. */
-const RIGHTED = 225
+const RIGHTED = 190
+/**
+ * His cork: when a game with it starts after he has come to the table, each pat of it and with which
+ * paw, when he has it in the air and off which, and when he looks to see who was watching.
+ */
+const GAMES = [13.6, 5] as const
+const PATS = [1, 1.62, 2.1, 2.9, 3.3] as const
+const TOSSED = [4.6, 5.24] as const
+const [SMUG, GAME] = [6.3, 8.4]
 
 interface Bother {
   at: number
@@ -175,6 +224,8 @@ interface Bother {
 }
 /** What he does for his own amusement, when nothing better has come along by then; if it does, he leaves off. */
 function plays(p: CatPose, s: number, bothers: readonly Bother[], seed: number) {
+  p.dab = [0, 0]
+  p.cork = { x: 0, up: 0, over: 0 }
   /** When something first takes him from what he would be at from here to there. */
   const cut = (from: number, to: number) => {
     let first = Infinity
@@ -213,17 +264,42 @@ function plays(p: CatPose, s: number, bothers: readonly Bother[], seed: number) 
   if (then > over) p.fell = s - over
   if (s > RIGHTED) [p.pushed, p.fell] = [0, NEVER]
   const minding = going(GLASS, 9.4)
+  let daring = between(then, GLASS + 4, GLASS + 4.3, GLASS + 6, GLASS + 6.3) * left(until)
+  let corking = 0
+  for (const [i, trip] of p.trips.entries()) {
+    const from = trip.from + (GAMES[i] ?? 0)
+    if (s < from || s > trip.to) continue
+    const [ended, k] = [cut(from, from + GAME), going(from, GAME)]
+    const now = Math.min(s, ended) - from
+    corking = k
+    for (const [n, pat] of PATS.entries()) {
+      const side = n % 2 === 0 ? 1 : 0
+      p.dab[side] = Math.max(p.dab[side], k * between(now, pat - 0.2, pat, pat + 0.08, pat + 0.4))
+      const to = n === PATS.length - 1 ? 0 : side ? -1 : 1
+      p.cork.x = mix(p.cork.x, to, 1 - (1 - ease((now - pat + 0.03) / 0.9)) ** 2)
+    }
+    for (const [n, toss] of TOSSED.entries()) {
+      const air = Math.max(0, Math.min(1, (now - toss) / 0.64))
+      p.cork.up += 4 * air * (1 - air)
+      p.cork.over += air * (n ? -2 : 1.5)
+      const both = k * between(now, toss - 0.16, toss, toss + 0.1, toss + 0.34)
+      p.bat = [Math.max(p.bat[0], both), Math.max(p.bat[1], both)]
+    }
+    p.rear = Math.max(p.rear, 0.6 * k * between(now, 4.15, 4.6, 5.8, 6.3))
+    daring = Math.max(daring, k * between(now, SMUG, SMUG + 0.3, GAME - 0.6, GAME - 0.2))
+  }
   return {
     minding,
+    corking,
     /** Straight at whoever is watching, with a paw on it. */
-    daring: between(then, GLASS + 4, GLASS + 4.3, GLASS + 6, GLASS + 6.3) * left(until),
-    playing: Math.max(p.stretch, p.turned, minding),
+    daring,
+    playing: Math.max(p.stretch, p.turned, minding, corking),
   }
 }
 
 const washing = (t: number) => {
   const s = t % VISIT
-  return s >= 144 && s < 216 ? 0 : between(s % 72, 9, 10, 19, 20)
+  return s >= 144 ? 0 : between(s % 72, 9, 10, 19, 20)
 }
 
 /** Seconds on the table clock. A bench needs only catPose(t). The carriage lends him the same pose each frame. */
@@ -252,9 +328,10 @@ export function catPose(
   const bothers: Bother[] = stops.map((s) => ({ at: s.at - began, until: s.until - began + 1 }))
   for (const at of busts) bothers.push({ at: at - began, until: at - began + 4 })
   if (passing !== null) bothers.push({ at: passing - began - 4, until: passing - began + 13 })
-  // He has to have got to that end of the sill for the glass.
-  if (p.walks > WALK) bothers.push({ at: Math.min(p.walks - 1, GLASS), until: p.walks + 3.6 })
-  const { minding, daring, playing } = plays(p, round, bothers, seed)
+  // What there is to do on the sill waits until he is back on it.
+  const kept = p.trips[0]?.to ?? 0
+  if (kept > TABLE[0].to) bothers.push({ at: TABLE[0].to, until: kept + 2 })
+  const { minding, corking, daring, playing } = plays(p, round, bothers, seed)
   p.viewer = Math.max(between(t - clicked, 0, 0.16, 1.32, 1.5), daring)
   let away = 0
   for (let i = busts.length - 1; i >= 0; i--) {
@@ -275,7 +352,7 @@ export function catPose(
     const look = between(age, 0.21, 0.57, 1.5, 2.4)
     if (look > listen) {
       listen = look
-      turn = Math.atan2(hit.pan * 2 - p.along, 1.9)
+      turn = Math.atan2(hit.pan * 2 - mix(p.along, -0.35, p.table), mix(1.9, 1.1, p.table))
     }
   }
   p.held = 0
@@ -289,7 +366,7 @@ export function catPose(
     break
   }
   const awake = Math.max(p.viewer, p.window, away, listen, p.held, moving, playing)
-  p.back = ease((quiet - 598) / 2) * (1 - awake)
+  p.back = ease((quiet - 598) / 2) * (1 - awake) * (1 - p.table)
   p.stand = Math.max(
     moving,
     p.window,
@@ -298,8 +375,9 @@ export function catPose(
   )
   p.loaf =
     Math.max(between(s, 22, 23.6, 28, 30), between(s, 43, 45, 67, 69), p.back) *
-    (1 - Math.max(p.stand, p.held, playing))
-  p.sleep = Math.max(between(s, 49, 51, 63, 66), p.back) * (1 - awake)
+    (1 - Math.max(p.stand, p.held, playing)) *
+    (1 - p.table)
+  p.sleep = Math.max(between(s, 49, 51, 63, 66), p.back) * (1 - awake) * (1 - p.table)
   p.wash = Math.max(washing(t), p.held) * (1 - Math.max(p.stand, p.back))
   p.sit = 1 - p.loaf - p.stand
   p.lick = p.wash * (1 - awake) * (0.5 + 0.5 * Math.cos((TAU * t) / 0.79))
@@ -316,9 +394,16 @@ export function catPose(
   )
   const idle = 1.08 + 0.16 * Math.sin(t * 0.74 + seed) - 0.83 * moving
   const wash = p.wash * (1 - Math.max(p.held, listen))
-  p.yaw = mix(mix(idle, 0.54, wash), p.bar ? 0.26 : Math.PI / 2 + turn, listen)
-  p.yaw = mix(p.yaw, -0.36, away)
-  p.yaw = mix(p.yaw, (p.bar ? -0.42 : -0.81) - 0.85 * ease((since + 4) / 12), p.window)
+  // On the sill he has the room to one side of him, and at the table all of it before him.
+  const about = 0.62 * Math.sin(t * 0.53 + seed) + 0.2 * Math.sin(t * 1.31)
+  const [here, room] = [mix(idle, about * (1 - moving), p.table), (Math.PI / 2) * (1 - p.table)]
+  p.yaw = mix(mix(here, mix(0.54, 0.2, p.table), wash), p.bar ? 0.26 : room + turn, listen)
+  p.yaw = mix(p.yaw, mix(-0.36, -1.1, p.table), away)
+  p.yaw = mix(
+    p.yaw,
+    (p.bar ? -0.42 : -0.81) - 0.85 * ease((since + 4) / 12) + 0.4 * p.table,
+    p.window,
+  )
   p.pitch = mix(-0.09 + wash * (0.6 + 0.32 * p.lick) + 0.35 * p.sleep, 0.23, listen)
   p.pitch = mix(p.pitch, -0.18, Math.max(away, p.window))
   p.ear *= 1 - p.window
@@ -328,5 +413,8 @@ export function catPose(
   p.yaw = mix(p.yaw, 0.42, minding)
   p.pitch = mix(p.pitch, p.fell > 0 ? 0.75 : 0.5, minding)
   p.pitch = mix(p.pitch, -0.3, p.stretch)
+  // Down at the cork from side to side, and up after it.
+  p.yaw = mix(p.yaw, 0.34 * p.cork.x, corking)
+  p.pitch = mix(p.pitch, 0.5 - 0.95 * p.cork.up, corking)
   return p
 }

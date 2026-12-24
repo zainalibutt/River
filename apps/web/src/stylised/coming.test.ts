@@ -27,6 +27,7 @@ import { cutShort } from './coming-table'
 import { feetAt, movingAt, planted, walkBody, walkPose } from './coming-walk'
 import { chair } from './director'
 import { chance, dry, GESTURES, poseAt } from './motion'
+import { CORNER, PLAYS, READS } from './patience'
 import { holeAt } from './pieces'
 import { applyPose, createRig, FELT, type Rig } from './rig'
 import {
@@ -170,6 +171,8 @@ describe('getting there', () => {
     { x: 2.16, z: -1.5 },
     { x: 2.3, z: -0.5 },
   ]
+  /** The two in the corner, and their table. */
+  const QUIET = [PLAYS, READS, CORNER]
   it('goes round the table, everybody at it and everybody else on their feet', () => {
     each((walk, walks, name) => {
       const { way } = walk
@@ -180,7 +183,7 @@ describe('getting there', () => {
         expect(z, where).toBeGreaterThan(-1.95 + 0.2)
         if (Math.abs(x) > WALL - 0.2 && Math.abs(x) < WALL + 0.1)
           expect(Math.abs(z - DOORS[way.door]), where).toBeLessThan(0.18)
-        for (const other of [...SEATS, HERO_AT, DEALER, ...BAR])
+        for (const other of [...SEATS, HERO_AT, DEALER, ...BAR, ...QUIET])
           if (other !== SEATS[walk.place])
             expect(Math.hypot(x - other.x, z - other.z), `${where} by ${other.x},${other.z}`).toBeGreaterThan(TOUCHES) // biome-ignore format: one question
         for (const other of walks) {

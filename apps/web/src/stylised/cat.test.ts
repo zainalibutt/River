@@ -27,7 +27,7 @@ describe('Porter', () => {
   it('sits, washes, tucks his feet under, stands and sleeps', () => {
     expect(catPose(1).sit).toBe(1)
     expect(catPose(12).wash).toBe(1)
-    expect(catPose(25).loaf).toBe(1)
+    expect(catPose(66).loaf).toBe(1)
     expect(catPose(33).stand).toBe(1)
     expect(catPose(56).sleep).toBe(1)
     expect(catPose(600).back).toBe(1)
@@ -85,7 +85,7 @@ describe('Porter', () => {
   })
 
   it('picks up the train four seconds before the passing, even out of a sleep', () => {
-    for (const at of [9, 17, 57, 161, 210, 271]) {
+    for (const at of [14, 17, 57, 161, 210, 271]) {
       const see = (t: number) => catPose(t, undefined, at)
       expect(see(at - 4.001).window).toBe(0)
       expect(see(at - 3.999).window).toBeGreaterThan(0)
@@ -97,7 +97,7 @@ describe('Porter', () => {
     }
   })
 
-  it('jumps clear, spends twenty to forty seconds out of sight, then jumps up at the other end', () => {
+  it('jumps clear, spends a few seconds out of sight, then jumps up at the other end', () => {
     let was = catPose(0)
     let left = 0
     let crossings = 0
@@ -112,13 +112,44 @@ describe('Porter', () => {
         expect(p.visible || was.visible).toBe(false)
       }
       if (!was.visible && p.visible) {
-        expect(t - left).toBeGreaterThanOrEqual(20)
-        expect(t - left).toBeLessThanOrEqual(40)
+        expect(t - left).toBeGreaterThanOrEqual(6)
+        expect(t - left).toBeLessThanOrEqual(16)
         expect(p.drop).toBeLessThan(-0.95)
       }
       was = p
     }
     expect(crossings).toBe(2)
+  })
+
+  it('comes down to the table, plays with his cork and goes back, and never by way of anybody', () => {
+    const at = (t: number) => catPose(t)
+    expect(at(12).table).toBe(1)
+    expect(at(40).table).toBe(0)
+    expect(at(120).table).toBe(1)
+    expect(
+      Math.max(...Array.from({ length: 80 }, (_, i) => at(21 + i / 10).cork.up)),
+    ).toBeGreaterThan(0.98)
+    expect(at(29.4).cork).toMatchObject({ x: 0 })
+    expect(at(28).viewer).toBe(1)
+    let was = at(0)
+    for (let t = 0; t < 700; t += 1 / 60) {
+      const p = at(t)
+      // Only from the end of the sill that his place is at.
+      if (p.table > 0 && p.table < 1) expect(p.along).toBeCloseTo(-0.27, 6)
+      if (p.table > 0) expect([p.bar, p.loaf, p.sleep, p.turned]).toEqual([false, 0, 0, 0])
+      for (const k of ['table', 'hop', 'heading', 'rear'] as const)
+        expect(Math.abs(p[k] - was[k])).toBeLessThan(0.25)
+      was = p
+    }
+  })
+
+  it('stays at the table with a paw up for as long as the all-in lasts', () => {
+    const cues = catCues([
+      { kind: 'allin', at: 12, seat: 1, amount: 300 },
+      { kind: 'win', at: 50, big: false, seat: 1 },
+    ])
+    for (let t = 13; t < 50; t += 0.5) expect(catPose(t, cues)).toMatchObject({ table: 1, held: 1 })
+    expect(catPose(56, cues).table).toBe(0)
   })
 
   it('bats at the snow, stretches, and pushes a glass off the sill in three taps', () => {
@@ -134,7 +165,7 @@ describe('Porter', () => {
     expect(was).toBe(1)
     expect(catPose(97.5).viewer).toBe(1)
     expect(catPose(98.9).fell).toBeGreaterThan(0)
-    expect(catPose(226).fell).toBeLessThan(0)
+    expect(catPose(191).fell).toBeLessThan(0)
     // An all-in at the second tap leaves the glass where it is.
     const cues = catCues([
       { kind: 'allin', at: 95, seat: 1, amount: 300 },
@@ -177,7 +208,7 @@ describe('Porter', () => {
     const planted = [false, false, false, false]
     const beats: number[] = []
     for (let n = -24; n <= 4 * 240 + 24; n++) {
-      const p = catPose(34 + (n * step) / 240)
+      const p = catPose(3 + (n * step) / 240)
       draw(p)
       mesh.updateMatrixWorld(true)
       if (n >= 0 && n <= 960) expect(mesh.position.x).toBeCloseTo(0.41 - (0.17 * n) / 240, 10)

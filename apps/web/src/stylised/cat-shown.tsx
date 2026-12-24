@@ -12,7 +12,7 @@ import { type CatPose, catCues, catPose } from './cat'
 import type { Clock } from './character'
 import { facet } from './fitting-extras'
 import { FACE, FACE_LIGHT, LAMP } from './light'
-import type { Act } from './stage'
+import { type Act, catAt } from './stage'
 
 const COAT = '#1b1a1f'
 const SHIRT = '#fff0d2'
@@ -225,9 +225,12 @@ function fur() {
 }
 
 let shared: THREE.BufferGeometry | undefined
+const place = new THREE.Vector3()
 const walnut = new THREE.BoxGeometry(1.59, 0.027, 0.11)
 const ledge = new THREE.MeshStandardMaterial({ color: '#663b25', roughness: 0.56 })
 const cloth = fur()
+/** He is measured in centimetres, and then made this much of a cat. */
+const SIZE = 1.4
 const HEIGHT = SILL + 0.024
 const EDGE = FAR + 0.068
 
@@ -266,15 +269,37 @@ function glassOf() {
   const put = (p: CatPose) => {
     const gone = Math.max(0, p.fell)
     glass.visible = gone < 0.5
-    const out = GLASS_AT.x + p.pushed * GLASS_AT.over
+    const out = (GLASS_AT.x + p.pushed * GLASS_AT.over) * SIZE
     glass.position.set(
-      -0.27 - GLASS_AT.z * 0.01,
+      -0.27 - GLASS_AT.z * SIZE * 0.01,
       HEIGHT - 4.9 * gone * gone,
       EDGE + out * 0.01 + 0.34 * gone,
     )
     glass.rotation.set(gone * 7, 0, 0)
   }
   return { glass, put }
+}
+
+/** His cork lies before him on the rail; how far a pat sends it, and how high he has it in the air. */
+const CORK = { r: 0.0125, long: 0.036, out: 0.055, far: 0.062, high: 0.27 }
+const bung = new THREE.CylinderGeometry(CORK.r, CORK.r * 1.14, CORK.long, 14).rotateX(Math.PI / 2)
+const bark = new THREE.MeshStandardMaterial({ color: '#d9a566', roughness: 0.9 })
+/** How far behind the crest of the rail the middle of him is. */
+const BEHIND = 0.085
+
+function corkOf() {
+  const cork = new THREE.Mesh(bung, bark)
+  const put = (p: CatPose) => {
+    const [x, y, z] = catAt()
+    const { up, over } = p.cork
+    cork.position.set(
+      x + p.cork.x * CORK.far,
+      y + CORK.r + up * CORK.high,
+      z + CORK.out - 0.02 * up,
+    )
+    cork.rotation.set(over * Math.PI * 2, 0.5 + over, (-p.cork.x * CORK.far) / CORK.r)
+  }
+  return { cork, put }
 }
 
 export function porter() {
@@ -284,7 +309,7 @@ export function porter() {
   for (let i = 0; i < parents.length; i++) (bones[part(parents, i)] ?? mesh).add(part(bones, i))
   mesh.bind(new THREE.Skeleton(bones))
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 10, 0), 46)
-  mesh.scale.setScalar(0.01)
+  mesh.scale.setScalar(0.01 * SIZE)
   const face = part(bones, head)
   const collar = part(bones, neck)
   const front = part(bones, bib)
@@ -294,12 +319,17 @@ export function porter() {
     const { stand, loaf, sit, back, breath, wash, lick } = p
     const roll = back * 3.04
     const [rear, down] = [p.rear, p.stretch]
-    mesh.rotation.set(0, p.bar ? -1.86 : (-Math.PI / 2) * (1 + p.turned), roll, 'YXZ')
+    mesh.rotation.set(0, p.bar ? -1.86 : p.heading - (Math.PI / 2) * p.turned, roll, 'YXZ')
     mesh.position.set(
       p.bar ? HALF - 0.43 - p.out : p.along,
-      (p.bar ? BAR.top : HEIGHT) + p.drop + 0.065 * (1 - Math.cos(roll)),
-      p.bar ? -0.39 : EDGE + p.out + 0.039 * p.turned + 0.064 * Math.sin(roll),
+      (p.bar ? BAR.top : HEIGHT) + p.drop + 0.065 * SIZE * (1 - Math.cos(roll)),
+      p.bar ? -0.39 : EDGE + p.out + (0.039 * p.turned + 0.064 * Math.sin(roll)) * SIZE,
     )
+    if (p.table > 0) {
+      const [x, y, z] = catAt()
+      mesh.position.lerp(place.set(x, y, z - BEHIND), p.table)
+      mesh.position.y += p.hop
+    }
 
     const hip = 5.96 + stand * 5.69 - loaf * 0.35
     const shoulder = 12.75 - loaf * 6.9 - stand * 0.64 + breath * 0.21 + rear * 7.6 - down * 6.2
@@ -334,16 +364,19 @@ export function porter() {
       const bat = fore ? (p.bat[side < 0 ? 0 : 1] ?? 0) : 0
       const up = fore ? rear * 13 + bat * 9.5 : 0
       const poke = i === 3 ? p.poke : 0
+      const dab = fore ? (p.dab[side < 0 ? 0 : 1] ?? 0) : 0
       const x =
-        side * (2.87 - 0.52 * loaf - (fore ? rear * 0.4 - bat * 3.4 : 0)) +
+        side *
+          (2.87 - 0.52 * loaf - (fore ? rear * 0.4 - bat * 3.4 * (1 - p.table) + dab * 1.6 : 0)) +
         poke * (GLASS_AT.x + p.pushed * GLASS_AT.over - 4.7)
-      const y = 1.12 + foot.up * 100 + lift * 10.87 + back * 0.75 + up + poke * 3.2
+      const y =
+        1.12 + (foot.up * 100) / SIZE + lift * 10.87 + back * 0.75 + up + poke * 3.2 + dab * 1.7
       const z =
         (fore ? 8.65 : -6.96 + sit * 8.22) +
-        foot.forward * 100 +
+        (foot.forward * 100) / SIZE +
         (fore ? -2.87 : 2) * loaf +
         lift * 4.26 +
-        (fore ? bat * 1.6 + poke * 4.9 + down * 6.4 : 0)
+        (fore ? bat * 1.6 + poke * 4.9 + dab * 2.6 + down * 6.4 : 0)
       const paw = part(bones, leg.paw)
       paw.position.set(x, y, z)
       paw.rotation.x = -lift * 1.05
@@ -393,13 +426,15 @@ export function porter() {
     let yaw = p.yaw
     let pitch = p.pitch
     if (camera && p.viewer > 0) {
-      const x = camera.x - mesh.position.x - 0.01 * face.position.z * Math.sin(mesh.rotation.y)
-      const z = camera.z - mesh.position.z - 0.01 * face.position.z * Math.cos(mesh.rotation.y)
+      const out = 0.01 * SIZE * face.position.z
+      const x = camera.x - mesh.position.x - out * Math.sin(mesh.rotation.y)
+      const z = camera.z - mesh.position.z - out * Math.cos(mesh.rotation.y)
       const angle = Math.atan2(x, z) - mesh.rotation.y
       yaw += p.viewer * (Math.atan2(Math.sin(angle), Math.cos(angle)) - yaw)
       pitch +=
         p.viewer *
-        (Math.atan2(mesh.position.y + face.position.y * 0.01 - camera.y, Math.hypot(x, z)) - pitch)
+        (Math.atan2(mesh.position.y + face.position.y * 0.01 * SIZE - camera.y, Math.hypot(x, z)) -
+          pitch)
     }
     face.rotation.set(
       pitch,
@@ -465,11 +500,13 @@ export function Cat({
 }) {
   const made = useMemo(porter, [])
   const { glass, put } = useMemo(glassOf, [])
+  const { cork, put: roll } = useMemo(corkOf, [])
   const pose = useMemo(() => catPose(0), [])
   const raised = useMemo(() => pose.feet.map(() => false), [pose])
   const cues = useMemo(() => catCues(acts, seed), [acts, seed])
   const clicked = useRef(Number.NEGATIVE_INFINITY)
   const last = useRef(Number.NEGATIVE_INFINITY)
+  const was = useRef<{ table: number; dab: readonly number[] }>({ table: 0, dab: [] })
   const purr = useRef<(() => void) | undefined>(undefined)
   const called = useRef(Number.NEGATIVE_INFINITY)
   useEffect(
@@ -486,6 +523,7 @@ export function Cat({
     catPose(t, cues, passing, clicked.current, pose)
     made.draw(pose, camera.position)
     put(pose)
+    roll(pose)
     const pan = made.mesh.position.x * 0.5
     const here = pose.visible && OUTSIDE.value < 0.5
     if (here && t > last.current && t - last.current < 0.5) {
@@ -494,8 +532,11 @@ export function Cat({
         carriage.land(pan)
       }
       if (pose.fell > 0.42 && pose.fell - (t - last.current) <= 0.42) carriage.clink(pan, 0.12)
+      if (was.current.table !== pose.table && pose.table % 1 === 0) carriage.land(pan)
+      if (pose.dab.some((k, i) => k === 1 && (was.current.dab[i] ?? 0) < 1)) carriage.paw(pan)
       if (pose.feet.some((foot, i) => raised[i] && foot.up === 0)) carriage.paw(pan)
     }
+    was.current = { table: pose.table, dab: pose.dab }
     const settled =
       pose.loaf > 0.8 || (pose.sit > 0.8 && t >= clicked.current && t - clicked.current < 6)
     if (
@@ -523,6 +564,7 @@ export function Cat({
         dispose={null}
       />
       <primitive object={glass} dispose={null} />
+      <primitive object={cork} dispose={null} />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: A hit on the mesh within the canvas. */}
       <primitive
         object={made.mesh}
