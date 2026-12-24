@@ -1,11 +1,11 @@
 /**
- * What somebody does in front of a looking-glass.
+ * What somebody does at the table or in front of a looking-glass.
  *
  * Two kinds: the few set pieces a player can ask for, and the small things a person does without being
  * asked when something new is put on them. Each is a few keys for the back, the head and the face, and
  * a few places for each hand to be: said from the breastbone or from the head, with which way the
  * fingers point and which way the back of the hand faces, because that is how one would say it to a
- * person. A function of time and of what was asked for when, like everything else that moves here.
+ * person; or, for a hand busy with the other one, by how its own wrist is held. A function of time and of what was asked for when, like everything else that moves here.
  */
 
 import type { Keys, Pose } from './motion'
@@ -13,6 +13,12 @@ import type { Keys, Pose } from './motion'
 /** The set pieces, in the order they are dealt. */
 export const EMOTES = ['cuffs', 'bow', 'wink', 'coin', 'turn'] as const
 export type EmoteName = (typeof EMOTES)[number]
+export const TABLE_EMOTES = [
+  'wave', 'fingerGuns', 'shrug', 'hatTip', 'applause', 'brush', 'cuffs', 'bow', 'wink', 'coin',
+] as const // biome-ignore format: in order round the fan
+export type TableEmote = (typeof TABLE_EMOTES)[number]
+export const isTableEmote = (name: string): name is TableEmote =>
+  TABLE_EMOTES.some((one) => one === name)
 /** What is noticed: which part of them has just been changed. */
 export type Notice = 'jacket' | 'hat' | 'glasses' | 'ear' | 'chin' | 'gloves' | 'pin' | 'scarf' | 'hair' | 'skin' | 'hello' // biome-ignore format: a list
 
@@ -25,6 +31,14 @@ export interface Hold {
   /** 0 open, 1 a fist; and the thumb brought to the fingers. */
   curl: number
   grip: number
+  /** The forefinger straight, and the thumb up, independently of a closed hand. */
+  point: number
+  thumb: number
+  /** Said instead of which way it faces: bent toward the palm, toward the thumb, and turned palm down, in degrees. */
+  wrist?: Triple
+  /** The finger and thumb brought to the other arm's cuff, from 0 to 1, and how far they have drawn it, in metres. */
+  touch: number
+  drawn: number
 }
 type HandKeys = readonly (readonly [time: number, hold: Partial<Hold>])[]
 interface Hand {
@@ -61,24 +75,24 @@ const mirror = (keys: HandKeys): HandKeys =>
   ])
 const later = (keys: HandKeys, by: number): HandKeys => keys.map(([t, hold]) => [t + by, hold])
 
-// One cuff at a time: this arm brought across, and the other hand's finger and thumb on the end of its sleeve.
+// One cuff at a time: this arm laid across, and the other hand's finger and thumb on the end of its sleeve.
 const OFFERED: HandKeys = [
-  [0, { at: [-0.03, -0.05, 0.25], fingers: [0.86, 0.12, 0.45], back: [-0.25, 0.75, 0.6], curl: 0.42, grip: 0 }],
-  [0.62, { at: [-0.03, -0.05, 0.25] }],
-  [0.88, { at: [-0.05, -0.052, 0.244] }],
-  [1.06, { at: [-0.034, -0.05, 0.25] }],
-  [1.3, { at: [-0.05, -0.052, 0.244] }],
-  [1.5, { at: [-0.05, -0.052, 0.244] }],
+  [0, { at: [-0.04, -0.17, 0.215], wrist: [10, -4, 64], curl: 0.07, grip: 0.04 }],
+  [0.62, { at: [-0.012, -0.15, 0.232], wrist: [14, -6, 68] }],
+  [0.9, { at: [-0.022, -0.152, 0.228], wrist: [4, -8, 64] }],
+  [1.08, { at: [-0.014, -0.15, 0.232], wrist: [10, -6, 67] }],
+  [1.32, { at: [-0.024, -0.153, 0.227], wrist: [0, -9, 62], curl: 0.02 }],
+  [1.5, { at: [-0.024, -0.153, 0.227], wrist: [6, -8, 64], curl: 0.07 }],
 ] // biome-ignore format: one key a line reads as a timeline
 const TUGS: HandKeys = [
-  [0, { at: [0.012, 0.05, 0.232], fingers: [-0.62, -0.74, 0.12], back: [0.62, 0.3, 0.72], curl: 0.3, grip: 0.1 }],
-  [0.5, { at: [0.012, 0.042, 0.232], grip: 0.4 }],
-  [0.64, { at: [0.012, 0.036, 0.234], grip: 0.95 }],
-  [0.88, { at: [0.034, 0.036, 0.244] }],
-  [1.06, { at: [0.014, 0.038, 0.236] }],
-  [1.3, { at: [0.036, 0.036, 0.246] }],
-  [1.42, { at: [0.036, 0.04, 0.246], grip: 0.4 }],
-  [1.5, { at: [0.036, 0.05, 0.25], grip: 0.2 }],
+  [0, { at: [0.07, -0.06, 0.29], wrist: [14, -4, 58], curl: 0.2, grip: 0.12, touch: 0, drawn: 0 }],
+  [0.46, { at: [0.05, -0.05, 0.29], wrist: [36, -8, 70], grip: 0.3, touch: 0.8 }],
+  [0.64, { curl: 0.3, grip: 0.86, touch: 1 }],
+  [0.9, { wrist: [44, -10, 74], drawn: 0.017 }],
+  [1.08, { wrist: [39, -8, 71], drawn: 0.004 }],
+  [1.32, { wrist: [46, -12, 75], curl: 0.3, grip: 0.86, touch: 1, drawn: 0.02 }],
+  [1.5, { at: [0.055, -0.045, 0.295], wrist: [26, -6, 66], curl: 0.16, grip: 0.2, touch: 0.25 }],
+  [1.62, { touch: 0 }],
 ] // biome-ignore format: one key a line reads as a timeline
 const SWAP = 1.62
 const joined = (a: HandKeys, b: HandKeys): HandKeys => [...a, ...later(b, SWAP + 0.22)]
@@ -105,7 +119,102 @@ const WALKED = WALK.at(-1)?.[0] ?? 0
 /** When it comes down on each knuckle, for the small sound of it. */
 export const FLIPS: readonly number[] = WALK.flatMap(([t], i) => (i > 0 && i % 2 === 0 ? [t] : []))
 
-export const ACTS: Record<EmoteName, Act> = {
+const wave: HandKeys = [0.32, 0.52, 0.72, 0.92, 1.12].flatMap((t, i): HandKeys => {
+  const sign = i % 2 ? 1 : -1
+  const angle = (sign * Math.PI) / 10
+  return [
+    [t, { fingers: [Math.sin(angle), Math.cos(angle), 0], back: [0, 0, -1], curl: 0.04 }],
+    [t + 0.04, { at: [-0.25 + sign * 0.025, -0.02, 0.16] }],
+  ]
+})
+
+const guns = (at: number): HandKeys => [
+  [0.28, { at: [-0.21, -0.16, 0.16], fingers: [0, 0.2, 1], back: [-1, 0, 0], curl: 0.58, point: 0, thumb: 0 }],
+  [0.52, { at: [-0.16, -0.02, 0.3], fingers: [0, 0, 1], curl: 0.92, point: 1, thumb: 1 }],
+  [at - 0.045, { fingers: [0, 0, 1], thumb: 1 }],
+  [at, { fingers: [0, 0.1564, 0.9877], thumb: 0 }],
+  [at + 0.07, { fingers: [0, 0, 1] }],
+  [1.15, { point: 1, curl: 0.92 }],
+  [1.5, { point: 0, curl: 0.25 }],
+] // biome-ignore format: one key a line
+const palms: HandKeys = [
+  [0.38, { at: [-0.24, -0.06, 0.24], fingers: [-0.22, 0.12, 1], back: [0, -1, 0], curl: 0.15 }],
+]
+const taps: HandKeys = [0.42, 0.64, 0.85, 1.08, 1.29].flatMap(
+  (at, i): HandKeys => [
+    [
+      at - 0.1,
+      {
+        at: [-0.154, 0.053 - i * 0.005, 0.224],
+        fingers: [1, -0.22, 0.16],
+        back: [0, 1, -0.36],
+        curl: 0.06,
+      },
+    ],
+    [at, { at: [-0.154, 0.003, 0.224] }],
+  ],
+)
+export const ACTS: Record<EmoteName | TableEmote, Act> = {
+  wave: {
+    length: 1.7,
+    r: { from: 'head', there: 0.32, back: 1.12, keys: wave },
+    body: [
+      [0, {}],
+      [0.42, { hp: -4, browUpL: 0.4, browUpR: 0.4, smileL: 0.5, smileR: 0.5 }],
+      [1.12, { hp: -3, browUpL: 0.25, browUpR: 0.25, smileL: 0.5, smileR: 0.5 }],
+      [1.7, {}],
+    ],
+  },
+  fingerGuns: {
+    length: 1.65,
+    r: { from: 'chest', there: 0.28, back: 1.15, keys: guns(0.6) },
+    l: { from: 'chest', there: 0.28, back: 1.15, keys: mirror(guns(0.78)) },
+    body: [
+      [0, {}], [0.28, { lean: -5 }], [0.52, { lean: -2 }],
+      [0.85, { browUpR: 0.6, smileL: 0.52, smileR: 0.1 }],
+      [1.15, { browUpR: 0.6, smileL: 0.52, smileR: 0.1 }], [1.65, {}],
+    ],
+  },
+  shrug: {
+    length: 1.5,
+    r: { from: 'chest', there: 0.38, back: 0.85, keys: palms },
+    l: { from: 'chest', there: 0.38, back: 0.85, keys: mirror(palms) },
+    body: [
+      [0, {}],
+      [0.38, { shrug: 8, hr: 7, browUpL: 0.7, browUpR: 0.7, frown: 0.45 }],
+      [0.85, { shrug: 8, hr: 7, browUpL: 0.7, browUpR: 0.7, frown: 0.45 }],
+      [1.04, { smileL: 0.24, smileR: 0.19 }], [1.5, {}],
+    ],
+  },
+  hatTip: {
+    length: 1.45,
+    r: { from: 'head', there: 0.36, back: 0.85, keys: [
+      [0.36, { at: [-0.142, 0.118, 0.142], fingers: [0.56, 0.83, -0.16], back: [-0.65, 0.15, 0.76], curl: 0.22, grip: 0.65 }],
+      [0.64, { at: [-0.142, 0.098, 0.142], grip: 0.72 }],
+      [0.85, { at: [-0.154, 0.118, 0.18], grip: 0.08 }],
+    ] },
+    body: [[0, {}], [0.36, {}], [0.64, { hp: 6, lid: 1 }], [0.85, { hp: 4, lid: 0.45 }], [1.45, {}]],
+  },
+  applause: {
+    length: 1.9,
+    l: { from: 'chest', there: 0.34, back: 1.42, keys: [
+      [0.34, { at: [0.03, -0.04, 0.25], fingers: [-0.65, 0.04, 0.75], back: [0, -1, 0], curl: 0.02 }],
+    ] },
+    r: { from: 'chest', there: 0.32, back: 1.4, keys: [...taps, [1.4, { at: [-0.154, 0.03, 0.224] }]] },
+    body: [[0, {}], [0.44, {}], [0.7, { hp: 5 }], [1, {}], [1.9, {}]],
+  },
+  brush: {
+    length: 1.6,
+    r: { from: 'chest', there: 0.38, back: 0.95, keys: [
+      [0.38, { at: [0.13, 0.1, 0.1], fingers: [1, 0.15, -0.28], back: [0, 0.3, 1], curl: 0.03 }],
+      [0.42, { at: [0.13, 0.1, 0.1] }],
+      [0.6, { at: [0.215, 0.085, 0.12] }],
+      [0.66, { at: [0.176, 0.112, 0.15] }],
+      [0.72, { at: [0.13, 0.1, 0.1] }],
+      [0.9, { at: [0.215, 0.085, 0.12] }],
+    ] },
+    body: [[0, {}], [0.38, { hy: 18, hp: 10 }], [0.95, { hy: 18, hp: 10 }], [1.25, {}], [1.6, {}]],
+  },
   cuffs: {
     length: 5.1,
     r: { from: 'chest', there: 0.62, back: 3.62, keys: joined(mirror(TUGS), OFFERED) },
@@ -421,14 +530,15 @@ export const NOTICES: Record<Notice, Act> = {
   },
 } // biome-ignore format: one key a line reads as a timeline
 
-export type ActName = EmoteName | Notice
-export const actOf = (name: ActName): Act => (name in ACTS ? ACTS[name as EmoteName] : NOTICES[name as Notice]) // biome-ignore format: one thing
+export type ActName = EmoteName | TableEmote | Notice
+export const actOf = (name: ActName): Act => (name in ACTS ? ACTS[name as keyof typeof ACTS] : NOTICES[name as Notice]) // biome-ignore format: one thing
 
 /** Something begun at a moment, and left off at another if something else was asked for before it was done. */
 export interface Doing {
   name: ActName
   at: number
   until?: number
+  seated?: boolean
 }
 /** Seconds to leave off one thing for another. */
 export const LEAVES = 0.42
@@ -436,6 +546,15 @@ export const LEAVES = 0.42
 const ease = (x: number) => {
   const c = Math.min(1, Math.max(0, x))
   return c * c * (3 - 2 * c)
+}
+
+/** A short ease at either end leaves most of the journey for a steady hand. */
+function travel(value: number): number {
+  const t = Math.min(1, Math.max(0, value))
+  const edge = 0.14
+  if (t < edge) return (t * t) / (2 * edge * (1 - edge))
+  if (t > 1 - edge) return 1 - travel(1 - t)
+  return (t - edge / 2) / (1 - edge)
 }
 
 /** One number through its keys, held before the first of them and after the last, with nothing overshot. */
@@ -486,6 +605,11 @@ function handAt(keys: HandKeys, t: number): Hold {
     back: three('back'),
     curl: read('curl0'),
     grip: read('grip0'),
+    point: read('point0'),
+    thumb: read('thumb0'),
+    touch: read('touch0'),
+    drawn: read('drawn0'),
+    ...(lines.has('wrist0') ? { wrist: three('wrist') } : {}),
   }
 }
 
@@ -495,24 +619,30 @@ export interface Now {
   t: number
   share: number
   act: Act
+  seated: boolean
   hands: { side: 'l' | 'r'; from: 'chest' | 'head'; w: number; hold: Hold }[]
 }
 
 /** Everything being done at a moment, the last begun last. */
 export function doingAt(doing: readonly Doing[], now: number): Now[] {
-  return doing.flatMap(({ name, at, until }) => {
+  return doing.flatMap(({ name, at, until, seated }) => {
     const act = actOf(name)
-    const t = now - at
-    const share = until === undefined ? 1 : 1 - ease((now - until) / LEAVES)
+    const t = (seated && until !== undefined ? Math.min(now, until) : now) - at
+    const share =
+      until === undefined
+        ? 1
+        : 1 - (seated ? travel((now - until) / 0.3) : ease((now - until) / LEAVES))
     if (t < 0 || t >= act.length || share <= 0) return []
     const hands = (['l', 'r'] as const).flatMap((side) => {
       const hand = act[side]
       if (hand === undefined) return []
+      if (seated && name === 'bow' && side === 'l') return []
       // Off its hip or its thigh, and away again over what is left of it.
-      const w = ease(t / hand.there) * (1 - ease((t - hand.back) / (act.length - hand.back))) * share // biome-ignore format: one sum
+      const move = seated ? travel : ease
+      const w = move(t / hand.there) * (1 - move((t - hand.back) / (act.length - hand.back))) * share // biome-ignore format: one sum
       return w <= 0 ? [] : [{ side, from: hand.from, w, hold: handAt(hand.keys, t) }]
     })
-    return [{ name, t, share, act, hands }]
+    return [{ name, t, share, act, hands, seated: seated === true }]
   })
 }
 
@@ -528,7 +658,7 @@ export function begin(doing: readonly Doing[], name: ActName, now: number): Doin
 export function minds(doing: readonly Doing[], name: Notice, now: number): boolean {
   const on = doing.findLast((one) => one.until === undefined)
   if (on === undefined || now - on.at >= actOf(on.name).length) return true
-  if ((EMOTES as readonly string[]).includes(on.name)) return false
+  if (on.name in ACTS) return false
   return on.name !== name || now - on.at > actOf(name).length * 0.7
 }
 

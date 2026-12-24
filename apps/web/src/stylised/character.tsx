@@ -2,7 +2,7 @@
 
 import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { type RefObject, useEffect, useMemo } from 'react'
+import { type RefObject, useContext, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { copyBody } from './body-copy'
 import { type Drink, STYLISED_CAST, type StylisedId } from './cast'
@@ -10,8 +10,13 @@ import type { Walk } from './coming'
 import { useFade } from './coming-fade'
 import { movingAt, planted, walkBody, walkPose } from './coming-walk'
 import { drape, HEM } from './drape'
+import { makeCoin, perform } from './emote-body'
+import { AtTable } from './emote-fan'
+import { actOf, type Doing } from './emotes'
+import { entranceLooks } from './entrance'
 import { hold, holding, LIES } from './held'
 import { partFingers } from './held-hand'
+import { houseSurface, isHouse, shimmer } from './house'
 import { FACE, FACE_LIGHT, LAMP } from './light'
 import { type Beat, dry, type Look, type Manner, type Pose, poseAt, type Stand } from './motion'
 import {
@@ -26,7 +31,7 @@ import {
   settle,
 } from './props'
 import { applyPose, brace, createRig, FELT, type Push, palmOf, RAIL } from './rig'
-import { dress, type Wardrobe } from './wardrobe'
+import { dress, shown, type Wardrobe } from './wardrobe'
 
 /** The numbers on a body that can be dressed. */
 const DRESSED = 'uv1'
@@ -34,6 +39,7 @@ const DRESSED = 'uv1'
 export interface Clock {
   /** Seconds into the performance. */
   now: number
+  hush?: number
 }
 
 /**
@@ -171,6 +177,7 @@ export interface CharacterProps {
   clock: RefObject<Clock>
   beats: readonly Beat[]
   looks: readonly Look[]
+  doing?: readonly Doing[]
   /** When they are on their feet. */
   stands?: readonly Stand[]
   onPose?: (pose: Pose) => void
@@ -221,6 +228,7 @@ export function Character({
   clock,
   beats,
   looks,
+  doing: requested,
   stands = SEATED,
   onPose,
   hand,
@@ -244,6 +252,39 @@ export function Character({
     () => own ?? (drinks === undefined ? dry(member.manner) : member.manner),
     [own, drinks, member.manner],
   )
+  const { playing, moment } = useContext(AtTable)
+  const doing =
+    requested ?? (seat !== undefined ? playing.get(seat) : id === 'albin' ? moment?.cap : undefined)
+  const glances = useMemo(
+    () => (seat === undefined ? looks : entranceLooks(looks, seat, moment)),
+    [looks, seat, moment],
+  )
+  const plans = useMemo(() => {
+    if (!doing?.length) return { beats, doing: [] }
+    // An empty beat puts down a drink and keeps idle hands free for the performance.
+    const busy: Beat[] = doing.map(({ name, at, until }) => ({
+      at,
+      gesture: 'nod',
+      keys: [
+        [0, {}],
+        [Math.min(actOf(name).length, (until ?? Infinity) - at + 0.3) * manner.tempo, {}],
+      ],
+    }))
+    const all = [...beats, ...busy].sort((a, b) => a.at - b.at)
+    return {
+      beats: all,
+      doing: doing.flatMap((one) => {
+        let at = one.at
+        if (drinks) {
+          for (; at < one.at + 5; at += 0.05) {
+            const { reach, hold, lift, near } = poseAt(manner, all, glances, at, stands)
+            if (Math.max(reach, hold, lift, near) <= 0) break
+          }
+        }
+        return at >= (one.until ?? Infinity) ? [] : [{ ...one, at, seated: true }]
+      }),
+    }
+  }, [beats, doing, manner, drinks, glances, stands])
   const { scene } = useGLTF(member.asset)
   const { body, rig, has, made, saucer, holder, parted } = useMemo(() => {
     const body = copyBody(scene)
@@ -262,7 +303,7 @@ export function Character({
       }
       if (!clear && mesh.geometry.getAttribute('finish') === undefined)
         mesh.geometry.setAttribute('finish', mesh.geometry.getAttribute('uv'))
-      mesh.material = clear ? glass : castSurface()
+      mesh.material = clear ? glass : isHouse(id) ? houseSurface(castMaterial) : castSurface()
       // Nobody at the bar is under the lamp, which is the only light here that throws a shadow.
       mesh.castShadow = !clear && !away
       mesh.receiveShadow = !clear
@@ -333,6 +374,28 @@ export function Character({
     }
   }, [body, rig, worn, upright])
 
+  const coin = useMemo(() => {
+    const mesh = new THREE.Mesh(
+      makeCoin(),
+      new THREE.MeshStandardMaterial({
+        color: '#f0c05a',
+        metalness: 0.85,
+        roughness: 0.3,
+        flatShading: true,
+      }),
+    )
+    mesh.visible = false
+    return mesh
+  }, [])
+  useEffect(() => {
+    rig.root.add(coin)
+    return () => {
+      coin.removeFromParent()
+      coin.geometry.dispose()
+      coin.material.dispose()
+    }
+  }, [rig, coin])
+
   const held = useMemo(
     () => ({
       /** Where it stands, or lies, when nobody has it: in the sitter's own frame. */
@@ -369,8 +432,9 @@ export function Character({
   }
 
   useFrame(() => {
-    const pose = poseAt(manner, beats, looks, clock.current.now, stands)
+    const pose = poseAt(manner, plans.beats, glances, clock.current.now, stands)
     const [aside, down] = fixing(manner.seed, clock.current.now)
+    shimmer(clock.current.now)
     pose.gy += aside
     pose.gp += down
     if (carries !== undefined) {
@@ -461,6 +525,15 @@ export function Character({
       made.quaternion.copy(held.turn).multiply(held.thing.quaternion)
       if (!smokes) settle(made, now)
     }
+    if (moving === null && !upright && !leaving && plans.doing.length && pose.rise === 0) {
+      const hat =
+        worn && shown(worn).hat !== 'none'
+          ? rig.bones.get('head')?.children.find((node) => node.userData.fitted)
+          : undefined
+      if (pose.reach === 0 && pose.near === 0 && pose.lift === 0)
+        perform(rig, pose, plans.doing, now, coin, hat)
+      else coin.visible = false
+    } else coin.visible = false
     onPose?.(pose)
   })
 

@@ -26,15 +26,11 @@ export function isVenueId(value: unknown): value is VenueId {
 }
 export type AwayPolicy = 'check-or-fold'
 export type KickReason = 'host' | 'idle' | 'duplicate-session'
-export type Emote =
-  | 'wave'
-  | 'laugh'
-  | 'facepalm'
-  | 'fistPump'
-  | 'chipTrick'
-  | 'dance'
-  | 'confetti'
-  | 'tableKnock'
+export const EMOTE_NAMES = [
+  'wave', 'laugh', 'facepalm', 'fistPump', 'chipTrick', 'dance', 'confetti', 'tableKnock',
+  'fingerGuns', 'shrug', 'hatTip', 'applause', 'brush', 'bow', 'wink', 'cuffs', 'coin',
+] as const // biome-ignore format: one row for each set
+export type Emote = (typeof EMOTE_NAMES)[number]
 
 export interface SocialRateLimit {
   maxActions: number
