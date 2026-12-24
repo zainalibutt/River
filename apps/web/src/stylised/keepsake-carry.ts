@@ -3,14 +3,11 @@
 import * as THREE from 'three'
 import { holding } from './held'
 import type { TouchPose } from './keepsake-acts'
-import { type KeepsakeId, WATCH } from './keepsakes'
+import { type KeepsakeId, TOWARD, WATCH } from './keepsakes'
 import type { Pose } from './motion'
 import { applyPose, RAIL, type Rig, reachWith, SHARED } from './rig'
 import { ashAt, HERO, HERO_AT, SEATS, TABLE } from './stage'
 import { settle } from './wrist'
-
-/** How far round a thing on the rail is turned, so that it faces its owner and not the wall behind them. */
-export const TOWARD = -0.36
 
 /** Where somebody's own thing stands, in their own frame, or null where there is no room for one. */
 export function homeOf(seat: number, id?: KeepsakeId): { x: number; y: number; z: number } | null {
@@ -47,6 +44,9 @@ export function handFor(rig: Rig) {
   const bent = (degrees: number) =>
     new THREE.Quaternion().setFromAxisAngle(arm.curlAxis, degrees * rad)
   const relaxed = [10, 12, 8, 15, 19, 12, 31, 42, 20, 41, 48, 22, 8, 5, 4].map(bent)
+  /** Round the grip, with the first finger straighter, inside the guard. */
+  const gripped = [34, 30, 14, 58, 66, 34, 64, 70, 38, 66, 70, 38, 20, 24, 18].map(bent)
+  const closing = relaxed.map(() => new THREE.Quaternion())
   const pinch = holding(rig, 'tea', '').joints.shut
   let joints = relaxed
   const pad = new THREE.Vector3()
@@ -75,12 +75,23 @@ export function handFor(rig: Rig) {
   }
 
   return (pose: Pose, home: THREE.Vector3, action: TouchPose) => {
-    const { name, t, w, lift, offset, moved } = action
+    const { name, t, w, offset, moved } = action
+    let { lift } = action
     if (w <= 0) return
     joints = name === 'Wind' ? pinch : relaxed
+    const { free } = action
+    if (free) {
+      const from = relaxed
+      closing.forEach((bend, i) => {
+        const [open, shut] = [from[i], gripped[i]]
+        if (open && shut) bend.copy(open).slerp(shut, free.grip)
+      })
+      joints = closing
+    }
     const hair = name === 'Hair'
     const glassHeld = name === 'Swirl' || name === 'To the lamp'
     pose.lean += (hair ? 6 : 3) * w
+    if (free) lift = free.near
     const yaw = hair ? -24 : -19 + (glassHeld ? -12 : 19) * lift
     pose.hy += (yaw - pose.hy) * w
     pose.hp += (20 - lift * 16 - pose.hp) * w
@@ -120,13 +131,11 @@ export function handFor(rig: Rig) {
       aim(-32, 4, 36)
       padOf(0)
       contact.add(point.set(0.042, 0.079 + 0.0003 * moved.tilt, 0.03 + 0.0004 * moved.tilt))
-    } else {
-      const flick = smoothstep(t, 0.26, 0.49)
-      aim(-34 + flick * 18, 12, -15)
+    } else if (free) {
+      aim(...free.aim)
       padOf(0)
-      contact.add(
-        point.set(0.039 * Math.sin(flick * 1.2 - 0.6), 0.018, -0.039 * Math.cos(flick * 1.2 - 0.6)),
-      )
+      contact.add(free.finger)
+      elbow = 0.16
     }
     // The lift is already eased, including on the way back if play resumes.
     contact.addScaledVector(offset, 1 / Math.max(w, 0.001))

@@ -21,6 +21,9 @@ export const NAMES: Readonly<Record<KeepsakeId, string>> = {
   pistol: 'The Argument',
 }
 
+/** How far round a thing on the rail is turned, so that it faces its owner and not the wall behind them. */
+export const TOWARD = -0.36
+
 /** How far each moving part has gone, all nothing when it is only standing there. */
 export interface Moved {
   /** The glass of the mirror leant back further, in degrees; and how much breath is on it, and how far it has been wiped. */
@@ -781,8 +784,7 @@ export function live(made: Made, by: Moved, now: number, day: Date): void {
     parts.crown?.rotation.set(by.crown * TAU, 0, 0)
   } else if (made.id === 'pistol') {
     const round = by.spin * TAU
-    made.stays?.rotation.set(0, made.whole.rotation.y + round, 0)
-    parts.lift?.rotation.set(0, round, 0)
+    made.stays?.rotation.set(0, TOWARD + round, 0)
     parts.frame?.rotation.set(0, 0, by.open)
   } else if (made.id === 'bourbon') {
     const ice = parts.ice

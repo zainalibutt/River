@@ -8,10 +8,18 @@ import * as THREE from 'three'
 import type { Clock } from './character'
 import { chair, deciding, HOMEWARD } from './director'
 import { KeepsakeButton } from './keepsake-button'
-import { homeOf, TOWARD } from './keepsake-carry'
+import { homeOf } from './keepsake-carry'
 import { facingBoth, makeLooking } from './keepsake-mirror'
 import type { TouchControl } from './keepsake-play'
-import { dropKeepsake, type KeepsakeId, LOOKING, live, makeKeepsake, STILL } from './keepsakes'
+import {
+  dropKeepsake,
+  type KeepsakeId,
+  LOOKING,
+  live,
+  makeKeepsake,
+  STILL,
+  TOWARD,
+} from './keepsakes'
 import { type Act, fromSeat, HERO, HERO_AT, SEATS } from './stage'
 
 /** The middle of a seated face, in its own frame. */
@@ -58,6 +66,13 @@ export function Keepsake({
     [made, looking],
   )
   const home = homeOf(seat, id)
+  /** What is taken off the rail to be looked at brings the eye with it. */
+  const near = () => {
+    const free = control.state.action?.free
+    if (!free || home === null) return null
+    const { x, y, z } = free.finger
+    return { k: free.near, thing: fromSeat(seat, home.x + x, home.y + y, home.z + z) }
+  }
   useFrame(({ camera }) => {
     if (home === null) return
     const { now } = clock.current
@@ -72,6 +87,10 @@ export function Keepsake({
     const action = control.state.action
     const moved = action?.moved ?? STILL
     if (action) made.whole.position.add(action.offset)
+    if (action?.free) {
+      made.whole.position.add(action.free.at)
+      made.whole.quaternion.copy(action.free.turned)
+    }
     const hanging = THREE.MathUtils.smoothstep(action?.offset.y ?? 0, 0, 0.14)
     made.parts.chain?.rotation.set(-Math.PI * 0.5 * hanging, 0, -0.86 * hanging, 'ZXY')
     live(made, moved, now, new Date())
@@ -107,6 +126,7 @@ export function Keepsake({
         play={control.play}
         description={control.description}
         ready={control.ready}
+        near={near}
       />
       <primitive object={state.frame}>
         <primitive object={made.whole} />

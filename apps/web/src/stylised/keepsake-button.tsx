@@ -5,7 +5,7 @@ import { useFrame } from '@react-three/fiber'
 import { type RefObject, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { Clock } from './character'
-import { LEANS_IN, leaningIn } from './director'
+import { HELD, LEANS_IN, leaningIn } from './director'
 import { type KeepsakeId, NAMES } from './keepsakes'
 import { mayPerform, shutFor } from './manners-gate'
 import type { Act, Spot } from './stage'
@@ -49,6 +49,7 @@ export function KeepsakeButton({
   description,
   play,
   ready,
+  near,
 }: {
   id: KeepsakeId
   seat: number
@@ -58,6 +59,8 @@ export function KeepsakeButton({
   description: string
   play: () => void
   ready: () => boolean
+  /** Where it has been taken to be looked at, and how far the eye has come after it. */
+  near?: () => { k: number; thing: Spot } | null
 }) {
   const button = useRef<HTMLButtonElement>(null)
   const press = useMemo(() => new Press(), [])
@@ -74,13 +77,15 @@ export function KeepsakeButton({
     const shut = !ready() || spans.some(([a, b]) => now >= a && now < b)
     if (button.current && button.current.disabled !== shut) button.current.disabled = shut
     if (shut) cancel()
-    const k = press.amount(seconds())
+    const held = near?.() ?? null
+    const k = Math.max(press.amount(seconds()), held?.k ?? 0)
     if (k <= 0 || !(camera instanceof THREE.PerspectiveCamera)) return
     const aim = camera.getWorldDirection(new THREE.Vector3()).add(camera.position)
     const shot = leaningIn(
       { at: camera.position.toArray(), aim: aim.toArray(), fov: camera.fov },
-      thing,
+      held?.thing ?? thing,
       k,
+      held === null ? undefined : HELD,
     )
     camera.position.set(...shot.at)
     camera.lookAt(...shot.aim)

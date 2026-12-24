@@ -1,11 +1,12 @@
-import { MathUtils, Vector3 } from 'three'
-import { type KeepsakeId, STILL } from './keepsakes'
+import { MathUtils, Quaternion, Vector3 } from 'three'
+import { type KeepsakeId, STILL, TOWARD } from './keepsakes'
+import { INSPECT, type Inspecting, inspecting } from './pistol-inspect'
 
 export const TOUCHES = {
   bourbon: ['Swirl', 'To the lamp'],
   'pocket-watch': ['Snap', 'Wind'],
   mirror: ['Tilt', 'Hair'],
-  pistol: ['Turn'],
+  pistol: ['Inspect'],
 } as const satisfies Record<KeepsakeId, readonly string[]>
 export type Touch = (typeof TOUCHES)[KeepsakeId][number]
 export const LENGTH: Record<Touch, number> = {
@@ -15,7 +16,7 @@ export const LENGTH: Record<Touch, number> = {
   Wind: 1.5,
   Tilt: 1.2,
   Hair: 1.8,
-  Turn: 1.5,
+  Inspect: INSPECT,
 }
 
 const ease = MathUtils.smoothstep
@@ -38,6 +39,7 @@ export function touchAt(name: Touch, age: number, stop = Infinity) {
   const moved = { ...STILL }
   const offset = new Vector3()
   let lift = 0
+  let free: Inspecting | null = null
   const pulse = (a: number, b: number, c: number, d: number) => ease(t, a, b) * (1 - ease(t, c, d))
   switch (name) {
     case 'Swirl': {
@@ -65,13 +67,25 @@ export function touchAt(name: Touch, age: number, stop = Infinity) {
     case 'Tilt':
       moved.tilt = 9 * pulse(0.26, 0.54, 0.63, 0.9) * left
       break
-    case 'Turn': {
-      const spin = ease(t, 0.26, 1.2)
-      moved.spin = spin + (Math.round(spin) - spin) * (1 - left)
+    case 'Inspect': {
+      free = inspecting(t, TOWARD)
+      // Wherever it had got to, it goes straight back into its cup.
+      const home = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), TOWARD)
+      free.at.multiplyScalar(left)
+      free.finger.multiplyScalar(left)
+      free.turned.copy(home.slerp(free.turned, left))
+      free.near *= left
+      moved.spin = (free.stand * left) / tau
+      moved.open = free.open * left
       break
     }
   }
-  const w = name === 'Hair' ? pulse(0, 0.65, 1.36, 1.8) : reach
-  return { name, t, moved, offset, lift, w: w * left }
+  const w =
+    name === 'Hair'
+      ? pulse(0, 0.65, 1.36, 1.8)
+      : name === 'Inspect'
+        ? pulse(0, 0.62, 5.98, INSPECT)
+        : reach
+  return { name, t, moved, offset, lift, free, w: w * left }
 }
 export type TouchPose = NonNullable<ReturnType<typeof touchAt>>

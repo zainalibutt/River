@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest'
 import { STYLISED_CAST } from './cast'
 import { LENGTH, TOUCHES, touchAt } from './keepsake-acts'
 import { Press } from './keepsake-button'
-import { handFor, homeOf, TOWARD } from './keepsake-carry'
-import { KEEPSAKES, live, makeKeepsake, STILL } from './keepsakes'
+import { handFor, homeOf } from './keepsake-carry'
+import { KEEPSAKES, TOWARD } from './keepsakes'
 import { shutsAfter } from './manners-gate'
 import { dry, poseAt } from './motion'
 import { applyPose, createRig, palmOf } from './rig'
@@ -40,31 +40,30 @@ describe('playing with a keepsake', () => {
     expect(touchAt('Swirl', 1.2)?.moved.round).toBeCloseTo(3)
     expect(touchAt('To the lamp', 0.6)?.offset.y).toBeCloseTo(0.358)
     expect(touchAt('Tilt', 0.6)?.moved.tilt).toBe(9)
-    expect(touchAt('Turn', 1.2)?.moved.spin).toBe(1)
+    expect(touchAt('Inspect', 4)?.moved.open).toBeGreaterThan(0.9)
+    expect(touchAt('Inspect', 4.6)?.moved.open).toBe(0)
   })
 
-  it('keeps the muzzle down in the cup throughout the turn and every return', () => {
-    const made = makeKeepsake('pistol')
-    const barrels = made.parts.lift
-    if (!barrels) throw new Error('Missing barrels')
-    made.whole.rotation.y = TOWARD
-    const down = new THREE.Vector3(0, -1, 0)
-    const muzzle = new THREE.Vector3()
-    const day = new Date()
-    let angle = 0
-    for (const stop of [Infinity, 0.31, 0.6, 0.82, 1.14]) {
-      for (let i = 0; i <= 216; i++) {
-        const t = i / 120
-        const act = touchAt('Turn', t, stop)
-        live(made, act?.moved ?? STILL, t, day)
-        made.whole.position.copy(act?.offset ?? new THREE.Vector3())
-        made.whole.updateMatrixWorld()
-        muzzle.copy(down).transformDirection(barrels.matrixWorld)
-        angle = Math.max(angle, muzzle.angleTo(down))
-        expect(made.whole.position.length()).toBe(0)
+  it('leaves the cup and comes back to it without a jump, and never points at anybody', () => {
+    const home = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), TOWARD)
+    for (const stop of [Infinity, 0.6, 1.2, 1.9, 3.9, 5.4]) {
+      const was = { at: new THREE.Vector3(), turned: home.clone() }
+      const end = Number.isFinite(stop) ? stop + 0.3 : LENGTH.Inspect
+      for (let i = 0; i < end * 120; i++) {
+        const free = touchAt('Inspect', i / 120, stop)?.free
+        if (!free) throw new Error('Nothing in the hand')
+        expect(free.at.distanceTo(was.at)).toBeLessThan(0.03)
+        expect(free.turned.angleTo(was.turned)).toBeLessThan(0.35)
+        was.at.copy(free.at)
+        was.turned.copy(free.turned)
+        // Held still to be looked at, it is the ceiling that it points at.
+        const muzzle = new THREE.Vector3(0, -1, 0).applyQuaternion(free.turned)
+        if (stop === Infinity && i > 1.75 * 120 && i < 3.4 * 120)
+          expect(muzzle.y).toBeGreaterThan(0.4)
       }
+      expect(was.at.length()).toBeLessThan(0.02)
+      expect(was.turned.angleTo(home)).toBeLessThan(0.1)
     }
-    expect(angle).toBeLessThanOrEqual(THREE.MathUtils.degToRad(20))
   })
 
   it.each(['avery', 'quinn'] as const)(
