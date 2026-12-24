@@ -359,7 +359,8 @@ export function StylisedLab() {
           </>
         ) : null}
         <Gauge onMeter={onMeter} />
-        {query.get('free') === '1' ? <FilmCamera /> : null}
+        {/* The way in has no camera of the room's, and the lens comes with that. */}
+        {query.get('free') === '1' || view === 'arrival' ? <FilmCamera /> : null}
         <Suspense fallback={null}>
           {solo ? <Train clock={clock} bench /> : null}
           {solo ? (
