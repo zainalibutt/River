@@ -53,7 +53,7 @@ import {
   thinkingMs,
 } from './bot-service.js'
 import type { BotRiverThinker } from './bot-thinker.js'
-import { chairsFilled, type Visit, visitFor, whoLeaves } from './bot-traffic.js'
+import { chairsFilled, type Visit, visitFor, whoLeaves, whoShows } from './bot-traffic.js'
 import { type BoutiqueRequest, type BoutiqueStore, boutiqueFor } from './boutique-service.js'
 import { readServerResourceConfig } from './config.js'
 import {
@@ -179,6 +179,8 @@ interface RoomState {
   botVisits: Map<string, Visit>
   botGone: string[]
   trafficTimer: ReturnType<typeof setTimeout> | null
+  /** Somebody who is about to turn over a hand they did not have to. */
+  showingTimer: ReturnType<typeof setTimeout> | null
   /** Each named bot owns a separate read of each human opponent. */
   botMemories: Map<string, Map<string, OpponentModelStateV1>>
   /** Each bot's public statistics on each person, including what they showed after river bets. */
@@ -333,6 +335,10 @@ const RIVER_THINK_CAP_MS = 9_000
 const THINK_POLL_MS = 50
 /** A look at the cards takes 1.6 seconds; a second press inside most of that is the same look. */
 const PEEK_INTERVAL_MS = 1_200
+/** How long before the next deal somebody who has had enough gets up. */
+const GETS_UP_MS = 1_500
+/** How long before the next deal somebody turns over a hand that they did not have to. */
+const SHOWS_MS = 2_600
 
 const ROOM_ID = /^[a-z0-9][a-z0-9-]{2,31}$/
 
@@ -1526,6 +1532,8 @@ export class RoomHub {
         return { ...command, playerId }
       case 'rabbitHunt':
         return { kind: 'rabbitHunt', playerId }
+      case 'showCards':
+        return { ...command, playerId }
     }
   }
 
@@ -1622,6 +1630,7 @@ export class RoomHub {
       botVisits: new Map(),
       botGone: [],
       trafficTimer: null,
+      showingTimer: null,
       botMemories: new Map(),
       botStats: new Map(),
       persistentPlayers: new Map(),
@@ -2116,6 +2125,22 @@ ${entry.ref}`
   }
 
   /** After a hand, once the pot has been pushed: whoever has had enough gets up. */
+  private letSomebodyShow(state: RoomState, events: readonly RoomEvent[], delay: number): void {
+    if (!this.comesAndGoes(state)) return
+    const shows = whoShows(events, isBotPlayer, this.botRng)
+    if (shows === null) return
+    state.showingTimer = setTimeout(
+      () => {
+        state.showingTimer = null
+        void this.enqueue(state, async () => {
+          const result = state.room.submit({ kind: 'showCards', ...shows })
+          if (result.ok && result.events.length > 0) this.broadcast(state, null, result.events)
+        })
+      },
+      Math.max(900, delay - SHOWS_MS),
+    )
+  }
+
   private letSomebodyGo(state: RoomState, inMs: number): void {
     if (!this.comesAndGoes(state) || state.botVisits.size === 0) return
     const { seats } = state.room.viewFor('')
@@ -2642,7 +2667,9 @@ ${entry.ref}`
     this.clearNextHand(state)
     // The room says how long this gap is: longer after a showdown, which takes its time.
     const delay = between.countdownMs
-    this.letSomebodyGo(state, delay * 0.55)
+    // After the last card has been read and the pot pushed, not while the table still waits to see it.
+    this.letSomebodyGo(state, Math.max(delay * 0.55, delay - GETS_UP_MS))
+    this.letSomebodyShow(state, events, delay)
     state.nextHandTimer = setTimeout(() => {
       void this.enqueue(state, async () => {
         state.nextHandTimer = null
@@ -2660,6 +2687,8 @@ ${entry.ref}`
   }
 
   private clearNextHand(state: RoomState): void {
+    if (state.showingTimer !== null) clearTimeout(state.showingTimer)
+    state.showingTimer = null
     if (state.trafficTimer !== null) clearTimeout(state.trafficTimer)
     state.trafficTimer = null
     if (state.nextHandTimer === null) return

@@ -7,6 +7,7 @@
  */
 
 import type { Rng } from '@river/engine'
+import type { RoomEvent, ShownCards } from './protocol.js'
 
 export interface Visit {
   /** Hands they have been here for, and how many they mean to stay for. */
@@ -58,4 +59,27 @@ export function chairsFilled(wanted: number, seated: number, rng: Rng): number {
   if (empty <= 0) return wanted
   if (empty > WAITING) return wanted - WAITING
   return rng() < TAKEN ? seated + 1 : seated
+}
+
+/** How often one of the house's players turns over a hand they did not have to, by how it ended. */
+const SHOWS = { won: 0.24, lost: 0.12 } as const
+
+/**
+ * Who shows a hand nobody has to see, once it is over, and how much of it. It goes by how the hand
+ * ended and by nothing else: never by what the cards are, which would say something of the next.
+ */
+export function whoShows(
+  events: readonly RoomEvent[],
+  isBot: (playerId: string) => boolean,
+  luck: () => number,
+): { playerId: string; which: ShownCards } | null {
+  const won = events.find((event) => event.kind === 'uncontested')
+  const told = events.find((event) => event.kind === 'showdown')
+  const [playerId, often] =
+    won?.kind === 'uncontested'
+      ? [won.playerId, SHOWS.won]
+      : [told?.kind === 'showdown' ? told.mucked?.at(-1) : undefined, SHOWS.lost]
+  if (playerId === undefined || !isBot(playerId) || luck() >= often) return null
+  const much = luck()
+  return { playerId, which: much < 0.6 ? 'both' : much < 0.8 ? 'first' : 'second' }
 }

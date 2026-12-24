@@ -97,6 +97,11 @@ export type RoomCommand =
   | { kind: 'showHands'; playerId: string; always: boolean }
   /** Turn over the cards that would have come, after a hand that ended before the river. */
   | { kind: 'rabbitHunt'; playerId: string }
+  /** Turn over some of a hand nobody saw, once it is settled: a bluff, a brag, or one card of the two. */
+  | { kind: 'showCards'; playerId: string; which: ShownCards }
+
+/** Which of their two cards a player turns over. */
+export type ShownCards = 'both' | 'first' | 'second'
 
 export type RoomEvent =
   | { kind: 'joined'; playerId: string; name: string }
@@ -132,6 +137,17 @@ export type RoomEvent =
    * order they would have been dealt, and they change no chips and no record.
    */
   | { kind: 'rabbit'; handNumber: number; playerId: string; cards: Card[] }
+  /**
+   * A hand nobody had to see, shown because its player chose to, after it was settled. A card they
+   * kept to themselves is null. It changes no chips and no record.
+   */
+  | {
+      kind: 'cardsShown'
+      handNumber: number
+      playerId: string
+      seat: number
+      cards: (Card | null)[]
+    }
   | {
       kind: 'showdown'
       awards: { playerId: string; amount: number }[]

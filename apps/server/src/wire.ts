@@ -19,6 +19,7 @@ import {
   type RabbitOffer,
   type RoomEvent,
   type RoomView,
+  type ShownCards,
   type TableSettings,
   type TurnTimerPreset,
   type VenueId,
@@ -39,6 +40,7 @@ export type ClientRoomCommand =
   | { kind: 'showHands'; always: boolean }
   /** Turn over the board a hand that ended early never dealt. */
   | { kind: 'rabbitHunt' }
+  | { kind: 'showCards'; which: ShownCards }
 
 export type ClientSocialCommand =
   | { kind: 'chat'; text: string }
@@ -185,6 +187,10 @@ function roomCommand(value: unknown): ClientRoomCommand | null {
       return typeof value.always === 'boolean' ? { kind: 'showHands', always: value.always } : null
     case 'rabbitHunt':
       return { kind: 'rabbitHunt' }
+    case 'showCards':
+      return value.which === 'both' || value.which === 'first' || value.which === 'second'
+        ? { kind: 'showCards', which: value.which }
+        : null
     default:
       return null
   }
