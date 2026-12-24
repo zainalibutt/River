@@ -24,22 +24,22 @@ export const AT_REST = facing(LYING.yaw, LYING.pitch, LYING.roll).multiply(IN_HA
 
 /** When the hand has it, and when it lets go. */
 const [TAKEN, LEFT] = [0.55, 7.45] as const
-// Held up across its owner for the tricks, then stood on end to show its other side.
+// Held before the chest with the elbow in, for the tricks, then stood on end to show its other side.
 /** Which way the hand goes, and where the guard goes from where it lies: to its owner's left, up, and away. */
 const WAY = [
   [0.5, LYING.yaw, 0, 0, 0, 0, 0],
-  [1.2, 40, -16, 80, 0.13, 0.4, -0.14],
-  [2.35, 40, -16, 80, 0.13, 0.4, -0.14],
-  [2.8, 36, -30, 72, 0.13, 0.43, -0.14],
-  [3.7, 36, -30, 72, 0.13, 0.43, -0.14],
-  [4.35, -14, -52, 36, 0.1, 0.44, -0.12],
-  [4.9, -10, -48, 36, 0.1, 0.44, -0.12],
-  [5.3, 40, -10, 80, 0.12, 0.38, -0.12],
-  [5.46, 40, -4, 80, 0.12, 0.35, -0.12],
-  [5.66, 40, -26, 80, 0.12, 0.41, -0.12],
-  [6.02, 40, -12, 80, 0.12, 0.38, -0.12],
-  [6.16, 40, -10, 80, 0.12, 0.355, -0.12],
-  [6.6, 40, -14, 80, 0.12, 0.38, -0.12],
+  [1.2, -2, -14, 72, 0.2, 0.17, 0.1],
+  [2.35, -2, -14, 72, 0.2, 0.17, 0.1],
+  [2.8, -4, -26, 66, 0.2, 0.18, 0.1],
+  [3.7, -4, -26, 66, 0.2, 0.18, 0.1],
+  [4.35, -8, -44, 38, 0.2, 0.19, 0.09],
+  [4.9, -4, -40, 38, 0.2, 0.19, 0.09],
+  [5.3, -2, -10, 72, 0.2, 0.17, 0.1],
+  [5.46, -2, -4, 72, 0.2, 0.145, 0.1],
+  [5.66, -2, -24, 72, 0.2, 0.2, 0.1],
+  [6.02, -2, -12, 72, 0.2, 0.17, 0.1],
+  [6.16, -2, -10, 72, 0.2, 0.15, 0.1],
+  [6.6, -2, -14, 72, 0.2, 0.17, 0.1],
   [7.35, LYING.yaw, 0, 0, 0, 0, 0],
 ] as const
 /** Eased from one of those to the next. */

@@ -180,7 +180,8 @@ export function handFor(rig: Rig) {
       )
       contact.add(free.finger)
       contact.y += 0.05 * (1 - free.held)
-      elbow = 0.16
+      // Tucked in by the ribs: shown to the table, never held up beside a head.
+      elbow = 0
     }
     // The lift is already eased, including on the way back if play resumes.
     contact.addScaledVector(offset, 1 / Math.max(w, 0.001))
