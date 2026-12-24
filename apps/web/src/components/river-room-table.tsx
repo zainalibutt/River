@@ -32,6 +32,7 @@ import { RiverSettings, usePreferences } from '@/components/river-settings'
 import type { HoleSeat } from '@/components/river-venue-scene'
 import { RollingAmount } from '@/components/rolling-amount'
 import { ActionMenu } from '@/components/room-table/action-menu'
+import { HowItWent, ShowOrMuck } from '@/components/room-table/after-hand'
 import { ChatPanel, ChatToggle } from '@/components/room-table/chat-panel'
 import { SecondsLeft } from '@/components/room-table/dial'
 import { DressingHand } from '@/components/room-table/dressing-hand'
@@ -71,7 +72,8 @@ import { botAdmissionDestination } from '@/lib/bot-capabilities'
 import { affordableBuyIn } from '@/lib/buy-in'
 import { type ChipMoment, chipMomentFor } from '@/lib/chip-flow'
 import { markFirstHandPlayed } from '@/lib/first-hand'
-import { type SessionHand, withSettledHands } from '@/lib/history'
+import { type HandStory, offerOf, peopleOf, type ShowOffer, storyOf } from '@/lib/hand-story'
+import { type SessionHand, withCardsShown, withSettledHands } from '@/lib/history'
 import { phoneViewport } from '@/lib/phone-layout'
 import { censorProfanity as maskProfanity } from '@/lib/preferences'
 import { formatAmount } from '@/lib/presentation'
@@ -259,6 +261,9 @@ function useTurnRemaining(deadline: number | null, every: number | null): number
 export function hudScale(stageScale: number): number {
   return Math.round(Math.min(1.24, Math.max(1, 0.88 / stageScale)) * 1000) / 1000
 }
+
+/** How long a hand somebody chose to turn over stays up over their head. */
+const SHOWN_FOR_MS = 4500
 
 /** A scripted table: a socket that replays recorded hands, and no account behind it. */
 export interface TableLab {
@@ -458,6 +463,13 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     setSaveDismissed(true)
   }
   const [hands, setHands] = useState<readonly SessionHand[]>([])
+  // What a player may still turn over once a hand is done, what others chose to, and how the last
+  // one that was lost was lost.
+  const [offer, setOffer] = useState<ShowOffer | null>(null)
+  const [turnedOver, setTurnedOver] = useState<readonly { seat: number; cards: readonly Card[] }[]>(
+    [],
+  )
+  const [lost, setLost] = useState<HandStory | null>(null)
   // The rabbit for the hand just ended early: offered once it is settled, its cards once
   // somebody asks, gone when the next hand is dealt.
   const [rabbit, setRabbit] = useState<{ handNumber: number; cards: Card[] | null } | null>(null)
@@ -906,7 +918,35 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           if (settled.length > 0) {
             // Newest first, so the panel reads the way a player thinks about
             // the night: the hand that just happened is the one at the top.
-            afterTheHand(() => setHands((previous) => withSettledHands(previous, settled)))
+            const [ends, before] = [message.view, viewRef.current]
+            const offered = offerOf(ends, message.events)
+            afterTheHand(() => {
+              setHands((previous) =>
+                withSettledHands(previous, settled, undefined, (record) =>
+                  peopleOf(record, ends, before),
+                ),
+              )
+              setOffer(offered)
+              const last = settled[settled.length - 1]
+              const own = last?.seats.find((seat) => seat.playerId === ends.selfId)?.seat
+              const result = last?.results.find((one) => one.seat === own)
+              const stayed = !last?.actions.some(
+                (one) => one.seat === own && one.action.kind === 'fold',
+              )
+              if (last !== undefined && result !== undefined && stayed && result.delta < 0)
+                setLost(storyOf(last, peopleOf(last, ends, before), ends.selfId))
+            })
+          }
+          for (const event of message.events) {
+            if (event.kind !== 'cardsShown') continue
+            const { seat } = event
+            setHands((previous) => withCardsShown(previous, event))
+            const cards = event.cards.filter((card) => card !== null)
+            setTurnedOver((now) => [...now.filter((one) => one.seat !== seat), { seat, cards }])
+            window.setTimeout(
+              () => setTurnedOver((now) => now.filter((one) => one.cards !== cards)),
+              SHOWN_FOR_MS,
+            )
           }
           const flash = repFlashFor(message.events, message.view.selfId)
           if (flash !== null) afterTheHand(() => setRepFlash(flash))
@@ -1272,6 +1312,31 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
 
   const localTurn = view.currentActor?.playerId === view.selfId
 
+  const busted = view.seats.some((seat) => seat.playerId === view.selfId && seat.busted)
+  const dismissLost = useCallback(() => setLost(null), [])
+  // The end of a hand, one above the other, out of the way of the cards. Your turn clears it.
+  const afterHand = localTurn ? null : (
+    <>
+      <HowItWent
+        story={lost}
+        stays={busted}
+        onOpen={() => {
+          setLost(null)
+          setHistoryOpen(true)
+        }}
+        onDone={dismissLost}
+      />
+      <ShowOrMuck
+        offer={offer}
+        onShow={(which) => socketRef.current?.command({ kind: 'showCards', which })}
+      />
+      <RabbitHunt
+        rabbit={rabbit}
+        onHunt={() => socketRef.current?.command({ kind: 'rabbitHunt' })}
+      />
+    </>
+  )
+
   /** When the viewer's clock runs out, if nobody else at the table would be kept waiting by them. */
   const ownClock =
     localTurn &&
@@ -1607,10 +1672,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           }
           waitingActions={
             <>
-              <RabbitHunt
-                rabbit={rabbit}
-                onHunt={() => socketRef.current?.command({ kind: 'rabbitHunt' })}
-              />
+              {afterHand}
               <ActionMenu
                 view={shownView}
                 localTurn={false}
@@ -2354,7 +2416,9 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                     const shown =
                       holeSeats.find((hole) => hole.seat === seat.seat && hole.shown !== null)
                         ?.shown ?? null
-                    if (shown === null || showdown === null) return shown
+                    if (shown === null)
+                      return turnedOver.find((one) => one.seat === seat.seat)?.cards ?? null
+                    if (showdown === null) return shown
                     const turned = cardsTurned(showdown, seat.seat, showdownAtMs)
                     return turned === 0 ? null : shown.slice(0, turned)
                   })()}
@@ -2403,10 +2467,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 {presetNotice}
               </div>
             )}
-            <RabbitHunt
-              rabbit={rabbit}
-              onHunt={() => socketRef.current?.command({ kind: 'rabbitHunt' })}
-            />
+            <div className="after-hand">{afterHand}</div>
             <ActionMenu
               view={shownView}
               localTurn={turnShown}
