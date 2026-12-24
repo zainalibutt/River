@@ -5,6 +5,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { type RefObject, useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { carriage } from './carriage-sound'
 import type { Clock } from './character'
 import { chair, deciding, HOMEWARD } from './director'
 import { KeepsakeButton } from './keepsake-button'
@@ -20,12 +21,15 @@ import {
   STILL,
   TOWARD,
 } from './keepsakes'
+import { AT_REST, KNOCKS } from './pistol-inspect'
 import { type Act, fromSeat, HERO, HERO_AT, SEATS } from './stage'
 
 /** The middle of a seated face, in its own frame. */
 const FACE = new THREE.Vector3(0, 1.23, 0.1)
 /** Nearer than this, whoever is looking has leant in, and the glass is turned to them. */
 const LEANT = 0.6
+/** How far of the way to it the eye goes after a thing in the hand: the table is still there round it. */
+const AFTER = 0.2
 /** How often it is asked again who is there to be seen in the glass, in frames. */
 const AGAIN = 60
 
@@ -56,7 +60,7 @@ export function Keepsake({
     if (looking !== null) made.parts.leaf?.add(looking.glass)
     return { made, looking }
   }, [id])
-  const state = useMemo(() => ({ frame: new THREE.Group(), frames: 0 }), [])
+  const state = useMemo(() => ({ frame: new THREE.Group(), frames: 0, heard: 0 }), [])
   const calm = useMemo(() => deciding(acts), [acts])
   useEffect(
     () => () => {
@@ -71,7 +75,7 @@ export function Keepsake({
     const free = control.state.action?.free
     if (!free || home === null) return null
     const { x, y, z } = free.finger
-    return { k: free.near, thing: fromSeat(seat, home.x + x, home.y + y, home.z + z) }
+    return { k: free.near * AFTER, thing: fromSeat(seat, home.x + x, home.y + y, home.z + z) }
   }
   useFrame(({ camera }) => {
     if (home === null) return
@@ -84,7 +88,13 @@ export function Keepsake({
       part?.position.set(home.x, home.y, home.z)
       part?.rotation.set(0, TOWARD, 0)
     }
+    if (id === 'pistol') made.whole.quaternion.copy(AT_REST)
     const action = control.state.action
+    // Heard as it is come to, and not over again if the clock is held.
+    const age = action?.free ? action.t : 0
+    for (const [at, what, loud] of KNOCKS)
+      if (at > state.heard && at <= age) carriage[what](0.12, loud)
+    state.heard = age
     const moved = action?.moved ?? STILL
     if (action) made.whole.position.add(action.offset)
     if (action?.free) {

@@ -5,7 +5,7 @@ import { useFrame } from '@react-three/fiber'
 import { type RefObject, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { Clock } from './character'
-import { HELD, LEANS_IN, leaningIn } from './director'
+import { drawnTo, LEANS_IN, leaningIn } from './director'
 import { type KeepsakeId, NAMES } from './keepsakes'
 import { mayPerform, shutFor } from './manners-gate'
 import type { Act, Spot } from './stage'
@@ -78,15 +78,11 @@ export function KeepsakeButton({
     if (button.current && button.current.disabled !== shut) button.current.disabled = shut
     if (shut) cancel()
     const held = near?.() ?? null
-    const k = Math.max(press.amount(seconds()), held?.k ?? 0)
+    const k = held === null ? press.amount(seconds()) : held.k
     if (k <= 0 || !(camera instanceof THREE.PerspectiveCamera)) return
     const aim = camera.getWorldDirection(new THREE.Vector3()).add(camera.position)
-    const shot = leaningIn(
-      { at: camera.position.toArray(), aim: aim.toArray(), fov: camera.fov },
-      held?.thing ?? thing,
-      k,
-      held === null ? undefined : HELD,
-    )
+    const from = { at: camera.position.toArray(), aim: aim.toArray(), fov: camera.fov }
+    const shot = held === null ? leaningIn(from, thing, k) : drawnTo(from, held.thing, k)
     camera.position.set(...shot.at)
     camera.lookAt(...shot.aim)
     camera.fov = shot.fov
@@ -103,8 +99,8 @@ export function KeepsakeButton({
         style={{
           background: 'transparent',
           border: 0,
-          width: 44,
-          height: 44,
+          width: id === 'pistol' ? 76 : 44,
+          height: id === 'pistol' ? 64 : 44,
           touchAction: 'none',
           userSelect: 'none',
         }}

@@ -14,7 +14,8 @@ describe('the things on the rail', () => {
       const box = new THREE.Box3().setFromObject(made.whole)
       if (made.stays !== null) box.expandByObject(made.stays)
       const size = box.getSize(new THREE.Vector3())
-      expect(Math.max(size.x, size.z), id).toBeLessThan(0.125)
+      // The revolver lies along the felt: long, and no higher than a glass is.
+      expect(Math.max(size.x, size.z), id).toBeLessThan(id === 'pistol' ? 0.28 : 0.125)
       expect(box.max.y, id).toBeLessThan(0.132)
     }
   })
@@ -42,7 +43,8 @@ describe('the things on the rail', () => {
       for (const id of KEEPSAKES) {
         const home = homeOf(HERO, id)
         if (home === null) throw new Error('nowhere to put it')
-        const own = boxOf(round(fromSeat(HERO, home.x, home.y, home.z), 0.0625, 0.13))
+        const [r, up] = id === 'pistol' ? [0.12, 0.04] : [0.0625, 0.13]
+        const own = boxOf(round(fromSeat(HERO, home.x, home.y, home.z), r, up))
         for (const [i, place] of [...mine, POT, ...BOARD].entries())
           expect(own.intersectsBox(boxOf(round(place, 0.05, 0.06))), `${id} ${others}: ${i}`).toBe(
             false,

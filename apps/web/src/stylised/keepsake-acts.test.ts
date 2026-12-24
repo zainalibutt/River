@@ -7,7 +7,7 @@ import { STYLISED_CAST } from './cast'
 import { LENGTH, TOUCHES, touchAt } from './keepsake-acts'
 import { Press } from './keepsake-button'
 import { handFor, homeOf } from './keepsake-carry'
-import { KEEPSAKES, TOWARD } from './keepsakes'
+import { KEEPSAKES } from './keepsakes'
 import { shutsAfter } from './manners-gate'
 import { dry, poseAt } from './motion'
 import { applyPose, createRig, palmOf } from './rig'
@@ -40,29 +40,33 @@ describe('playing with a keepsake', () => {
     expect(touchAt('Swirl', 1.2)?.moved.round).toBeCloseTo(3)
     expect(touchAt('To the lamp', 0.6)?.offset.y).toBeCloseTo(0.358)
     expect(touchAt('Tilt', 0.6)?.moved.tilt).toBe(9)
-    expect(touchAt('Inspect', 4)?.moved.open).toBeGreaterThan(0.9)
-    expect(touchAt('Inspect', 4.6)?.moved.open).toBe(0)
+    expect(touchAt('Inspect', 4.65)?.moved.open).toBe(1)
+    expect(touchAt('Inspect', 5)?.moved.open).toBe(0)
+    expect(touchAt('Inspect', 3.95)?.moved.spin).toBe(2.5)
   })
 
-  it('leaves the cup and comes back to it without a jump, and never points at anybody', () => {
-    const home = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), TOWARD)
-    for (const stop of [Infinity, 0.6, 1.2, 1.9, 3.9, 5.4]) {
-      const was = { at: new THREE.Vector3(), turned: home.clone() }
+  it('is taken up, turned and laid down again without a jump, and never points at anybody', () => {
+    for (const stop of [Infinity, 0.6, 1.8, 3.2, 4.6, 5.8]) {
+      let was = touchAt('Inspect', 0, stop)?.free
       const end = Number.isFinite(stop) ? stop + 0.3 : LENGTH.Inspect
-      for (let i = 0; i < end * 120; i++) {
+      for (let i = 1; i < end * 120; i++) {
         const free = touchAt('Inspect', i / 120, stop)?.free
-        if (!free) throw new Error('Nothing in the hand')
-        expect(free.at.distanceTo(was.at)).toBeLessThan(0.03)
-        expect(free.turned.angleTo(was.turned)).toBeLessThan(0.35)
-        was.at.copy(free.at)
-        was.turned.copy(free.turned)
-        // Held still to be looked at, it is the ceiling that it points at.
-        const muzzle = new THREE.Vector3(0, -1, 0).applyQuaternion(free.turned)
-        if (stop === Infinity && i > 1.75 * 120 && i < 3.4 * 120)
-          expect(muzzle.y).toBeGreaterThan(0.4)
+        if (!free || !was) throw new Error('Nothing in the hand')
+        expect(free.finger.distanceTo(was.finger)).toBeLessThan(0.03)
+        expect(Math.abs(free.round - was.round)).toBeLessThan(0.35)
+        expect(Math.abs(free.thrown - was.thrown)).toBeLessThan(0.03)
+        for (const k of ['held', 'grip', 'loose', 'near'] as const)
+          expect(Math.abs(free[k] - was[k])).toBeLessThan(0.2)
+        // Held still to be looked at, it is over everybody's heads that it points.
+        const t = i / 120
+        if (stop === Infinity && ((t > 1.2 && t < 1.32) || (t > 2.3 && t < 5.2))) {
+          expect(free.aim[1]).toBeLessThan(-9)
+          expect(Math.abs(Math.sin(free.round / 2))).toBeLessThan(0.02)
+        }
+        was = free
       }
-      expect(was.at.length()).toBeLessThan(0.02)
-      expect(was.turned.angleTo(home)).toBeLessThan(0.1)
+      expect(was?.held).toBeLessThan(0.1)
+      expect(was?.thrown).toBeLessThan(0.02)
     }
   })
 

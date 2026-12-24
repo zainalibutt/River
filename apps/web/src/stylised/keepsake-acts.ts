@@ -1,5 +1,5 @@
-import { MathUtils, Quaternion, Vector3 } from 'three'
-import { type KeepsakeId, STILL, TOWARD } from './keepsakes'
+import { MathUtils, Vector3 } from 'three'
+import { type KeepsakeId, STILL } from './keepsakes'
 import { INSPECT, type Inspecting, inspecting } from './pistol-inspect'
 
 export const TOUCHES = {
@@ -68,15 +68,13 @@ export function touchAt(name: Touch, age: number, stop = Infinity) {
       moved.tilt = 9 * pulse(0.26, 0.54, 0.63, 0.9) * left
       break
     case 'Inspect': {
-      free = inspecting(t, TOWARD)
-      // Wherever it had got to, it goes straight back into its cup.
-      const home = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), TOWARD)
-      free.at.multiplyScalar(left)
-      free.finger.multiplyScalar(left)
-      free.turned.copy(home.slerp(free.turned, left))
+      free = inspecting(t)
+      // Whatever it was in the middle of, it is put straight back down.
+      free.held *= left
       free.near *= left
-      moved.spin = (free.stand * left) / tau
-      moved.open = free.open * left
+      free.thrown *= left
+      moved.spin = free.cylinder * left
+      moved.open = free.cocked * left
       break
     }
   }
@@ -84,7 +82,7 @@ export function touchAt(name: Touch, age: number, stop = Infinity) {
     name === 'Hair'
       ? pulse(0, 0.65, 1.36, 1.8)
       : name === 'Inspect'
-        ? pulse(0, 0.62, 5.98, INSPECT)
+        ? pulse(0, 0.5, 7.5, INSPECT)
         : reach
   return { name, t, moved, offset, lift, free, w: w * left }
 }

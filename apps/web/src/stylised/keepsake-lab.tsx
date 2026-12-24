@@ -1,7 +1,7 @@
 'use client'
 
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { type RefObject, Suspense, useMemo, useRef, useState } from 'react'
+import { type RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type * as THREE from 'three'
 import { ShowingKeepsake } from './ashes'
 import { Character, type Clock } from './character'
@@ -110,6 +110,9 @@ export function KeepsakeLab({ clock }: { clock: RefObject<Clock> }) {
   const shot = useMemo(() => shotOf(query.get('cam') ?? 'live', seat, id), [query, seat, id])
   const who = query.get('who') === 'quinn' ? 'quinn' : 'avery'
   const lens = useRef({ focus: 1.6, blur: 0 })
+  useEffect(() => {
+    if (process.env.NODE_ENV !== 'production') Object.assign(window, { riverClock: clock })
+  }, [clock])
 
   return (
     <main style={{ position: 'fixed', inset: 0, background: '#07080b' }}>

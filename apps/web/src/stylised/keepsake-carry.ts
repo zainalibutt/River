@@ -3,9 +3,10 @@
 import * as THREE from 'three'
 import { holding } from './held'
 import type { TouchPose } from './keepsake-acts'
-import { type KeepsakeId, TOWARD, WATCH } from './keepsakes'
+import { type KeepsakeId, REVOLVER, TOWARD, WATCH } from './keepsakes'
 import type { Pose } from './motion'
-import { applyPose, RAIL, type Rig, reachWith, SHARED } from './rig'
+import { AT_REST, IN_HAND } from './pistol-inspect'
+import { applyPose, FELT, RAIL, type Rig, reachWith, SHARED } from './rig'
 import { ashAt, HERO, HERO_AT, SEATS, TABLE } from './stage'
 import { settle } from './wrist'
 
@@ -17,6 +18,8 @@ export function homeOf(seat: number, id?: KeepsakeId): { x: number; y: number; z
   }
   const at = ashAt()[0]?.at
   if (at === undefined) return null
+  // On the leather by the elbow, grip to the hand: in plain view past the head, and clear of the next hand along.
+  if (id === 'pistol') return { x: -0.55, y: RAIL.top + REVOLVER.round + 0.001, z: 0.42 }
   if (id === 'mirror') {
     // Follow the crest round the shoulder, clear of the hair nearest the camera.
     const angle = (291 * Math.PI) / 180
@@ -44,9 +47,39 @@ export function handFor(rig: Rig) {
   const bent = (degrees: number) =>
     new THREE.Quaternion().setFromAxisAngle(arm.curlAxis, degrees * rad)
   const relaxed = [10, 12, 8, 15, 19, 12, 31, 42, 20, 41, 48, 22, 8, 5, 4].map(bent)
-  /** Round the grip, with the first finger straighter, inside the guard. */
-  const gripped = [34, 30, 14, 58, 66, 34, 64, 70, 38, 66, 70, 38, 20, 24, 18].map(bent)
+  const about = (axis: THREE.Vector3, degrees: number) =>
+    new THREE.Quaternion().setFromAxisAngle(axis, degrees * rad)
+  /** A thumb: over the hand, away from it, and then its three joints. */
+  const thumbs = (over: number, out: number, bends: readonly number[]) =>
+    bends.map((degrees, i) =>
+      i === 0
+        ? about(arm.outAxis, over).multiply(about(arm.backAxis, out)).multiply(bent(degrees))
+        : bent(degrees),
+    )
+  /** Round the grip with the first finger in the guard; open, with the piece hung on that finger; and let go of. */
+  const gripped = [...GUN.shut.map(bent), ...thumbs(...GUN.thumb)]
+  const opened = [...GUN.open.map(bent), ...thumbs(...GUN.clear)]
+  const loosed = [...GUN.loose.map(bent), ...thumbs(...GUN.clear)]
+  const flicking = thumbs(...GUN.flick)
   const closing = relaxed.map(() => new THREE.Quaternion())
+  const guard = new THREE.Vector3()
+  const gun = { at: new THREE.Vector3(), turned: new THREE.Quaternion() }
+  /** Where the first finger goes through the guard, from the wrist, with the fingers as they are. */
+  const guardOf = (into: THREE.Vector3) => {
+    into.set(0, 0, 0)
+    q.identity()
+    arm.fingers[0]?.forEach((bone, i) => {
+      into.add(
+        point
+          .copy(bone.position)
+          .applyQuaternion(q)
+          .multiplyScalar(i === 2 ? GUN.along : 1),
+      )
+      const bend = closing[i]
+      if (bend) q.multiply(bend)
+    })
+    return into
+  }
   const pinch = holding(rig, 'tea', '').joints.shut
   let joints = relaxed
   const pad = new THREE.Vector3()
@@ -81,10 +114,16 @@ export function handFor(rig: Rig) {
     joints = name === 'Wind' ? pinch : relaxed
     const { free } = action
     if (free) {
-      const from = relaxed
+      // From a loose hand to one that has it, by way of one that it can turn in.
+      const taken = Math.max(free.held, free.grip)
       closing.forEach((bend, i) => {
-        const [open, shut] = [from[i], gripped[i]]
-        if (open && shut) bend.copy(open).slerp(shut, free.grip)
+        const [easy, wide, shut, off] = [relaxed[i], opened[i], gripped[i], loosed[i]]
+        if (!easy || !wide || !shut || !off) return
+        bend.copy(wide).slerp(off, free.loose).slerp(shut, free.grip)
+        const flick = flicking[i - 12]
+        if (flick) bend.slerp(flick, free.thumb)
+        q.copy(easy).slerp(bend, taken)
+        bend.copy(q)
       })
       joints = closing
     }
@@ -133,8 +172,14 @@ export function handFor(rig: Rig) {
       contact.add(point.set(0.042, 0.079 + 0.0003 * moved.tilt, 0.03 + 0.0004 * moved.tilt))
     } else if (free) {
       aim(...free.aim)
-      padOf(0)
+      guardOf(pad)
+      // The hand comes to the grip from over it, and the piece hangs a little way down the finger.
+      pad.addScaledVector(
+        arm.backAxis,
+        -THREE.MathUtils.lerp(GUN.hangs[1], GUN.hangs[0], free.grip),
+      )
       contact.add(free.finger)
+      contact.y += 0.05 * (1 - free.held)
       elbow = 0.16
     }
     // The lift is already eased, including on the way back if play resumes.
@@ -157,7 +202,44 @@ export function handFor(rig: Rig) {
       point.copy(pad).applyQuaternion(follow).negate().add(contact)
       at.lerp(point, smoothstep(w, 0.8, 1))
     }
+    if (free) {
+      // It is wherever the hand has really got to, so nothing the arm could not do can part them.
+      rig.root.updateWorldMatrix(true, true)
+      arm.hand.getWorldPosition(gun.at)
+      rig.root.worldToLocal(gun.at)
+      arm.hand.getWorldQuaternion(follow)
+      rig.root.getWorldQuaternion(step).invert()
+      follow.premultiply(step)
+      gun.at.add(guard.copy(pad).applyQuaternion(follow)).sub(home)
+      gun.turned
+        .copy(follow)
+        .multiply(q.copy(square).invert())
+        .multiply(q.setFromAxisAngle(tilted, GUN.rake * rad))
+        .multiply(IN_HAND)
+        .multiply(q.setFromAxisAngle(sideways, free.round))
+      gun.at.y += free.thrown
+      free.at.set(0, 0, 0).lerp(gun.at, free.held)
+      free.turned.copy(AT_REST).slerp(gun.turned, free.held)
+    }
   }
 }
 const armX = new THREE.Vector3(1, 0, 0)
+/** Across the hand, and across the piece: what it is turned up in the hand by, and what it goes round by. */
+const tilted = new THREE.Vector3(0, 1, 0)
+const sideways = new THREE.Vector3(0, 0, 1)
+type Thumb = readonly [over: number, out: number, bends: readonly number[]]
+/** A hand and the revolver, in degrees, a finger at a time from the first. */
+const GUN = {
+  shut: [-6, -14, 4, -4, 50, 49, 0, 50, 50, -8, 48, 50],
+  open: [-6, -10, 34, -24, -26, -16, -26, -24, -16, -28, -20, -14],
+  loose: [-22, -30, -20, -24, -26, -16, -26, -24, -16, -28, -20, -14],
+  thumb: [-34, -4, [8, 16, 22]] as Thumb,
+  clear: [8, -8, [-6, -6, -4]] as Thumb,
+  flick: [-30, 16, [0, 6, 10]] as Thumb,
+  /** How far along the second bone of the first finger the guard is; and how far down off it, held and turning. */
+  along: 1,
+  hangs: [0.002, 0.018] as const,
+  /** How far the barrel is turned up from the way the fingers point. */
+  rake: -10,
+}
 const hinge = new THREE.Vector3(0, 0.0098, 0.0328)

@@ -33,15 +33,14 @@ export interface Moved {
   /** The watch: its lid, from 0 open to 1 shut, and its crown, in turns. */
   lid: number
   crown: number
-  /** The pistol: how far round its stand has gone, in turns; how far it is broken open; and the cloth. */
+  /** The pistol: how far round its cylinder has gone, in turns; and how far back the hammer is. */
   spin: number
   open: number
-  cloth: number
   /** The glass: how hard what is in it is going round, and which way it lies, in turns. */
   stir: number
   round: number
 }
-export const STILL: Readonly<Moved> = { tilt: 0, mist: 0, wipe: 0, lid: 0, crown: 0, spin: 0, open: 0, cloth: 0, stir: 0, round: 0 } // biome-ignore format: a row of nothings
+export const STILL: Readonly<Moved> = { tilt: 0, mist: 0, wipe: 0, lid: 0, crown: 0, spin: 0, open: 0, stir: 0, round: 0 } // biome-ignore format: a row of nothings
 
 /** One of them, made. `whole` is what a hand carries off; `stays` is what is left on the rail when it does. */
 export interface Made {
@@ -132,7 +131,14 @@ function makeStuff() {
   brass.emissive.setRGB(0.19, 0.107, 0.033)
   const lining = gilt.clone()
   lining.emissive.setRGB(0.54, 0.29, 0.062)
-  for (const surface of [gilt, chased, brass, lining]) {
+  // Bright steel, and steel blued nearly to black, both cut like the gold.
+  const steel = chased.clone()
+  steel.color.set('#aeb4bb')
+  steel.emissive.setRGB(0.15, 0.155, 0.165)
+  const blue = chased.clone()
+  blue.color.set('#3c4d6e')
+  blue.emissive.setRGB(0.03, 0.043, 0.075)
+  for (const surface of [gilt, chased, brass, lining, steel, blue]) {
     surface.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
@@ -142,13 +148,14 @@ function makeStuff() {
          light += 1.9 * exp(-150.0 * pow(abs(band + 0.19), 2.0));
          light += 0.85 * pow(abs(ray.x), 8.0);
          #ifdef USE_BUMPMAP
-           light *= mix(0.28, 1.0, texture2D(bumpMap, vBumpMapUv).r);
+           light *= mix(${surface === steel || surface === blue ? '0.72' : '0.28'}, 1.0, texture2D(bumpMap, vBumpMapUv).r);
          #endif
          outgoingLight += totalEmissiveRadiance * (light - 1.0);
          #include <opaque_fragment>`,
       )
     }
-    surface.customProgramCacheKey = () => (surface === lining ? 'lining' : 'polished')
+    surface.customProgramCacheKey = () =>
+      surface === lining ? 'lining' : surface === steel || surface === blue ? 'steel' : 'polished'
   }
   const ivory = plain('#f7f2e5', 0.47)
   ivory.emissive.setRGB(0.36, 0.32, 0.26)
@@ -159,6 +166,8 @@ function makeStuff() {
     gilt,
     lining,
     chased,
+    steel,
+    blue,
     blued: new THREE.MeshBasicMaterial({ color: '#173963' }),
     enamel: plain('#08080c', 0.1),
     ivory,
@@ -631,113 +640,134 @@ function makeWatch(): Made {
   return { id: 'pocket-watch', whole, stays, parts: { body, lid, crown, chain, hour: hands[0], minute: hands[1], second: hands[2] } } // biome-ignore format: its parts
 }
 
-// The pistol: a jeweller's piece, kept with its muzzle in a cup.
+// The pistol: a heavy old revolver, kept as nobody keeps a thing that is only for use.
 
-/** How high the muzzle is in the cup, how long the barrels are from there, and how far each is from the middle. */
-export const ARGUMENT = { cup: 0.0165, barrel: 0.05, apart: 0.0066, bore: 0.0058 }
+/**
+ * Its middle is the middle of the guard, which is what it goes round on a finger by. The barrel is along
+ * x and the top of it is up. How high the cylinder turns, and how thick the piece is lying down.
+ */
+export const REVOLVER = { drum: 0.0375, round: 0.0205, bore: 0.0505, muzzle: 0.196 }
 
 function makePistol(): Made {
-  const { gilt: gold, chased: engraved, brass, ivory, walnut, dark } = ours()
-  const { cup, barrel, apart, bore } = ARGUMENT
-  const stays = new THREE.Group()
-  const base = turn([[0, -0.6], [4.4, -0.6], [4.6, 0.1], [4.6, 0.45], [4.45, 0.62], [4.2, 0.7], [4.05, 0.92], [3.7, 1.1], [0, 1.12]], 64) // biome-ignore format: an outline
-  put(stays, one([base], 0.5), walnut)
-  const socket = turn([[2.75, 1.1], [2.5, 1.3], [1.9, 1.45], [1.6, 1.8], [1.68, 1.9], [1.6, 2], [1.64, 2.6], [1.74, 2.8], [1.76, 3], [1.62, 3.05], [1.52, 2.9], [1.42, 1.25], [0, 1.25]], 40) // biome-ignore format: an outline
-  const pearls = Array.from({ length: 52 }, (_, i) => {
-    const a = (i / 52) * TAU
-    return ball(0.0013, Math.cos(a) * 0.0408, 0.0083, Math.sin(a) * 0.0408, 6, 4)
-  })
-  put(stays, one([socket, ...pearls], 0.6), brass)
-
-  // Everything of it points straight down, and the grip goes off to its owner's left, above.
+  const { gilt: gold, steel, blue, ivory, dark } = ours()
+  const { drum, round, bore, muzzle } = REVOLVER
   const whole = new THREE.Group()
-  const lift = new THREE.Group()
-  lift.position.y = cup
-  whole.add(lift)
-  const tube = (x: number) => [
-    turn([[bore * 62, 0], [bore * 88, 0], [bore * 104, 0.12], [bore * 104, 0.42], [bore * 96, 0.52], [bore * 98, 2.4], [bore * 106, 2.5], [bore * 106, 2.75], [bore * 100, 2.85], [bore * 104, barrel * 100]], 28).translate(x, 0, 0), // biome-ignore format: an outline
-  ]
-  const rib = moved(new THREE.BoxGeometry(0.0034, barrel, 0.0082), 0, barrel / 2, 0)
-  put(lift, one([...tube(-apart), ...tube(apart), rib], 0.5, 0.026), engraved)
-  const bores = [-apart, apart].flatMap((x) => [
-    new THREE.CircleGeometry(bore * 0.63, 20).rotateX(PI / 2).translate(x, 0.0006, 0),
-    new THREE.CircleGeometry(bore * 0.66, 20).rotateX(-PI / 2).translate(x, barrel + 0.0002, 0),
-  ])
-  put(lift, one(bores), dark).castShadow = false
-  const rings = [-apart, apart].map((x) => new THREE.TorusGeometry(bore * 0.78, 0.0007, 6, 24).rotateX(PI / 2).translate(x, barrel, 0)) // biome-ignore format: one thing
-  const bead = ball(0.0014, -apart - bore - 0.0006, 0.004, 0, 8, 6)
-  put(lift, one([...rings, bead], 0.6), gold)
+  const ahead = (line: Line, x: number, y: number, segments = 28) =>
+    moved(turn(line, segments).rotateZ(-PI / 2), x, y, 0)
 
-  // The frame turns on a pin at the shoulder of the barrels, so that it opens and they stay as they are.
-  const frame = new THREE.Group()
-  const pin = V(-apart - 0.0045, barrel, 0)
-  frame.position.copy(pin)
-  lift.add(frame)
-  const inPin = (g: THREE.BufferGeometry) => g.translate(-pin.x, -pin.y, 0)
-  const side = new THREE.Shape()
-  const y0 = barrel + 0.0004
-  side.moveTo(-0.0128, y0)
-  side.lineTo(0.0134, y0)
-  side.lineTo(0.0142, y0 + 0.008)
-  side.quadraticCurveTo(0.0225, y0 + 0.0115, 0.026, y0 + 0.021)
-  side.lineTo(0.0165, y0 + 0.0315)
-  side.quadraticCurveTo(0.008, y0 + 0.0262, -0.001, y0 + 0.0245)
-  side.quadraticCurveTo(-0.0112, y0 + 0.0215, -0.0128, y0 + 0.012)
-  const thick = 0.0138
+  // The barrel, with the rod under it that pushes out the empties, and the strap over the cylinder.
+  const long = (muzzle - 0.053) * 100
   put(
-    frame,
-    inPin(one([moved(cast(side, thick, 0.0026, 14, 3), 0, 0, -thick / 2)], 0.55, 0.021)),
-    engraved,
+    whole,
+    one([
+      ahead([[0, 0], [1.02, 0], [1.02, 0.7], [0.94, 0.85], [0.86, long - 0.3], [0.8, long], [0.5, long], [0.46, long - 0.5], [0, long - 0.5]], 0.053, bore), // biome-ignore format: an outline
+      ahead([[0, 0], [0.44, 0.05], [0.44, 7.6], [0.3, 7.9], [0, 7.95]], 0.053, bore - 0.0136, 16),
+    ], 0.5, 0.034), // biome-ignore format: one thing
+    blue,
   )
-  // Flat ivory panels flare a little at the heel.
-  const grip = new THREE.Shape()
-  grip.moveTo(0.025, y0 + 0.0205)
-  grip.lineTo(0.036, y0 + 0.0315)
-  grip.lineTo(0.047, y0 + 0.049)
-  grip.lineTo(0.033, y0 + 0.056)
-  grip.lineTo(0.026, y0 + 0.04)
-  grip.lineTo(0.016, y0 + 0.0305)
-  const full = 0.0128
-  put(frame, inPin(one([moved(cast(grip, full, 0.0023, 2, 1), 0, 0, -full / 2)], 0.25)), ivory)
-  // A cap on the butt, two screws, the hammer, and the guard with its little trigger.
-  const trim: THREE.BufferGeometry[] = []
-  const cap = turn([[0, -0.18], [0.89, -0.18], [0.96, -0.1], [0.96, 0.12], [0.88, 0.21], [0.58, 0.26], [0, 0.27]], 10) // biome-ignore format: an outline
-  trim.push(
-    cap
-      .scale(1, 1, 0.82)
-      .rotateZ(-Math.atan(0.5))
-      .translate(0.04, y0 + 0.053, 0),
-  )
-  for (const z of [-1, 1]) {
-    trim.push(moved(new THREE.SphereGeometry(0.0021, 14, 8).scale(1, 1, 0.42), 0.0325, y0 + 0.0385, z * (full / 2 - 0.0002))) // biome-ignore format: a screw
-    trim.push(moved(new THREE.SphereGeometry(0.0026, 14, 8).scale(1, 1, 0.45), -0.0082, y0 + 0.0052, z * (thick / 2 + 0.0002))) // biome-ignore format: a pin
+  put(whole, new THREE.CircleGeometry(0.0047, 20).rotateY(PI / 2).translate(muzzle - 0.0049, bore, 0), dark).castShadow = false // biome-ignore format: one thing
+
+  // The frame has a window in it, and the cylinder turns in that.
+  const side = new THREE.Shape()
+  side.moveTo(-0.026, 0.0125)
+  side.lineTo(0.055, 0.0125)
+  side.quadraticCurveTo(0.0595, 0.026, 0.0585, bore + 0.0125)
+  side.lineTo(-0.006, bore + 0.0135)
+  side.quadraticCurveTo(-0.013, bore + 0.007, -0.0215, bore - 0.001)
+  side.quadraticCurveTo(-0.037, 0.036, -0.04, 0.026)
+  side.lineTo(-0.031, 0.008)
+  const window = new THREE.Path()
+  window.moveTo(0.0035, 0.0163)
+  window.lineTo(0.0035, 0.0588)
+  window.lineTo(0.0505, 0.0588)
+  window.lineTo(0.0505, 0.0163)
+  side.holes.push(window)
+  const thick = 0.0155
+  const shield = ahead([[0, 0], [1.5, 0], [1.98, 0.25], [1.98, 0.62], [0, 0.62]], -0.0028, drum, 36) // biome-ignore format: an outline
+  put(whole, one([moved(cast(side, thick, 0.0022, 12, 3), 0, 0, -thick / 2), shield], 0.5, 0.03), steel) // biome-ignore format: one thing
+
+  const cylinder = new THREE.Group()
+  cylinder.position.set(0, drum, 0)
+  whole.add(cylinder)
+  // Six chambers, and between them six flutes that stop short of the back.
+  const fluted = new THREE.Shape()
+  for (let i = 0; i <= 96; i++) {
+    const a = (i / 96) * TAU
+    const near = Math.abs((((a * 6) / TAU) % 1) - 0.5) * 2
+    const r = round - 0.0042 * Math.max(0, 1 - (near / 0.52) ** 2)
+    fluted[i === 0 ? 'moveTo' : 'lineTo'](Math.cos(a) * r, Math.sin(a) * r)
   }
-  const hammer = new THREE.Shape()
-  hammer.moveTo(-0.0055, y0 + 0.0215)
-  hammer.lineTo(0.0035, y0 + 0.0245)
-  hammer.quadraticCurveTo(0.0015, y0 + 0.031, -0.0055, y0 + 0.0345)
-  hammer.quadraticCurveTo(-0.0105, y0 + 0.036, -0.0125, y0 + 0.0325)
-  hammer.quadraticCurveTo(-0.0068, y0 + 0.0305, -0.0055, y0 + 0.0215)
-  trim.push(moved(cast(hammer, 0.0052, 0.001, 10, 2), 0, 0, -0.0026))
-  const bowed = [[0.0142, 0.003], [0.021, 0.0004], [0.0275, 0.003], [0.0295, 0.0095], [0.0262, 0.0165], [0.0245, 0.0185]] as const // biome-ignore format: a line
-  trim.push(
-    wire(
-      bowed.map(([x, y]) => V(x, y0 + y, 0)),
-      0.0011,
-      22,
-      8,
-    ),
+  put(
+    cylinder,
+    one([
+      moved(cast(fluted, 0.029, 0.0009, 4, 1).rotateY(PI / 2), 0.0205, 0, 0),
+      ahead([[0, 0], [round * 100 - 0.08, 0], [round * 100, 0.1], [round * 100, 1.55], [round * 100 - 0.1, 1.65], [0, 1.65]], 0.0044, 0, 48), // biome-ignore format: an outline
+    ], 0.42, 0.03), // biome-ignore format: one thing
+    blue,
   )
-  trim.push(
-    wire(
-      [V(0.0168, y0 + 0.0098, 0), V(0.0195, y0 + 0.0082, 0), V(0.0212, y0 + 0.0048, 0)],
-      0.001,
-      8,
-      6,
-    ),
-  )
-  put(frame, inPin(one(trim, 0.7)), gold)
-  return { id: 'pistol', whole, stays, parts: { lift, frame } }
+  const mouths = Array.from({ length: 6 }, (_, i) => {
+    const a = ((i + 0.5) / 6) * TAU
+    return new THREE.CircleGeometry(0.0046, 16).rotateY(PI / 2).translate(0.0497, Math.cos(a) * 0.0128, Math.sin(a) * 0.0128) // biome-ignore format: one thing
+  })
+  put(cylinder, one(mouths), dark).castShadow = false
+  // A gold line round the back of it, broken where it is stopped at each chamber.
+  const stops = Array.from({ length: 6 }, (_, i) => new THREE.TorusGeometry(round + 0.0001, 0.0007, 6, 10, TAU / 6 - 0.24).rotateY(PI / 2).rotateX((i / 6) * TAU).translate(0.0155, 0, 0)) // biome-ignore format: one thing
+  put(cylinder, one(stops, 0.7), gold)
+
+  // Ivory, thick in the middle and thin at the edges, so that a hand has something to close on.
+  const outline = (out: number) => {
+    const g = new THREE.Shape()
+    g.moveTo(-0.0165 + out, 0.014)
+    g.quadraticCurveTo(-0.0205 + out, -0.012, -0.031 + out, -0.034)
+    g.quadraticCurveTo(-0.0405 + out, -0.054, -0.0425 + out, -0.0735)
+    g.quadraticCurveTo(-0.0425 + out, -0.0855 - out, -0.05, -0.0865 - out)
+    g.lineTo(-0.0655, -0.0815 - out)
+    g.quadraticCurveTo(-0.0785 - out, -0.077 - out, -0.0735 - out, -0.0645)
+    g.quadraticCurveTo(-0.063 - out, -0.036, -0.0535 - out, -0.012)
+    g.quadraticCurveTo(-0.044 - out, 0.01, -0.0375 - out, 0.027)
+    return g
+  }
+  const full = 0.0255
+  put(whole, one([moved(cast(outline(0), full, 0.0078, 14, 5), 0, 0, -full / 2)], 0.6), ivory)
+  put(whole, one([moved(cast(outline(0.0016), 0.0095, 0.001, 14, 1), 0, 0, -0.00475)], 0.5, 0.03), steel) // biome-ignore format: one thing
+
+  const guard = new THREE.CatmullRomCurve3([V(0.0215, 0.0135, 0), V(0.0205, 0.001, 0), V(0.0125, -0.0115, 0), V(-0.001, -0.0148, 0), V(-0.0135, -0.0105, 0), V(-0.0198, 0.0005, 0), V(-0.0215, 0.0125, 0)]) // biome-ignore format: a line
+  const trim: THREE.BufferGeometry[] = [
+    new THREE.TubeGeometry(guard, 30, 0.0021, 8).scale(1, 1, 1.5),
+  ]
+  // Bands at both ends of the barrel, the bead that is aimed with, a medallion in each grip and two screws.
+  for (const [
+    x,
+    r,
+  ] of [[0.0612, 0.0101], [0.0634, 0.0099], [0.184, 0.0087], [0.1865, 0.0086]] as const) // biome-ignore format: one row
+    trim.push(new THREE.TorusGeometry(r, 0.0007, 6, 28).rotateY(PI / 2).translate(x, bore, 0))
+  const bead = new THREE.Shape()
+  bead.moveTo(0.172, bore + 0.007)
+  bead.lineTo(0.189, bore + 0.007)
+  bead.lineTo(0.1885, bore + 0.0155)
+  bead.quadraticCurveTo(0.18, bore + 0.0135, 0.172, bore + 0.007)
+  trim.push(moved(cast(bead, 0.0026, 0.0005, 6, 1), 0, 0, -0.0013))
+  for (const z of [-1, 1]) {
+    trim.push(moved(new THREE.SphereGeometry(0.0062, 20, 10).scale(1, 1, 0.24), -0.0445, -0.034, z * (full / 2 - 0.0004))) // biome-ignore format: a medallion
+    trim.push(moved(new THREE.SphereGeometry(0.0024, 12, 8).scale(1, 1, 0.4), -0.012, 0.022, z * (thick / 2))) // biome-ignore format: a screw
+    trim.push(moved(new THREE.SphereGeometry(0.0021, 12, 8).scale(1, 1, 0.4), 0.054, 0.0205, z * (thick / 2 - 0.0004))) // biome-ignore format: a screw
+  }
+  put(whole, one(trim, 0.7), gold)
+  put(whole, one([wire([V(-0.0045, 0.014, 0), V(-0.0078, 0.004, 0), V(-0.0052, -0.0078, 0)], 0.0017, 10, 8)]), steel) // biome-ignore format: the trigger
+
+  const hammer = new THREE.Group()
+  hammer.position.set(-0.0205, 0.028, 0)
+  whole.add(hammer)
+  const spur = new THREE.Shape()
+  spur.moveTo(-0.004, 0)
+  spur.lineTo(0.006, 0.001)
+  spur.quadraticCurveTo(0.0095, 0.014, 0.0135, 0.0235)
+  spur.lineTo(0.0105, 0.0285)
+  spur.quadraticCurveTo(0.003, 0.025, -0.0045, 0.029)
+  spur.quadraticCurveTo(-0.0125, 0.0325, -0.0175, 0.0285)
+  spur.quadraticCurveTo(-0.0085, 0.0235, -0.006, 0.0165)
+  put(hammer, one([moved(cast(spur, 0.0068, 0.0013, 10, 2), 0, 0, -0.0034)], 0.5), steel)
+  return { id: 'pistol', whole, stays: null, parts: { cylinder, hammer } }
 }
 
 export function makeKeepsake(id: KeepsakeId): Made {
@@ -783,9 +813,8 @@ export function live(made: Made, by: Moved, now: number, day: Date): void {
     parts.lid?.rotation.set(WATCH.open * RAD * (1 - by.lid), 0, 0)
     parts.crown?.rotation.set(by.crown * TAU, 0, 0)
   } else if (made.id === 'pistol') {
-    const round = by.spin * TAU
-    made.stays?.rotation.set(0, TOWARD + round, 0)
-    parts.frame?.rotation.set(0, 0, by.open)
+    parts.cylinder?.rotation.set(by.spin * TAU, 0, 0)
+    parts.hammer?.rotation.set(0, 0, 0.62 * by.open)
   } else if (made.id === 'bourbon') {
     const ice = parts.ice
     if (ice === undefined) return
