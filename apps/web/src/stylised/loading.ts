@@ -113,7 +113,7 @@ export class Journey {
 export const journey = new Journey()
 
 /** How long the way in is, in milliseconds. */
-export const FILM = 12_600
+export const FILM = 14_000
 /** What is to be left of the viewer's clock once they are in their chair, in milliseconds. */
 const SPARE = 6000
 /**

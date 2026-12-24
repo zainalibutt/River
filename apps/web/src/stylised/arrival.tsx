@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { FAR, HEAD, NEAR, plain, SILL } from './carriage'
 import { chair } from './director'
+import { type Lantern, type TrainParts, trainSurface } from './train-outside'
 
 /**
  * The way in. The first time somebody sits down they come to their chair in one unbroken shot, from
@@ -14,21 +15,23 @@ import { chair } from './director'
  */
 
 /** How long it takes, and when the camera is through the glass. */
-export const ARRIVAL = 12.6
-export const THROUGH = 10
+export const ARRIVAL = 14
+export const THROUGH = 11.4
 /** When the engine is alongside. */
-export const PASS = 5.5
+export const PASS = 6.3
 
 type Way = readonly [t: number, at: readonly number[], aim: readonly number[], fov: number]
 /** Where the camera is, in the train's own frame: the country does the moving. */
 const WAYS: readonly Way[] = [
   [0, [104, -7, 66], [31, 15, 0], 42],
-  [2.5, [80, 0.5, 45], [34, 9, 0], 41],
-  // Low past the wheels, close enough to feel them go by.
-  [4.4, [55, 1.9, 18], [39, 2.6, 0], 42],
-  [5.6, [47, 1.35, 9.4], [40.4, 0.9, 1], 46],
-  [7.2, [21, 2.6, 11.5], [7, 1.8, 0], 45],
-  [8.7, [2.4, 1.9, 8.4], [-0.2, 1.35, 0], 43],
+  [2.6, [82, 0.8, 42], [35.5, 8.6, 0], 41],
+  // Low, and in front of it, as it comes: the lamp, and the red window under the lamp.
+  [4.8, [59.5, 1.1, 12.6], [42, 3.1, 0.4], 40],
+  [6.1, [51.6, 0.5, 7.7], [41.6, 2.7, 0.6], 50],
+  // Then the wheels, close enough to feel them go by, and the man at the fire.
+  [7.6, [36.5, 1.3, 8.7], [27.5, 1.75, 0.4], 48],
+  [8.8, [20, 2.5, 10.8], [6.4, 1.8, 0], 45],
+  [10.1, [2.4, 1.9, 8.3], [-0.2, 1.35, 0], 43],
   [THROUGH, [-0.24, 1.46, 3.35], [-0.04, 1.12, -0.5], 50],
 ]
 
@@ -173,6 +176,8 @@ const SOLID_VERTEX = /* glsl */ `
     gl_Position = projectionMatrix * viewMatrix * p;
   }
 `
+/** Where the engine is, along the train. */
+const ENGINE = 37.5
 /** What a part is made of, which decides how its surface is finished. */
 const MADE = { plain: 0, stone: 1, ground: 2, paint: 3, fir: 4, window: 5 } as const
 /** The train from end to end, for the shadow it throws on the snow beside it. */
@@ -279,6 +284,11 @@ const SOLID_FRAGMENT = /* glsl */ `
     float near = exp(-max(0.0, abs(vWorld.z - 0.575) - 2.6) * 0.8) * smoothstep(-6.0, -1.0, vWorld.y) * smoothstep(3.6, 2.4, vWorld.y);
     float pane = 0.45 + 0.85 * smoothstep(0.42, 0.16, abs(fract(vWorld.x / 2.05 + 0.5) - 0.5)) * step(vWorld.x, 22.0);
     fall += vec3(1.0, 0.55, 0.22) * near * max(n.y, 0.0) * pane * smoothstep(26.0, 20.0, vWorld.x) * (0.55 + 1.5 * exp(-vWorld.x * vWorld.x * 0.09));
+    // The window in the engine's face reddens the snow before it, and the lamp whitens it further on.
+    vec2 ahead = vWorld.xz - vec2(${(ENGINE + 8.6).toFixed(1)}, 0.575);
+    fall += vec3(1.0, 0.10, 0.03) * 1.1 * exp(-dot(ahead * vec2(0.36, 0.42), ahead * vec2(0.36, 0.42))) * max(n.y, 0.12) * step(-3.0, vWorld.y);
+    ahead.x -= 13.0;
+    fall += vec3(1.0, 0.80, 0.52) * 0.8 * exp(-dot(ahead * vec2(0.10, 0.34), ahead * vec2(0.10, 0.34))) * max(n.y, 0.0) * step(-3.0, vWorld.y);
     vec3 half_ = normalize(MOON + eye);
     float shine = pow(max(dot(n, half_), 0.0), 60.0) * gloss * 1.3;
     float rim = pow(1.0 - max(dot(n, eye), 0.0), 3.0) * gloss;
@@ -349,268 +359,14 @@ const drum = (
 }
 
 const MIDDLE = (NEAR + FAR) / 2
-const WIDE = (NEAR - FAR) / 2 + 0.1
-const [PAINT, LINE, STEEL, SNOW, IRON] = ['#6e1a2c', '#e0ab5a', '#4c566b', '#dfe9f5', '#1d2230']
+const SNOW = '#dfe9f5'
 const PITCH = 14.4
 
-/** One coach. The one the game is in has holes where its windows are; the rest have lamps on inside. */
-function coach(x: number, ours: boolean): THREE.BufferGeometry[] {
-  const parts: THREE.BufferGeometry[] = []
-  const put = (geometry: THREE.BufferGeometry, colour: string, glow = 0, polish = 0) =>
-    parts.push(
-      painted(
-        geometry.translate(x, 0, 0),
-        colour,
-        glow,
-        polish,
-        polish > 0 ? MADE.paint : MADE.plain,
-      ),
-    )
-  const long = 13.7
-  for (const side of [1, -1]) {
-    const z = MIDDLE + side * WIDE
-    const skin = (w: number, h: number, dx: number, y: number, out = 0, colour = PAINT, t = 0.08) =>
-      put(box(w, h, t, dx, y, z + side * out), colour, 0, colour === LINE ? 1.2 : 0.5)
-    skin(long, SILL + 0.45, 0, (SILL - 0.45) / 2)
-    skin(long, 0.95, 0, HEAD + 0.475)
-    for (const y of [SILL - 0.1, 0.12, HEAD + 0.16, HEAD + 0.82])
-      skin(long, 0.035, 0, y, 0.05, LINE, 0.03)
-    for (let i = -3; i <= 4; i++) skin(0.41, HEAD - SILL, (i - 0.5) * 2.05, (SILL + HEAD) / 2)
-    for (let i = -3; i <= 3; i++) {
-      for (const s of [-1, 1])
-        skin(0.05, HEAD - SILL, i * 2.05 + s * 0.82, (SILL + HEAD) / 2, 0.04, LINE, 0.04)
-      for (const y of [SILL, HEAD]) skin(1.69, 0.05, i * 2.05, y, 0.04, LINE, 0.04)
-      if (ours && Math.abs(i) < 2) continue
-      const warm =
-        ['#ffb765', '#ffc67d', '#ffa650', '#ffcf94'][Math.abs(i * 7 + Math.round(x)) % 4] ??
-        '#ffb765'
-      parts.push(
-        painted(
-          box(1.64, HEAD - SILL, 0.02, i * 2.05, (SILL + HEAD) / 2, z - side * 0.02).translate(
-            x,
-            0,
-            0,
-          ),
-          ours ? '#8c3323' : warm,
-          ours ? 0.6 : 1.25,
-          0,
-          MADE.window,
-        ),
-      )
-      if (ours) continue
-      // Curtains, and now and then somebody still up.
-      for (const s of [-1, 1])
-        put(box(0.3, HEAD - SILL, 0.02, i * 2.05 + s * 0.68, (SILL + HEAD) / 2, z), '#8c3323', 0.42)
-      if ((i * 5 + Math.round(x * 3)) % 3 !== 0) continue
-      const [at, turn] = [i * 2.05 + 0.24 * Math.sin(i * 9 + x), Math.sin(i * 5 + x) * 0.03]
-      const round = (w: number, h: number, dx: number, y: number) =>
-        put(
-          new THREE.SphereGeometry(1, 14, 10).scale(w, h, 0.03).translate(at + dx, SILL + y, z),
-          '#5a2314',
-          0.12,
-        )
-      round(0.095, 0.125, turn, 0.5)
-      round(0.05, 0.14, 0, 0.34)
-      round(0.25, 0.17, 0, 0.17)
-      put(box(0.48, 0.17, 0.05, at, SILL + 0.085, z), '#5a2314', 0.12)
-    }
-  }
-  // The roof is a flat arch with the night's snow on it.
-  const roof = new THREE.CylinderGeometry(1, 1, long + 0.1, 40, 1, false, -Math.PI / 2, Math.PI)
-  roof.rotateZ(Math.PI / 2).rotateX(-Math.PI / 2)
-  const lies = new THREE.Box3().setFromBufferAttribute(
-    roof.getAttribute('position') as THREE.BufferAttribute,
-  )
-  if (lies.max.y < 0.5) roof.rotateX(Math.PI)
-  roof.scale(1, 0.72, WIDE + 0.12).translate(0, HEAD + 0.93, MIDDLE)
-  put(roof, SNOW)
-  for (const dx of [-5, -2.4, 2.4, 5])
-    put(drum(0.16, 0.34, dx, HEAD + 1.72, MIDDLE, 'y', 20), IRON, 0, 0.3)
-  for (const s of [-1, 1]) put(box(0.08, 3.1, WIDE * 2, s * (long / 2), 1.2, MIDDLE), IRON)
-  put(box(long, 0.42, WIDE * 1.7, 0, -0.62, MIDDLE), IRON, 0, 0.2)
-  for (const dx of [-4.9, -3.5, 3.5, 4.9])
-    for (const s of [-1, 1])
-      put(drum(0.46, 0.16, dx, -0.9, MIDDLE + s * 1.9, 'z', 16), STEEL, 0, 0.8)
-  put(box(0.9, 2.3, 1.6, long / 2 + 0.35, 1.05, MIDDLE), IRON)
-  return parts
-}
-
-/** The engine: long, round-nosed, and proud of its brass. */
-function engine(x: number): THREE.BufferGeometry[] {
-  const parts: THREE.BufferGeometry[] = []
-  const put = (geometry: THREE.BufferGeometry, colour: string, glow = 0, polish = 0) =>
-    parts.push(
-      painted(
-        geometry.translate(x, 0, 0),
-        colour,
-        glow,
-        polish,
-        polish > 0 ? MADE.paint : MADE.plain,
-      ),
-    )
-  const z = MIDDLE
-  // Tender, coal and all, then the cab with the fire open.
-  put(box(5.2, 2.5, 3.9, -8.6, 0.8, z), PAINT, 0, 0.6)
-  put(box(5.24, 0.05, 3.96, -8.6, 1.75, z), LINE, 0, 1)
-  put(
-    new THREE.IcosahedronGeometry(1, 1).scale(2.2, 0.65, 1.5).translate(-8.6, 2.05, z),
-    '#0c0e14',
-    0,
-    0.7,
-  )
-  put(box(2.7, 3.1, 4.1, -4.2, 1.35, z), PAINT, 0, 0.6)
-  put(box(3.4, 0.14, 4.5, -4.3, 2.98, z), SNOW)
-  for (const s of [-1, 1]) {
-    put(box(1.1, 0.9, 0.05, -4.2, 2.05, z + s * 2.06), '#ff9440', 1.9)
-    put(box(1.2, 0.05, 0.08, -4.2, 1.57, z + s * 2.08), LINE, 0, 1)
-  }
-  put(drum(1.62, 8.6, 1.4, 1.62, z, 'x', 72), '#1b2740', 0, 0.42)
-  for (const dx of [-2.4, -0.2, 2, 4.2]) put(drum(1.65, 0.09, dx, 1.62, z, 'x', 72), LINE, 0, 1.4)
-  put(
-    new THREE.SphereGeometry(1.62, 64, 40).scale(0.62, 1, 1).translate(5.7, 1.62, z),
-    '#141b2c',
-    0,
-    0.6,
-  )
-  put(drum(0.62, 0.1, 6.68, 1.62, z, 'x', 48), LINE, 0, 1.2)
-  put(drum(0.44, 1.05, 4.7, 3.55, z, 'y', 40, 0.56), IRON, 0, 0.8)
-  put(drum(0.62, 0.14, 4.7, 4.1, z, 'y', 40), LINE, 0, 1.4)
-  for (const dx of [0.2, 2.4])
-    put(
-      new THREE.SphereGeometry(0.55, 40, 24).scale(1, 0.85, 1).translate(dx, 3.25, z),
-      LINE,
-      0,
-      1.5,
-    )
-  put(drum(0.36, 0.42, 6.35, 3.05, z, 'x', 36), IRON, 0, 0.6)
-  put(drum(0.31, 0.04, 6.58, 3.05, z, 'x', 36), '#fff0cf', 7)
-  // The door on the front of it, with its hinges and the handle in the middle.
-  put(drum(1.02, 0.08, 6.5, 1.62, z, 'x', 56), '#1b2740', 0, 0.8)
-  for (const y of [1.2, 2.04]) put(box(0.05, 0.09, 1.3, 6.58, y, z - 0.35), LINE, 0, 1.3)
-  put(drum(0.1, 0.22, 6.8, 1.62, z, 'x', 20), STEEL, 0, 1.4)
-  put(box(0.05, 0.05, 0.62, 6.88, 1.62, z), STEEL, 0, 1.4)
-  // Hoops at the foot of the chimney and the domes, a whistle, and a valve that is never quite shut.
-  put(drum(0.62, 0.16, 4.7, 3.14, z, 'y', 40, 0.5), IRON, 0, 0.8)
-  for (const dx of [0.2, 2.4]) put(drum(0.62, 0.14, dx, 3.16, z, 'y', 40, 0.56), LINE, 0, 1.3)
-  put(drum(0.05, 0.5, -1.4, 3.45, z + 0.3, 'y', 14), LINE, 0, 1.5)
-  put(drum(0.09, 0.16, -1.4, 3.72, z + 0.3, 'y', 14), LINE, 0, 1.5)
-  for (const s of [-1, 1]) {
-    // A rail to hold on to, the pipe below it, and rivets by the hundred.
-    put(drum(0.035, 8.2, 1.5, 2.55, z + s * 1.52, 'x', 12), LINE, 0, 1.4)
-    for (const dx of [-2.4, -0.2, 2, 4.2])
-      put(drum(0.03, 0.2, dx, 2.55, z + s * 1.44, 'z', 10), LINE, 0, 1.3)
-    put(drum(0.07, 6.4, 1.6, 0.86, z + s * 1.54, 'x', 14), '#a06a3c', 0, 1.3)
-    for (const dx of [-2.62, -2.18, -0.42, 0.02, 1.78, 2.22, 3.98, 4.42])
-      for (let k = 0; k < 15; k++) {
-        const turn = -0.75 + k * 0.14
-        put(
-          new THREE.SphereGeometry(0.032, 8, 6).translate(
-            dx,
-            1.62 + Math.sin(turn) * 1.63,
-            z + s * Math.cos(turn) * 1.63,
-          ),
-          '#33425f',
-          0,
-          0.9,
-        )
-      }
-    // Splashers over the wheels, edged in brass, and steps up to the cab.
-    for (const dx of DRIVEN) {
-      const hood = new THREE.CylinderGeometry(1.2, 1.2, 0.34, 40, 1, false, -Math.PI / 2, Math.PI)
-      put(
-        hood
-          .rotateX(Math.PI / 2)
-          .rotateZ(Math.PI / 2)
-          .scale(1, 0.8, 1)
-          .translate(dx, 0.08, z + s * 1.78),
-        PAINT,
-        0,
-        0.6,
-      )
-      put(
-        new THREE.TorusGeometry(1.2, 0.03, 8, 40, Math.PI)
-          .scale(1, 0.8, 1)
-          .translate(dx, 0.08, z + s * 1.96),
-        LINE,
-        0,
-        1.4,
-      )
-    }
-    for (const y of [-0.5, -0.95]) put(box(0.7, 0.05, 0.34, -4.9, y, z + s * 2.1), IRON, 0, 0.5)
-    for (const dx of [-5.35, -3.05])
-      put(drum(0.03, 1.5, dx, 1.2, z + s * 2.12, 'y', 10), LINE, 0, 1.4)
-  }
-  // Footplate, buffers, wheels and the rods that turn them.
-  put(box(11.6, 0.16, 4.2, 1.0, 0.0, z), IRON, 0, 0.5)
-  for (const s of [-1, 1]) put(box(11.6, 0.09, 0.05, 1.0, 0.02, z + s * 2.12), LINE, 0, 1.3)
-  put(box(0.3, 0.7, 4.2, 6.9, -0.35, z), '#a3242f', 0, 0.5)
-  put(
-    new THREE.ConeGeometry(2.0, 1.5, 4)
-      .rotateY(Math.PI / 4)
-      .rotateZ(-Math.PI / 2)
-      .scale(1, 0.42, 1)
-      .translate(7.4, -0.95, z),
-    IRON,
-    0,
-    0.6,
-  )
-  for (const s of [-1, 1]) {
-    put(drum(0.1, 0.5, 7.2, -0.3, z + s * 1.4, 'x', 20), STEEL, 0, 1)
-    put(drum(0.3, 0.09, 7.46, -0.3, z + s * 1.4, 'x', 32), STEEL, 0, 1.2)
-    for (const dx of [4.2, 5.4])
-      put(drum(0.5, 0.16, dx, -0.88, z + s * 1.95, 'z', 16), STEEL, 0, 0.8)
-    for (const dx of [-7.2, -8.6, -10])
-      put(drum(0.5, 0.16, dx, -0.88, z + s * 1.8, 'z', 16), STEEL, 0, 0.8)
-    put(drum(0.42, 1.5, 4.6, -0.3, z + s * 1.95, 'x', 36), PAINT, 0, 1)
-  }
-  return parts
-}
-
-/** What drives it: three spoked wheels a side with a weight on each, and the rod that joins them. */
-const WHEEL = 1.06
-const DRIVEN = [-2.7, -0.4, 1.9]
-function wheel(): THREE.BufferGeometry {
-  const parts = [
-    painted(
-      new THREE.TorusGeometry(WHEEL - 0.07, 0.085, 12, 72).scale(1, 1, 1.3),
-      '#a8b3c6',
-      0,
-      1.5,
-      MADE.paint,
-    ),
-    painted(new THREE.TorusGeometry(WHEEL - 0.2, 0.06, 10, 72), '#8f2032', 0, 0.8, MADE.paint),
-    painted(drum(0.2, 0.26, 0, 0, 0, 'z', 16), LINE, 0, 1.3),
-    painted(drum(0.09, 0.4, 0.42, 0, 0.1, 'z', 10), '#c9d2e0', 0, 1.6),
-  ]
-  for (let i = 0; i < 12; i++)
-    parts.push(
-      painted(
-        box(WHEEL - 0.2, 0.075, 0.07, (WHEEL - 0.2) / 2, 0, 0).rotateZ((i / 12) * Math.PI * 2),
-        '#8f2032',
-        0,
-        0.8,
-      ),
-    )
-  const weight = new THREE.Shape()
-  weight.absarc(0, 0, WHEEL - 0.2, Math.PI - 0.62, Math.PI + 0.62, false)
-  parts.push(
-    painted(
-      new THREE.ExtrudeGeometry(weight, { depth: 0.1, bevelEnabled: false }).translate(0, 0, -0.05),
-      '#6d1826',
-      0,
-      0.8,
-    ),
-  )
-  return mergeGeometries(parts) as THREE.BufferGeometry
-}
-function rod(): THREE.BufferGeometry {
-  const [from, to] = [DRIVEN[0] ?? 0, DRIVEN[2] ?? 0]
-  return mergeGeometries([
-    painted(box(to - from, 0.13, 0.07, (from + to) / 2, 0, 0), '#d5deeb', 0, 1.8),
-    painted(box(to - from, 0.045, 0.09, (from + to) / 2, 0, 0), '#8b97ab', 0, 1),
-    ...DRIVEN.map((x) => painted(drum(0.15, 0.14, x, 0, 0, 'z', 14), LINE, 0, 1.4)),
-  ]) as THREE.BufferGeometry
-}
+/** What drives it: three wheels a side, each with a weight on it, and the rod that joins them. */
+const WHEEL = 1.15
+const DRIVEN = [-2.85, -0.4, 2.05]
+/** How high their axles are. */
+const AXLE = -0.23
 
 const DECK = -1.4
 const FLOOR = -37
@@ -752,7 +508,7 @@ const PUFF_VERTEX = /* glsl */ `
     if (leak > 0.5) {
       age = fract(time * 0.8 + seed * 7.0);
       vAge = 0.08 + 0.92 * age;
-      at = vec3(from.x - 0.1 - age * 13.0, -0.75 + 1.1 * age * age, from.z + 2.2 + (0.5 + 2.0 * fract(seed * 91.0)) * age);
+      at = vec3(from.x + 0.6 - age * 13.0, -0.75 + 1.1 * age * age, from.z + 2.2 + (0.5 + 2.0 * fract(seed * 91.0)) * age);
       size = 0.35 + 2.3 * age;
     }
     float turn = seed * 40.0 + age * 1.6;
@@ -814,7 +570,9 @@ const BEAM_FRAGMENT = /* glsl */ `
     // Seen edge on it is thin, and thin light is no light: a beam has no outline.
     vec3 eye = normalize(cameraPosition - vWorld);
     vec3 side = normalize(vec3(-0.15, (vWorld.yz - from.yz) / max(length(vWorld.yz - from.yz), 0.01)));
-    a *= pow(abs(dot(eye, side)), 2.0) * 1.5;
+    a *= pow(abs(dot(eye, side)), 3.5) * 1.7;
+    // From inside it, or close by, there is nothing to see it against.
+    a *= smoothstep(5.0, 26.0, length(cameraPosition - vWorld));
     gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * a, 1.0);
   }
 `
@@ -830,13 +588,91 @@ const GLOW_FRAGMENT = /* glsl */ `
   }
 `
 
-const ENGINE = 37.5
-const CHIMNEY = new THREE.Vector3(ENGINE + 4.7, 4.1, MIDDLE)
-const LAMP = new THREE.Vector3(ENGINE + 6.6, 3.05, MIDDLE)
+const CHIMNEY = new THREE.Vector3(ENGINE + 4.35, 5.5, MIDDLE)
+const LAMP = new THREE.Vector3(ENGINE + 6.2, 4.03, MIDDLE)
 /** How fast the country goes by, in metres a second. */
 const SPEED = 15
 
-function set() {
+/** The lamps along it that light whatever is beside them. */
+const LANTERNS: readonly Lantern[] = [
+  // The fire behind the window in its face, on the beam and the ploughshare below.
+  { at: [ENGINE + 6.7, 1.7, MIDDLE], reach: 1.5, colour: '#ff3a14', much: 2.6 },
+  ...[3.36, 0.58, -1.95].map(
+    (x): Lantern => ({
+      at: [ENGINE + x, 2.0, MIDDLE + 2.3],
+      reach: 0.75,
+      colour: '#ff2418',
+      much: 3,
+    }),
+  ),
+  { at: [ENGINE + 5.9, 0.4, MIDDLE + 1.5], reach: 0.7, colour: '#ff2418', much: 2.4 },
+  { at: [ENGINE - 11.1, 2.8, MIDDLE + 2.5], reach: 0.9, colour: '#ff2418', much: 2.6 },
+  // Out of the cab, on the steps.
+  { at: [ENGINE - 4.6, 0.7, MIDDLE + 2.5], reach: 1.1, colour: '#ff8a34', much: 1.6 },
+]
+/** What hangs in the air round each lamp: where, how wide, and what colour. */
+const HALOS: readonly (readonly [x: number, y: number, z: number, wide: number, colour: string])[] =
+  [
+    [LAMP.x + 0.15, LAMP.y, 0, 5.2, '#ffd394'],
+    [ENGINE + 6.0, 1.65, 0, 5.0, '#a8180a'],
+    ...[3.36, 0.58, -1.95].map((x) => [ENGINE + x, 2.15, 2.2, 1.15, '#d42414'] as const),
+    ...[1.32, -1.32].map((z) => [ENGINE + 5.7, 0.37, z, 0.9, '#d42414'] as const),
+    [ENGINE - 11, 2.85, 2.35, 1.4, '#d42414'],
+    ...[PITCH + 7, PITCH - 7, 7, -7, 7 - PITCH].map((x) => [x, 2.6, 2.7, 0.95, '#c42012'] as const),
+  ]
+const HALO_VERTEX = /* glsl */ `
+  attribute vec4 lies;
+  attribute vec3 shade;
+  varying vec2 vUv;
+  varying vec3 vShade;
+  void main() {
+    vUv = uv - 0.5;
+    vShade = shade;
+    vec4 p = viewMatrix * vec4(lies.xyz, 1.0);
+    // A little nearer than the lamp, so that the lamp does not cut it in two.
+    p.xyz *= 1.0 - min(0.5, 0.45 / -p.z);
+    p.xy += position.xy * lies.w;
+    gl_Position = projectionMatrix * p;
+  }
+`
+const HALO_FRAGMENT = /* glsl */ `
+  uniform float time;
+  varying vec2 vUv;
+  varying vec3 vShade;
+  void main() {
+    float d = length(vUv) * 2.0;
+    float a = (exp(-d * d * 7.0) * 0.55 + exp(-d * 14.0) * 0.6) * smoothstep(1.0, 0.7, d);
+    gl_FragColor = vec4(vShade * a * (0.94 + 0.06 * sin(time * 9.0 + vShade.g * 40.0)), 1.0);
+  }
+`
+
+/** Sparks out of the chimney, that go up with the smoke and out. */
+const SPARKS = 220
+const SPARK_VERTEX = /* glsl */ `
+  uniform float time;
+  uniform float tall;
+  uniform vec3 from;
+  varying float vHot;
+  void main() {
+    float age = fract(time * (0.45 + 0.35 * position.y) + position.x);
+    float wild = sin(position.x * 90.0 + age * (6.0 + 9.0 * position.z));
+    vec3 at = from + vec3(-age * (9.0 + 9.0 * position.z), 0.2 + 4.6 * pow(age, 0.7) * (0.35 + position.y), (position.z - 0.5) * 0.7);
+    at += vec3(0.0, 0.34 * wild, 0.8 * cos(position.y * 50.0 + age * 8.0) * (position.z - 0.5)) * age * 2.0;
+    vHot = (1.0 - age) * smoothstep(0.0, 0.03, age) * (0.55 + 0.45 * sin(time * 30.0 + position.x * 300.0));
+    vec4 p = viewMatrix * vec4(at, 1.0);
+    gl_PointSize = clamp(tall * 0.075 / -p.z, 1.2, 9.0);
+    gl_Position = projectionMatrix * p;
+  }
+`
+const SPARK_FRAGMENT = /* glsl */ `
+  varying float vHot;
+  void main() {
+    float a = smoothstep(0.5, 0.05, length(gl_PointCoord - 0.5)) * vHot;
+    gl_FragColor = vec4(mix(vec3(1.0, 0.20, 0.04), vec3(1.0, 0.78, 0.42), vHot) * a * 1.6, 1.0);
+  }
+`
+
+function set(model: TrainParts) {
   const time = { value: 0 }
   const run = { value: 0 }
   const tall = { value: 1080 }
@@ -846,11 +682,11 @@ function set() {
     fragmentShader: SOLID_FRAGMENT,
     side: THREE.DoubleSide,
   })
-  const train = [coach(0, true), coach(PITCH, false), engine(ENGINE)]
-  for (let i = 1; i <= 6; i++) train.push(coach(-PITCH * i, false))
+  const iron = trainSurface(time, LANTERNS)
   const root = new THREE.Group()
+  root.name = 'way-in'
   const land = new THREE.Group()
-  const things: { dispose: () => void }[] = [solid]
+  const things: { dispose: () => void }[] = [solid, iron]
   const add = <T extends THREE.Object3D>(to: THREE.Object3D, thing: T): T => {
     thing.traverse((node) => {
       node.frustumCulled = false
@@ -860,9 +696,22 @@ function set() {
     to.add(thing)
     return thing
   }
-  add(root, new THREE.Mesh(mergeGeometries(train.flat()) as THREE.BufferGeometry, solid))
-  const wheels = add(root, new THREE.InstancedMesh(wheel(), solid, DRIVEN.length * 2))
-  const rods = add(root, new THREE.InstancedMesh(rod(), solid, 2))
+  // The middle of the files is the middle of the train, which is not the middle of the table.
+  const train = new THREE.Group()
+  train.position.z = MIDDLE
+  root.add(train)
+  const put = (geometry: THREE.BufferGeometry, x: number) => {
+    const mesh = add(train, new THREE.Mesh(geometry, iron))
+    mesh.position.x = x
+    // There is a great deal of it, and most of it is behind the camera most of the time.
+    mesh.frustumCulled = true
+    return mesh
+  }
+  put(model.engine, ENGINE)
+  put(model.ours, 0)
+  for (const i of [1, -1, -2, -3, -4, -5, -6]) put(model.coach, PITCH * i)
+  const wheels = add(root, new THREE.InstancedMesh(model.wheel, iron, DRIVEN.length * 2))
+  const rods = add(root, new THREE.InstancedMesh(model.rod, iron, 2))
   const bridge = add(root, new THREE.InstancedMesh(arch(), solid, 40))
   const place = new THREE.Matrix4()
   for (let i = 0; i < 40; i++) bridge.setMatrixAt(i, place.makeTranslation((i - 22) * ARCH, 0, 0))
@@ -988,6 +837,38 @@ function set() {
       }),
     ),
   ).renderOrder = 5
+  const halos = new THREE.InstancedBufferGeometry()
+  halos.index = quad.index
+  for (const name of ['position', 'uv']) halos.setAttribute(name, quad.getAttribute(name))
+  const lies = HALOS.flatMap(([x, y, z, wide]) => [x, y, MIDDLE + z, wide])
+  halos.setAttribute('lies', new THREE.InstancedBufferAttribute(new Float32Array(lies), 4))
+  const shades = HALOS.flatMap(([, , , , colour]) => new THREE.Color(colour).toArray())
+  halos.setAttribute('shade', new THREE.InstancedBufferAttribute(new Float32Array(shades), 3))
+  halos.instanceCount = HALOS.length
+  const airy = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } as const
+  add(
+    root,
+    new THREE.Mesh(halos, shader(HALO_FRAGMENT, { vertexShader: HALO_VERTEX, ...airy })),
+  ).renderOrder = 6
+  const sparks = new THREE.BufferGeometry()
+  sparks.setAttribute(
+    'position',
+    new THREE.BufferAttribute(
+      Float32Array.from({ length: SPARKS * 3 }, (_, i) => lattice(i, 33)),
+      3,
+    ),
+  )
+  add(
+    root,
+    new THREE.Points(
+      sparks,
+      shader(SPARK_FRAGMENT, {
+        uniforms: { time, tall, from: { value: CHIMNEY } },
+        vertexShader: SPARK_VERTEX,
+        ...airy,
+      }),
+    ),
+  ).renderOrder = 6
   const flakes = new THREE.BufferGeometry()
   flakes.setAttribute(
     'position',
@@ -1020,13 +901,13 @@ function set() {
         for (const [i, x] of DRIVEN.entries())
           wheels.setMatrixAt(
             k * DRIVEN.length + i,
-            place.compose(spot.set(ENGINE + x, -0.32, MIDDLE + s * 1.98), turn, size.set(1, 1, s)),
+            place.compose(spot.set(ENGINE + x, AXLE, MIDDLE + s * 1.98), turn, size.set(1, 1, s)),
           )
         rods.setMatrixAt(
           k,
           place.makeTranslation(
             ENGINE + Math.cos(at) * 0.42,
-            -0.32 + Math.sin(at) * 0.42,
+            AXLE + Math.sin(at) * 0.42,
             MIDDLE + s * 2.24,
           ),
         )
@@ -1041,11 +922,11 @@ function set() {
 }
 
 /** Films the way in, `t` seconds along it. Mounted after whatever else holds the camera, so it has the last word. */
-export function Arrival({ at }: { at: () => number }) {
+export function Arrival({ at, train }: { at: () => number; train: TrainParts }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const scene = useThree((s) => s.scene)
   const gl = useThree((s) => s.gl)
-  const made = useMemo(set, [])
+  const made = useMemo(() => set(train), [train])
   const inside = useRef<{ colour: THREE.Color; near: number; far: number } | null>(null)
   useEffect(
     () => () => {

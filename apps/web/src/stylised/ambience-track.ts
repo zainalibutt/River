@@ -47,6 +47,8 @@ export const STAY = 230
 const [GOES, LATER, COMES] = [9, 4, 9]
 /** Nobody is given the end of a theme they did not hear the start of. */
 const TOO_LATE = 9
+/** How far into the film the camera has come to rest. */
+const SITS = 13.3
 /** Nor a cheer for something that has stopped being news. */
 const STALE = 3
 
@@ -301,8 +303,9 @@ export function startMusic(
         turn(tune.volume.gain, LOUD.theme, from === 0 ? 0.01 : 0.3)
       }
     }
-    // They are nearly in their chair, and the music they will sit down to has to be there.
-    if (want.film !== null && want.film > 4 && want.on && on === null) send(0)
+    // They are in their chair, and the music they will sit down to has to be there. No sooner: opening it
+    // holds everything up for a moment, and there is a film on.
+    if (want.film !== null && want.film > SITS && want.on && on === null) send(0)
     if (tune === null || tune.over || want.film !== null) return
     // However they came to their chair, it finishes what it was saying. Only a big hand cuts in on it.
     tune.goes ??= tune.began + phraseAfter(now - tune.began)
@@ -312,7 +315,7 @@ export function startMusic(
     leave(tune, hurried ? 0.4 : 2.4)
   }
   const table = (want: Wanted, now: number) => {
-    if (want.near && want.on) {
+    if (want.near && want.on && want.film === null) {
       tension()
       win()
     }

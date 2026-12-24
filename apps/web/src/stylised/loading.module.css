@@ -21,13 +21,17 @@
   right: 0;
   z-index: 2;
   height: 11%;
-  background: #04060b;
+  /* Not quite solid, so that what is under them has been drawn before they open and not as they do. */
+  background: rgb(4 6 11 / 99.6%);
 }
 .screen::before {
   top: 0;
+  /* A hair off the grid, which is drawn another way: that way is made ready now and not as it opens. */
+  transform: translateY(-0.4px);
 }
 .screen::after {
   bottom: 0;
+  transform: translateY(0.4px);
 }
 .dark {
   position: absolute;
@@ -239,10 +243,10 @@
   animation: title-away 1.6s 3s ease-in-out forwards;
 }
 .screen[data-phase="film"]::before {
-  animation: open-up 1.7s 10s cubic-bezier(0.6, 0, 0.3, 1) forwards;
+  animation: open-up 1.7s 11.4s cubic-bezier(0.6, 0, 0.3, 1) forwards;
 }
 .screen[data-phase="film"]::after {
-  animation: open-down 1.7s 10s cubic-bezier(0.6, 0, 0.3, 1) forwards;
+  animation: open-down 1.7s 11.4s cubic-bezier(0.6, 0, 0.3, 1) forwards;
 }
 .past {
   position: absolute;

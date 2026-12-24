@@ -6,6 +6,7 @@ import { tableSound } from '@/lib/table-sound'
 import { OUTSIDE } from './acoustics'
 import { ARRIVAL, Arrival, PASS, THROUGH } from './arrival'
 import { soundArrival } from './arrival-sound'
+import type { TrainParts } from './train-outside'
 
 /**
  * Whether to film the way in: every time the carriage is opened, and never for somebody who asked for
@@ -24,18 +25,20 @@ const HUSH = 0.35
 const [LATE, WATCHED] = [0.022, 30]
 /** The moments of it drawn behind the curtain, so that nothing in it is seen for the first time on film. */
 export const REHEARSED = [
-  0, 0, 1.2, 2.5, 3.8, 4.5, 5.2, 5.6, 6.4, 7.4, 8.2, 8.7, 9.2, 9.7, 10, 10.4, 11, 11.6, 12.4, 0,
+  0, 0, 1.2, 2.5, 3.8, 4.8, 5.5, 6.1, 6.8, 7.6, 8.4, 9.2, 9.8, 10.4, 11, 11.4, 11.8, 12.4, 13.2, 0,
 ]
 
 /** The shot itself, begun once the room is there to arrive in and its frames are coming evenly. */
 export function ArrivalShot({
   open,
+  train,
   onStart,
   onHeavy,
   onDone,
 }: {
   /** The whole room has been built and drawn. */
   open: boolean
+  train: TrainParts
   onStart: () => void
   /** The machine cannot keep up with a picture this fine. */
   onHeavy: () => void
@@ -93,5 +96,5 @@ export function ArrivalShot({
     over.current = true
     onDone()
   }, -1.5)
-  return <Arrival at={() => at.current} />
+  return <Arrival at={() => at.current} train={train} />
 }
