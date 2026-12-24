@@ -1,7 +1,7 @@
 ﻿import { describe, expect, it } from 'vitest'
 import { EMOTE_LABELS } from '../lib/social'
 import { offered, waitingFor } from './emote-fan'
-import { ACTS, doingAt, TABLE_EMOTES } from './emotes'
+import { ACTS, doingAt, SHOTS, TABLE_EMOTES } from './emotes'
 
 describe('the fan at the table', () => {
   it('offers free or owned cards with favourites first, and all ten in development', () => {
@@ -34,26 +34,24 @@ describe('the fan at the table', () => {
       expect(doingAt(doing, 0.81)).toEqual([])
     }
   })
-  it('keeps the six lengths, and drops each thumb on its own beat', () => {
-    expect(TABLE_EMOTES.slice(0, 6).map((name) => ACTS[name].length)).toEqual([
-      1.7, 1.65, 1.5, 1.45, 1.9, 1.6,
-    ])
-    const hands = (t: number) =>
-      doingAt([{ name: 'fingerGuns', at: 0, seated: true }], t)[0]?.hands.map(({ hold }) => [
-        hold.point,
-        hold.thumb,
-      ])
-    expect(hands(0.52)).toEqual([
-      [1, 1],
-      [1, 1],
-    ])
-    expect(hands(0.6)).toEqual([
-      [1, 1],
-      [1, 0],
-    ])
-    expect(hands(0.78)).toEqual([
-      [1, 0],
-      [1, 0],
-    ])
+  it('fires the right, then the left, then both, and is ready again before each', () => {
+    const thumbs = (t: number) =>
+      doingAt([{ name: 'fingerGuns', at: 0, seated: true }], t)[0]?.hands.map(({ hold }) =>
+        Math.round(hold.thumb),
+      )
+    const [right, left, pair] = SHOTS
+    expect(thumbs(right - 0.07)).toEqual([1, 1])
+    expect(thumbs(right)).toEqual([1, 0])
+    expect(thumbs(left)).toEqual([0, 1])
+    expect(thumbs(pair - 0.07)).toEqual([1, 1])
+    expect(thumbs(pair)).toEqual([0, 0])
+  })
+  it('puts something on the face for every one of them', () => {
+    const face = ['smileL', 'smileR', 'browUpL', 'browUpR', 'frown', 'lid', 'squint'] as const
+    for (const name of TABLE_EMOTES)
+      expect(
+        ACTS[name].body.some(([, keys]) => face.some((part) => (keys[part] ?? 0) > 0.05)),
+        name,
+      ).toBe(true)
   })
 })

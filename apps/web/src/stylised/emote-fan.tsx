@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useFrame } from '@react-three/fiber'
 import type { BoutiqueItem } from '@river/engine'
@@ -21,7 +21,7 @@ import { pieces } from './boutique-link'
 import { useBoutique } from './boutique-tag'
 import { carriage } from './carriage-sound'
 import type { Clock } from './character'
-import { actOf, type Doing, isTableEmote, TABLE_EMOTES, type TableEmote } from './emotes'
+import { actOf, type Doing, isTableEmote, SHOTS, TABLE_EMOTES, type TableEmote } from './emotes'
 import { type Arrival, type Entrance, entrance, entranceHush } from './entrance'
 import { placeOf } from './live'
 import { mayPerform, type Span, shutsAfter } from './manners-gate'
@@ -209,7 +209,10 @@ export function EmoteFan({
           return new Map(before).set(place, next)
         })
         if (name === 'wave') carriage.wave(side, 0.6)
-        if (name === 'fingerGuns') carriage.fingerGuns(side, 0.6)
+        if (name === 'fingerGuns')
+          SHOTS.forEach((shot, i) => {
+            window.setTimeout(() => carriage.fingerGuns(side, i === 2 ? 0.8 : 0.6), shot * 1000)
+          })
       }),
     [socket, room, seatIds, heroSeat, self, others, actor],
   )

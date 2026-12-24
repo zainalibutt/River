@@ -225,6 +225,15 @@ function tipHat(hat: THREE.Object3D, angle: number) {
   hat.position.copy(pivot).negate().applyQuaternion(hat.quaternion).add(pivot).add(rest)
 }
 
+/** The ones that are meant for the others at the table, and not for a cuff or a coin. */
+const TO_THEM: ReadonlySet<string> = new Set([
+  'wave',
+  'fingerGuns',
+  'shrug',
+  'hatTip',
+  'applause',
+  'wink',
+])
 /** All of it. The pose is the one the body is in; it comes back as the one it is put in. */
 export function perform(
   rig: Rig,
@@ -269,10 +278,16 @@ export function perform(
     }
   }
   if (all.length === 0) return all
-  for (const { act, t, share } of all) {
+  for (const { act, name, seated, t, share } of all) {
     const more = rest()
     addGesture(more, act.body, t, PLAINLY)
     if (act === ACTS.bow && pose.rise < 0.5) more.lean *= 0.36
+    if (seated && TO_THEM.has(name)) {
+      // Said to somebody, so the eyes come up off the cards and stay up until it has been said.
+      const up = Math.max(0, Math.min(1, t / 0.3, (act.length - t) / 0.45))
+      more.hp -= 7 * up
+      more.gp -= 9 * up
+    }
     for (const [channel, value] of Object.entries(more))
       if (value !== 0) pose[channel as keyof Pose] += value * share
   }

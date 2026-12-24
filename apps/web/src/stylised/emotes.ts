@@ -128,14 +128,22 @@ const wave: HandKeys = [0.32, 0.52, 0.72, 0.92, 1.12].flatMap((t, i): HandKeys =
   ]
 })
 
-const guns = (at: number): HandKeys => [
-  [0.28, { at: [-0.21, -0.16, 0.16], fingers: [0, 0.2, 1], back: [-1, 0, 0], curl: 0.58, point: 0, thumb: 0 }],
-  [0.52, { at: [-0.16, -0.02, 0.3], fingers: [0, 0, 1], curl: 0.92, point: 1, thumb: 1 }],
-  [at - 0.045, { fingers: [0, 0, 1], thumb: 1 }],
-  [at, { fingers: [0, 0.1564, 0.9877], thumb: 0 }],
-  [at + 0.07, { fingers: [0, 0, 1] }],
-  [1.15, { point: 1, curl: 0.92 }],
-  [1.5, { point: 0, curl: 0.25 }],
+/** When each of the three goes off: the right, the left, and then the pair of them. */
+export const SHOTS = [0.62, 1.0, 1.46] as const
+/** One hand of it, with the shots that are its own. Up, level, and thrown back by every one. */
+const guns = (shots: readonly number[]): HandKeys => [
+  [0.26, { at: [-0.23, -0.17, 0.13], fingers: [0, 0.45, 0.9], back: [-1, 0, 0], curl: 0.62, point: 0, thumb: 0 }],
+  [0.46, { at: [-0.165, -0.015, 0.31], fingers: [0, 0, 1], curl: 0.94, point: 1, thumb: 1 }],
+  ...shots.flatMap((at): HandKeys => [
+    [at - 0.07, { at: [-0.163, -0.022, 0.318], fingers: [0, -0.04, 1], thumb: 1 }],
+    [at, { at: [-0.163, -0.02, 0.32], fingers: [0, 0, 1], thumb: 0 }],
+    [at + 0.1, { at: [-0.172, 0.024, 0.27], fingers: [0, 0.42, 0.907], thumb: 0 }],
+    [at + 0.24, { at: [-0.166, -0.01, 0.306], fingers: [0, 0.05, 1], thumb: 0.8 }],
+  ]),
+  // Held up to be admired, and put away.
+  [1.86, { at: [-0.185, 0.02, 0.262], fingers: [0, 0.62, 0.78], point: 1, curl: 0.94, thumb: 0.9 }],
+  [2.3, { at: [-0.19, 0.014, 0.25], fingers: [0, 0.7, 0.71], point: 0.9, curl: 0.9, thumb: 0.8 }],
+  [2.62, { point: 0, curl: 0.3, thumb: 0 }],
 ] // biome-ignore format: one key a line
 const palms: HandKeys = [
   [0.38, { at: [-0.24, -0.06, 0.24], fingers: [-0.22, 0.12, 1], back: [0, -1, 0], curl: 0.15 }],
@@ -156,34 +164,53 @@ const taps: HandKeys = [0.42, 0.64, 0.85, 1.08, 1.29].flatMap(
 )
 export const ACTS: Record<EmoteName | TableEmote, Act> = {
   wave: {
-    length: 1.7,
-    r: { from: 'head', there: 0.32, back: 1.12, keys: wave },
+    length: 1.9,
+    r: { from: 'head', there: 0.32, back: 1.2, keys: wave },
     body: [
       [0, {}],
-      [0.42, { hp: -4, browUpL: 0.4, browUpR: 0.4, smileL: 0.5, smileR: 0.5 }],
-      [1.12, { hp: -3, browUpL: 0.25, browUpR: 0.25, smileL: 0.5, smileR: 0.5 }],
-      [1.7, {}],
+      [0.18, { hp: 3, lid: 0.25 }],
+      [0.42, { hp: -6, hr: -4, lean: 2, twist: -3, shrug: 2, browUpL: 0.8, browUpR: 0.8, smileL: 0.72, smileR: 0.72 }],
+      [0.72, { hp: -4, hr: 2, lean: 2, twist: -2, browUpL: 0.5, browUpR: 0.5, smileL: 0.85, smileR: 0.85, squint: 0.25 }],
+      [1.2, { hp: 3, hr: -3, browUpL: 0.3, browUpR: 0.3, smileL: 0.8, smileR: 0.8, squint: 0.25 }],
+      [1.9, {}],
     ],
   },
   fingerGuns: {
-    length: 1.65,
-    r: { from: 'chest', there: 0.28, back: 1.15, keys: guns(0.6) },
-    l: { from: 'chest', there: 0.28, back: 1.15, keys: mirror(guns(0.78)) },
+    length: 3.1,
+    r: { from: 'chest', there: 0.28, back: 2.35, keys: guns([SHOTS[0], SHOTS[2]]) },
+    l: { from: 'chest', there: 0.28, back: 2.35, keys: mirror(guns([SHOTS[1], SHOTS[2]])) },
+    // And one eye shut to finish on.
+    wink: [[1.84, 0], [1.94, 0.9], [2.16, 0.9], [2.32, 0]],
     body: [
-      [0, {}], [0.28, { lean: -5 }], [0.52, { lean: -2 }],
-      [0.85, { browUpR: 0.6, smileL: 0.52, smileR: 0.1 }],
-      [1.15, { browUpR: 0.6, smileL: 0.52, smileR: 0.1 }], [1.65, {}],
+      [0, {}],
+      // Spotted somebody: chin down, a look from under the brows.
+      [0.26, { hp: 8, gp: -7, lean: -5, shrug: 3, browUpR: 0.5, smileR: 0.15 }],
+      [0.5, { hp: 5, gp: -5, lean: 5, twist: 3, hr: -4, squint: 0.45, smileL: 0.5, smileR: 0.2 }],
+      [SHOTS[0], { hp: 5, lean: 6, twist: 4, hr: -4, squint: 0.55, smileL: 0.55, smileR: 0.2 }],
+      [SHOTS[0] + 0.1, { hp: -4, lean: 0, twist: 9, shrug: 5, hr: -7, squint: 0.2, browUpL: 0.5, browUpR: 0.7, smileL: 0.7, smileR: 0.3 }],
+      [SHOTS[1] - 0.08, { hp: 4, lean: 5, twist: -4, hr: 3, squint: 0.5, smileL: 0.6, smileR: 0.45 }],
+      [SHOTS[1], { hp: 4, lean: 6, twist: -5, hr: 4, squint: 0.55, smileL: 0.6, smileR: 0.5 }],
+      [SHOTS[1] + 0.1, { hp: -4, lean: 0, twist: -10, shrug: 5, hr: 7, squint: 0.2, browUpL: 0.7, browUpR: 0.5, smileL: 0.6, smileR: 0.75 }],
+      [SHOTS[2] - 0.16, { hp: 7, lean: 1, twist: 0, hr: 0, squint: 0.35, smileL: 0.6, smileR: 0.6 }],
+      [SHOTS[2], { hp: 6, lean: 6, hr: 0, squint: 0.6, smileL: 0.7, smileR: 0.7 }],
+      [SHOTS[2] + 0.16, { hp: -8, lean: -2, shrug: 7, squint: 0, browUpL: 0.95, browUpR: 0.95, smileL: 0.9, smileR: 0.9 }],
+      [1.9, { hp: 2, lean: -3, hr: -8, hy: -4, shrug: -1, browUpR: 0.6, smileL: 0.95, smileR: 0.4 }],
+      [2.35, { hp: 1, lean: -2, hr: -6, hy: -3, browUpR: 0.3, smileL: 0.7, smileR: 0.35 }],
+      [3.1, {}],
     ],
   },
   shrug: {
-    length: 1.5,
-    r: { from: 'chest', there: 0.38, back: 0.85, keys: palms },
-    l: { from: 'chest', there: 0.38, back: 0.85, keys: mirror(palms) },
+    length: 1.9,
+    r: { from: 'chest', there: 0.38, back: 1.05, keys: palms },
+    l: { from: 'chest', there: 0.38, back: 1.05, keys: mirror(palms) },
     body: [
       [0, {}],
-      [0.38, { shrug: 8, hr: 7, browUpL: 0.7, browUpR: 0.7, frown: 0.45 }],
-      [0.85, { shrug: 8, hr: 7, browUpL: 0.7, browUpR: 0.7, frown: 0.45 }],
-      [1.04, { smileL: 0.24, smileR: 0.19 }], [1.5, {}],
+      [0.2, { hp: 5, gp: 6, shrug: -2, lid: 0.3 }],
+      [0.42, { shrug: 12, hr: 10, hp: -3, gy: 8, browUpL: 0.95, browUpR: 0.95, frown: 0.7 }],
+      [0.85, { shrug: 11, hr: 11, hp: -2, gy: -8, browUpL: 0.9, browUpR: 0.9, frown: 0.65 }],
+      [1.05, { shrug: 8, hr: 9, browUpL: 0.7, browUpR: 0.7, frown: 0.4 }],
+      [1.32, { shrug: -3, hr: 3, hp: 3, lid: 0.35, smileL: 0.55, smileR: 0.3 }],
+      [1.9, {}],
     ],
   },
   hatTip: {
@@ -201,10 +228,18 @@ export const ACTS: Record<EmoteName | TableEmote, Act> = {
       [0.34, { at: [0.03, -0.04, 0.25], fingers: [-0.65, 0.04, 0.75], back: [0, -1, 0], curl: 0.02 }],
     ] },
     r: { from: 'chest', there: 0.32, back: 1.4, keys: [...taps, [1.4, { at: [-0.154, 0.03, 0.224] }]] },
-    body: [[0, {}], [0.44, {}], [0.7, { hp: 5 }], [1, {}], [1.9, {}]],
+    // Impressed in spite of themselves, and a nod to say so.
+    body: [
+      [0, {}],
+      [0.4, { hp: -3, hr: -5, browUpL: 0.7, browUpR: 0.7, frown: 0.3 }],
+      [0.7, { hp: 7, hr: -4, browUpL: 0.4, browUpR: 0.4, smileL: 0.4, smileR: 0.4 }],
+      [0.98, { hp: -1, hr: -3, browUpL: 0.4, browUpR: 0.4, smileL: 0.6, smileR: 0.6, squint: 0.2 }],
+      [1.28, { hp: 6, smileL: 0.65, smileR: 0.65, squint: 0.25 }],
+      [1.9, {}],
+    ],
   },
   brush: {
-    length: 1.6,
+    length: 2.1,
     r: { from: 'chest', there: 0.38, back: 0.95, keys: [
       [0.38, { at: [0.13, 0.1, 0.1], fingers: [1, 0.15, -0.28], back: [0, 0.3, 1], curl: 0.03 }],
       [0.42, { at: [0.13, 0.1, 0.1] }],
@@ -213,7 +248,15 @@ export const ACTS: Record<EmoteName | TableEmote, Act> = {
       [0.72, { at: [0.13, 0.1, 0.1] }],
       [0.9, { at: [0.215, 0.085, 0.12] }],
     ] },
-    body: [[0, {}], [0.38, { hy: 18, hp: 10 }], [0.95, { hy: 18, hp: 10 }], [1.25, {}], [1.6, {}]],
+    // A look at the shoulder, not a speck left on it, and a look at whoever that was meant for.
+    body: [
+      [0, {}],
+      [0.38, { hy: 20, hp: 11, lid: 0.15, browUpR: 0.5, frown: 0.2 }],
+      [0.95, { hy: 19, hp: 10, lid: 0.15, browUpR: 0.4 }],
+      [1.22, { hy: -4, hp: -6, hr: -4, lean: -2, lid: 0.35, browUpR: 0.75, smileL: 0.6, smileR: 0.15 }],
+      [1.7, { hy: -3, hp: -4, hr: -3, lid: 0.3, browUpR: 0.5, smileL: 0.5, smileR: 0.15 }],
+      [2.1, {}],
+    ],
   },
   cuffs: {
     length: 5.1,
