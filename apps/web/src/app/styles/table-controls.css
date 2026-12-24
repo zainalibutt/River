@@ -1338,7 +1338,6 @@ button.cluster-portrait:focus-visible {
   transform: none;
 }
 
-.show-or-muck,
 .how-it-went {
   position: relative;
   overflow: hidden;
@@ -1359,58 +1358,91 @@ button.cluster-portrait:focus-visible {
   }
 }
 
+/* Four keys in a row on the picture itself: one card, the other, both, none. */
 .show-or-muck {
-  padding: 14px 20px 18px;
-}
-
-.show-or-muck p {
-  margin: 0 0 12px;
-  color: var(--rc-dim);
-  font-size: 16px;
-}
-
-.show-row {
+  position: relative;
   display: flex;
-  gap: 10px;
+  gap: 34px;
   align-items: center;
+  padding: 6px 4px 14px;
+  animation: after-hand-in 220ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-.show-card {
+/* How long is left, as a hair of brass that closes to its middle. */
+.show-or-muck::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--rc-brass) 18% 82%, transparent);
+  animation: show-clock var(--chooses) linear forwards;
+  content: "";
+}
+
+@keyframes show-clock {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.show-choice {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  min-height: 48px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
   background: none;
+  color: var(--rc-ivory);
   cursor: pointer;
+  font: 500 23px var(--rc-title);
+  text-shadow: var(--on-picture);
+  transition:
+    color 140ms,
+    opacity 200ms;
+}
+
+.show-choice kbd {
+  display: grid;
+  width: 27px;
+  height: 27px;
+  border: 1px solid rgb(242 235 221 / 55%);
+  border-radius: 5px;
+  background: rgb(8 10 12 / 62%);
+  color: inherit;
+  font: 600 15px var(--rc-text);
+  place-items: center;
+  text-shadow: none;
+  transition:
+    background 140ms,
+    color 140ms;
+}
+
+.show-choice .playing-card {
+  width: 30px;
+  height: 42px;
   transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-.show-card .playing-card {
-  width: 50px;
-  height: 70px;
-  filter: brightness(0.72);
-  transition: filter 160ms;
+.show-choice:hover:not(:disabled) {
+  color: var(--rc-brass-hi);
 }
 
-.show-card:hover:not(:disabled) {
-  transform: translateY(-4px);
+.show-choice:hover:not(:disabled) kbd {
+  background: var(--rc-brass-hi);
+  color: #14100a;
 }
 
-.show-card:is(:hover, .shown) .playing-card {
-  filter: none;
+.show-choice:hover:not(:disabled) .playing-card {
+  transform: translateY(-3px);
 }
 
-.show-words {
-  display: grid;
-  gap: 4px;
-  margin-left: 12px;
+.show-choice:disabled {
+  cursor: default;
+  opacity: 0.45;
 }
 
-/* Answered: it keeps its room, so that nothing moves under the hand. */
-.show-words[hidden] {
-  visibility: hidden;
-}
-
-.show-words button,
 .how-it-went button {
   min-height: 36px;
   padding: 0 16px;
@@ -1423,13 +1455,11 @@ button.cluster-portrait:focus-visible {
   text-align: left;
 }
 
-.show-words .show-both,
 .how-it-went button {
   background: rgb(242 235 221 / 9%);
   color: var(--rc-ivory);
 }
 
-.show-words button:hover,
 .how-it-went button:hover {
   background: rgb(242 235 221 / 17%);
   color: var(--rc-ivory);
@@ -1438,23 +1468,6 @@ button.cluster-portrait:focus-visible {
 :is(.show-or-muck, .how-it-went) button:focus-visible {
   outline: 2px solid var(--rc-focus);
   outline-offset: 2px;
-}
-
-.show-clock {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  background: var(--rc-brass);
-  transform-origin: 0 50%;
-  animation: show-clock var(--chooses) linear forwards;
-}
-
-@keyframes show-clock {
-  to {
-    transform: scaleX(0);
-  }
 }
 
 .how-it-went {

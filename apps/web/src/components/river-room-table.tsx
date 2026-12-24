@@ -32,7 +32,7 @@ import { RiverSettings, usePreferences } from '@/components/river-settings'
 import type { HoleSeat } from '@/components/river-venue-scene'
 import { RollingAmount } from '@/components/rolling-amount'
 import { ActionMenu } from '@/components/room-table/action-menu'
-import { HowItWent, ShowOrMuck } from '@/components/room-table/after-hand'
+import { HowItWent, ShowOrMuck, stillOffered } from '@/components/room-table/after-hand'
 import { ChatPanel, ChatToggle } from '@/components/room-table/chat-panel'
 import { SecondsLeft } from '@/components/room-table/dial'
 import { DressingHand } from '@/components/room-table/dressing-hand'
@@ -1327,7 +1327,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
         onDone={dismissLost}
       />
       <ShowOrMuck
-        offer={offer}
+        offer={stillOffered(offer, view) ? offer : null}
         onShow={(which) => socketRef.current?.command({ kind: 'showCards', which })}
       />
       <RabbitHunt

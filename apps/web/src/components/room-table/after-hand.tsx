@@ -1,5 +1,5 @@
 import type { ShownCards } from '@river/server'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { PlayingCard } from '@/components/table-pieces'
 import type { HandStory, ShowOffer } from '@/lib/hand-story'
 
@@ -11,9 +11,17 @@ const ASKS = {
   lost: 'Your hand went in unseen. Show it?',
   folded: 'Show what you folded?',
 } as const
+const SUITS = { s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs' } as const
+
+/** Whether the hand on offer is still the last one played: with the next one dealt, it is too late to ask. */
+export const stillOffered = (
+  offer: ShowOffer | null,
+  view: { phase: string; handNumber: number },
+): boolean => offer !== null && view.phase === 'between' && view.handNumber === offer.handNumber
 
 /**
- * The end of a hand nobody had to see: either card, both, or neither. Whoever does nothing mucks.
+ * The end of a hand nobody had to see: one card, the other, both or neither, on four keys. Whoever does
+ * nothing mucks.
  */
 export function ShowOrMuck({
   offer,
@@ -31,44 +39,81 @@ export function ShowOrMuck({
     const timer = window.setTimeout(() => setDone(hand), CHOOSES)
     return () => window.clearTimeout(timer)
   }, [hand])
-  if (offer === null || done === hand) return null
-  const show = (which: ShownCards) => {
+  const up = offer !== null && done !== hand
+  const choose = (which: ShownCards | null) => {
+    if (which === null) return setDone(hand)
     onShow(which)
     const now = [shown[0] || which !== 'second', shown[1] || which !== 'first']
     setShown(now)
-    if (now.every(Boolean)) window.setTimeout(() => setDone(hand), 1200)
+    if (now.every(Boolean)) window.setTimeout(() => setDone(hand), 900)
   }
   const all = shown.every(Boolean)
+  const choices = [
+    { which: 'first' as const, off: shown[0] === true },
+    { which: 'second' as const, off: shown[1] === true },
+    { which: 'both' as const, off: all },
+    { which: null, off: all },
+  ]
+  const latest = useRef(choices)
+  const act = useRef(choose)
+  useEffect(() => {
+    latest.current = choices
+    act.current = choose
+  })
+  useEffect(() => {
+    if (!up) return
+    const key = (event: KeyboardEvent) => {
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+      if ((event.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable]'))
+        return
+      const choice = latest.current[Number(event.key) - 1]
+      if (choice === undefined || choice.off) return
+      event.preventDefault()
+      event.stopPropagation()
+      act.current(choice.which)
+    }
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [up])
+  if (!up) return null
   return (
     <section
-      className={`show-or-muck ${offer.how}`}
+      className="show-or-muck"
       aria-label="Show or muck"
       style={{ '--chooses': `${CHOOSES}ms` } as React.CSSProperties}
     >
-      <p role="status">{all ? 'The table has seen them.' : ASKS[offer.how]}</p>
-      <div className="show-row">
-        {offer.cards.map((card, index) => (
+      <p className="visually-hidden" role="status">
+        {all ? 'The table has seen them.' : ASKS[offer.how]}
+      </p>
+      {choices.map(({ which, off }, index) => {
+        const card = index < 2 ? offer.cards[index] : undefined
+        return (
           <button
-            key={`${card.rank}${card.suit}`}
+            key={which ?? 'none'}
             type="button"
-            className={`show-card${shown[index] === true ? ' shown' : ''}`}
-            aria-label={`Show only the ${card.rank} of ${{ s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs' }[card.suit]}`}
-            disabled={shown[index] === true}
-            onClick={() => show(index === 0 ? 'first' : 'second')}
+            className={`show-choice${off && which !== null ? ' shown' : ''}`}
+            aria-label={
+              card === undefined ? undefined : `Show only the ${card.rank} of ${SUITS[card.suit]}`
+            }
+            aria-keyshortcuts={`${index + 1}`}
+            disabled={off}
+            onClick={() => choose(which)}
           >
-            <PlayingCard card={card} />
+            <kbd>{index + 1}</kbd>
+            {card === undefined ? (
+              which === 'both' ? (
+                'Show both'
+              ) : (
+                'Show none'
+              )
+            ) : (
+              <>
+                Show <PlayingCard card={card} />
+              </>
+            )}
           </button>
-        ))}
-        <span className="show-words" hidden={all}>
-          <button type="button" className="show-both" onClick={() => show('both')}>
-            Show both
-          </button>
-          <button type="button" className="show-muck" onClick={() => setDone(hand)}>
-            Muck
-          </button>
-        </span>
-      </div>
-      <i className="show-clock" aria-hidden="true" />
+        )
+      })}
     </section>
   )
 }
