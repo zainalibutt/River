@@ -321,7 +321,7 @@ export function StylisedLab() {
   if (fitting)
     return (
       <main style={{ position: 'fixed', inset: 0 }}>
-        <Fitting called={false} onDone={() => setMode('table')} />
+        <Fitting onDone={() => setMode('table')} />
       </main>
     )
   return (

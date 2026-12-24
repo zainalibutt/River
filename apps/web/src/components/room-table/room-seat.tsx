@@ -1,8 +1,9 @@
 import type { Card } from '@river/engine'
 import type { RoomSeatView } from '@river/server'
 import type { CSSProperties } from 'react'
-import { ActionPin, PlayingCard, type SeatActionFlag, TurnWatch } from '@/components/table-pieces'
+import { ActionPin, PlayingCard, TurnWatch } from '@/components/table-pieces'
 import { formatAmount } from '@/lib/presentation'
+import type { SeatMark } from '@/lib/seat-marks'
 
 const seatPositions = [
   { x: 57, y: 78 },
@@ -24,7 +25,7 @@ export function RoomSeat({
   timer,
   timerTotal,
   turnKey,
-  actionFlag,
+  mark,
   shownCards,
   onSelect,
   anchorRef,
@@ -39,7 +40,8 @@ export function RoomSeat({
   timerTotal: number
   /** Changes once per turn, so the watch restarts only when a new turn does. */
   turnKey: string
-  actionFlag: SeatActionFlag | null
+  /** What they are seen to have done on this street. */
+  mark: SeatMark | null
   /** The hand this player showed at a showdown, face up over their head. */
   shownCards: readonly Card[] | null
   onSelect: () => void
@@ -75,8 +77,8 @@ export function RoomSeat({
     marker = <ShownHand cards={shownCards} />
   } else if (!local && active && timer !== null) {
     marker = <TurnWatch key={turnKey} remainingMs={timer} budgetMs={timerTotal} />
-  } else if (!local && actionFlag !== null) {
-    marker = <ActionPin flag={actionFlag} amount={seat.betStreet} bigBlind={bigBlind} />
+  } else if (!local && mark !== null) {
+    marker = <ActionPin flag={mark.flag} amount={mark.amount} bigBlind={bigBlind} />
   } else if (!local && seat.allIn) {
     marker = <ActionPin flag={{ label: 'ALL IN', tone: 'danger' }} amount={null} />
   }
@@ -100,7 +102,7 @@ export function RoomSeat({
         aria-label={`Inspect ${seat.name}`}
       />
       {marker}
-      {active && seat.playerId === 'bot:midas' ? (
+      {active && timer !== null && seat.playerId === 'bot:midas' ? (
         <span className="seat-thinking" role="status">
           Thinking…
         </span>

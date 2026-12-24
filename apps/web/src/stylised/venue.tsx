@@ -17,6 +17,7 @@ import type { HoleSeat, SeatChips } from '@/components/river-venue-scene'
 import type { AnimationCue } from '@/lib/animation'
 import type { ChipMoment } from '@/lib/chip-flow'
 import { ArrivalShot, firstArrival } from './arriving'
+import { HOUSE_IDS } from './cast'
 import { type Clock, fetchCast } from './character'
 import { boardUp } from './dealing'
 import { Dressing } from './dressing'
@@ -25,7 +26,7 @@ import { Frames } from './frames'
 import { type HouseId, houseOf, rareIn, spin } from './house'
 import { Filming, type View } from './lens'
 import { PRINTED } from './light'
-import { placeOf } from './live'
+import { placeOf, unseen } from './live'
 import { calls, FILM, filmed, journey } from './loading'
 import { Warming } from './loading-room'
 import { RISE } from './motion'
@@ -40,6 +41,10 @@ import type { Mood } from './train'
 export interface FeltNews {
   board: number
   paysInMs: number | null
+  /** Seats that have still to be seen doing what the game says they did. */
+  pending: readonly number[]
+  /** Whether anything is still on its way: a bet, a card, the chips going in. */
+  behind: boolean
 }
 
 interface Props {
@@ -136,6 +141,16 @@ function Plates({
   return null
 }
 
+/** Keeps a room nobody can see going, a few times a second: the hand is played on, and can be heard. */
+function Ticking() {
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => {
+    const timer = window.setInterval(() => invalidate(), 80)
+    return () => window.clearInterval(timer)
+  }, [invalidate])
+  return null
+}
+
 function Room({
   seatIds,
   seatRefs,
@@ -228,10 +243,16 @@ function Room({
     const { now } = clock.current
     const up = boardUp(state.hand, now)
     const pays = state.hand.find((act) => act.kind === 'win')?.at ?? null
-    const saying = `${up} ${pays}`
+    const { places: late, behind } = unseen(state.hand, now)
+    const saying = `${up} ${pays} ${late.join()} ${behind}`
     if (said.current === saying) return
     said.current = saying
-    onFelt?.({ board: up, paysInMs: pays === null ? null : Math.max(0, pays - now) * 1000 })
+    onFelt?.({
+      board: up,
+      paysInMs: pays === null ? null : Math.max(0, pays - now) * 1000,
+      pending: occupiedSeats.filter((seat) => late.includes(placeOf(seat, heroSeat, seats) ?? -1)),
+      behind,
+    })
   })
 
   const mood = useRef<Mood>({ dim: 0 })
@@ -289,6 +310,9 @@ function Room({
   )
 }
 
+/** Points drawn to each of the screen's, across, while the way in is filmed. */
+const FINE = 1.4
+
 /**
  * The Night Train, given exactly what the game gives its other rooms. Kept from being drawn again
  * with the controls, which count somebody's clock down ten times a second.
@@ -302,6 +326,9 @@ export const NightTrainVenue = memo(function NightTrainVenue(props: Props) {
   const [open, setOpen] = useState(false)
   /** Whether the way in is still to be filmed, or is being. */
   const [owed, setOwed] = useState(firstArrival)
+  // The film is drawn finer than the screen it is shown on, wherever the machine can manage it.
+  const [grand, setGrand] = useState(true)
+  const heavy = useCallback(() => setGrand(false), [])
   const turn = props.turn ?? false
   const until = props.until ?? null
   // Asked once a turn: what is let finish is not cut short a moment later.
@@ -355,11 +382,16 @@ export const NightTrainVenue = memo(function NightTrainVenue(props: Props) {
   const others = Math.max(1, props.seatIds.length - 1)
   const room = props.room ?? ''
   const hero = props.heroSeat ?? null
-  const house = (props.players ?? [])
-    .flatMap(({ seat, playerId }) => {
-      const id = houseOf(playerId)
-      return id === null ? [] : [`${seat}:${id}`]
-    })
+  // Whoever has left is who they were until somebody else sits down: they have still to walk out.
+  const known = useRef<{ room: string; seats: Map<number, HouseId | null> }>({
+    room,
+    seats: new Map(),
+  })
+  if (known.current.room !== room) known.current = { room, seats: new Map() }
+  for (const { seat, playerId } of props.players ?? [])
+    if (playerId !== null) known.current.seats.set(seat, houseOf(playerId))
+  const house = [...known.current.seats]
+    .flatMap(([seat, id]) => (id === null ? [] : [`${seat}:${id}`]))
     .join()
   spin(rareIn(room))
   const who = useMemo(() => {
@@ -372,7 +404,8 @@ export const NightTrainVenue = memo(function NightTrainVenue(props: Props) {
     })
   }, [room, hero, others, house])
   arrange(others, who)
-  useEffect(() => fetchCast(who), [who])
+  // The players of the house may sit down at any moment, and are not fetched while everybody waits.
+  useEffect(() => fetchCast([...who, ...HOUSE_IDS]), [who])
   useEffect(() => {
     const query = window.matchMedia('(prefers-reduced-motion: reduce)')
     const read = () => setStill(query.matches)
@@ -389,8 +422,8 @@ export const NightTrainVenue = memo(function NightTrainVenue(props: Props) {
         // Said by name: the usual soft kind is changed for this one at the first picture, and every
         // surface in the room is then built a second time.
         shadows="percentage"
-        frameloop={open ? 'always' : 'never'}
-        dpr={away ? 0.1 : [1, 1.5]}
+        frameloop={!open ? 'never' : away ? 'demand' : 'always'}
+        dpr={away ? 0.1 : owed && grand ? [FINE, 1.5] : [1, 1.5]}
         gl={{
           antialias: true,
           powerPreference: 'high-performance',
@@ -402,8 +435,11 @@ export const NightTrainVenue = memo(function NightTrainVenue(props: Props) {
         }}
       >
         <Suspense fallback={null}>
+          {away ? <Ticking /> : null}
           <Room
-            key={who.join()}
+            // The furniture is set by how many there are and which chair is the viewer's. Who sits in the
+            // others is not: they come in, and the room does not start again for them.
+            key={`${others}/${hero}`}
             {...props}
             still={still}
             view={view}
@@ -411,17 +447,14 @@ export const NightTrainVenue = memo(function NightTrainVenue(props: Props) {
             onOpen={onOpen}
             onFail={setBroken}
           />
-          {owed ? <ArrivalShot open={open} onStart={film} onDone={arrived} /> : null}
+          {owed ? (
+            <ArrivalShot open={open} onStart={film} onHeavy={heavy} onDone={arrived} />
+          ) : null}
         </Suspense>
       </Canvas>
       {process.env.NODE_ENV === 'production' ? null : <Frames />}
       {open && !owed ? (
-        <Dressing
-          turned={turned}
-          onHome={() => view.current.home()}
-          called={called}
-          onAway={setAway}
-        />
+        <Dressing turned={turned} onHome={() => view.current.home()} onAway={setAway} />
       ) : null}
     </>
   )

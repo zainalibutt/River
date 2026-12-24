@@ -5,6 +5,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { REHEARSED as MOMENTS } from './arriving'
+import { castSurface, houseCloth } from './character'
 import { REHEARSED } from './lens'
 import { journey } from './loading'
 
@@ -178,6 +179,10 @@ export function Warming({
       const lens = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })
       const jobs = [
         ...surfaces.map((surface) => ({ surface, as: null as THREE.Material | null })),
+        // Nyx or Midas may sit down once the room is open, in cloth that nobody else wears.
+        ...surfaces
+          .filter((surface) => (surface as THREE.Mesh).material === castSurface())
+          .map((surface) => ({ surface, as: houseCloth() as THREE.Material | null })),
         ...surfaces.flatMap((surface) => depthsOf(surface, depths).map((as) => ({ surface, as }))),
       ]
       const waiting = () =>
@@ -197,7 +202,8 @@ export function Warming({
         while (given < jobs.length && performance.now() - from < SLICE) {
           const job = jobs[given++]
           if (job === undefined || job.surface.parent === null) continue
-          gl.setRenderTarget(job.as === null ? null : lens)
+          const depth = (job.as as THREE.MeshDepthMaterial | null)?.isMeshDepthMaterial === true
+          gl.setRenderTarget(depth ? lens : null)
           const drawn = job.surface as Drawn
           const { material } = drawn
           if (job.as !== null) drawn.material = job.as

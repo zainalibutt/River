@@ -227,18 +227,12 @@ export function ActionMenu({
             aria-label={PRESET_LABELS[kind]}
             onClick={() => arm(kind)}
           >
-            <DialFace
-              slot={slot}
-              icon={icon}
-              word={word}
-              small={preset === kind ? 'Ready' : undefined}
-            />
+            <DialFace slot={slot} icon={icon} word={word} />
           </button>
         </DialSlot>
       )
       return (
         <section className="action-menu ghosted" aria-label="Preset actions">
-          <p className="action-label">{preset === null ? 'Act ahead' : 'Ready for your turn'}</p>
           <DialCase />
           {key('call', 'call-any', ACTION_ICON.call, 'Call any')}
           <DialSlot slot="raise">
@@ -295,7 +289,7 @@ export function ActionMenu({
     <section className="action-menu" aria-label="Your action">
       <DialCase />
       <TurnArc key={turnKey} remainingMs={remainingMs} budgetMs={budgetMs} />
-      <p className="action-label">Your turn</p>
+      <p className="visually-hidden">Your turn</p>
       {coaching ? (
         <p className="action-coach" role="note">
           {coachLine(
@@ -385,7 +379,12 @@ export function ActionMenu({
           keyShortcut={checking ? undefined : 'F'}
           onComplete={() => onAction({ kind: 'fold' })}
         >
-          <DialFace slot="fold" icon={ACTION_ICON.fold} word={checking ? 'Hold to fold' : 'Fold'} />
+          <DialFace
+            slot="fold"
+            icon={ACTION_ICON.fold}
+            word="Fold"
+            small={checking ? 'Hold' : undefined}
+          />
         </HoldAction>
       </DialSlot>
       <DialCrystal>

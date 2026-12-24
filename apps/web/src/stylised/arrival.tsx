@@ -84,18 +84,18 @@ const SKY = /* glsl */ `
   vec3 aurora(vec3 d) {
     if (d.y < 0.015) return vec3(0.0);
     vec3 sum = vec3(0.0);
-    float grain = hash(gl_FragCoord.xy + fract(time) * 61.0);
-    for (int i = 0; i < 26; i++) {
-      float h = 0.62 + (float(i) + grain) * 0.034;
+    float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    for (int i = 0; i < 44; i++) {
+      float h = 0.62 + (float(i) + grain) * 0.020;
       vec2 p = d.xz * h / (d.y * 1.25 + 0.16);
       p += 0.55 * vec2(noise(p * 0.55 + time * 0.045), noise(p * 0.55 + 17.0 - time * 0.036));
       float ridge = 1.0 - abs(2.0 * noise(p * vec2(0.62, 1.05) + vec2(time * 0.02, 3.0)) - 1.0);
       float ray = 0.55 + 0.75 * noise(vec2(p.x * 9.0 + time * 0.35, p.y * 2.0));
-      float k = float(i) / 25.0;
+      float k = float(i) / 43.0;
       vec3 colour = mix(vec3(0.16, 0.90, 0.50), mix(vec3(0.10, 0.52, 0.58), vec3(0.34, 0.24, 0.62), smoothstep(0.42, 1.0, k)), smoothstep(0.16, 0.7, k));
       sum += colour * pow(ridge, 15.0) * ray * (1.0 - k) * smoothstep(0.0, 0.08, k);
     }
-    return sum * 0.135 * smoothstep(0.015, 0.16, d.y);
+    return sum * 0.080 * smoothstep(0.015, 0.16, d.y);
   }
   vec3 sky(vec3 d) {
     float up = max(d.y, 0.0);
@@ -148,66 +148,168 @@ const WATER_FRAGMENT = /* glsl */ `
   }
 `
 
-/** Everything solid outside: painted at its corners, lit by the moon and the sky, cut flat like the people. */
+/** Everything solid outside: painted at its corners, lit by the moon and the sky, and finished by what it is made of. */
 const SOLID_VERTEX = /* glsl */ `
   attribute vec3 tint;
-  attribute vec2 light;
+  attribute vec3 light;
   varying vec3 vWorld;
+  varying vec3 vAt;
+  varying vec3 vFacing;
   varying vec3 vTint;
-  varying vec2 vLight;
+  varying vec3 vLight;
   void main() {
     vec4 p = vec4(position, 1.0);
+    vec3 facing = normal;
     #ifdef USE_INSTANCING
       p = instanceMatrix * p;
+      facing = mat3(instanceMatrix) * facing;
     #endif
     p = modelMatrix * p;
+    vAt = position;
+    vFacing = facing;
     vWorld = p.xyz;
     vTint = tint;
     vLight = light;
     gl_Position = projectionMatrix * viewMatrix * p;
   }
 `
+/** What a part is made of, which decides how its surface is finished. */
+const MADE = { plain: 0, stone: 1, ground: 2, paint: 3, fir: 4, window: 5 } as const
+/** The train from end to end, for the shadow it throws on the snow beside it. */
+const [TAIL, NOSE] = [-93.4, 44.6]
 const SOLID_FRAGMENT = /* glsl */ `
   uniform float time;
   varying vec3 vWorld;
+  varying vec3 vAt;
+  varying vec3 vFacing;
   varying vec3 vTint;
-  varying vec2 vLight;
+  varying vec3 vLight;
   const vec3 MOON = normalize(vec3(-0.52, 0.50, -0.70));
   const vec3 FILL = normalize(vec3(0.35, 0.40, 0.85));
   const vec3 HAZE = vec3(0.050, 0.092, 0.150);
+  ${NOISE}
+  float layers(vec2 p) {
+    float sum = 0.0, much = 0.5;
+    for (int i = 0; i < 5; i++) { sum += noise(p) * much; p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; much *= 0.5; }
+    return sum;
+  }
+  // A joint this wide, never thinner than the picture can show, and gone where it would only shimmer.
+  float joint(float x, float every, float wide) {
+    float px = fwidth(x), d = abs(fract(x / every + 0.5) - 0.5) * every;
+    return (1.0 - smoothstep(wide, wide + px * 1.5, d)) * clamp(1.4 - px * 5.0 / every, 0.0, 1.0);
+  }
+  // How much of the moon the train leaves for what lies beside it.
+  float open(vec3 p) {
+    if (p.y > -0.95) return 1.0;
+    float in_ = 0.0, out_ = 40.0;
+    vec3 lo = (vec3(${TAIL.toFixed(1)}, -0.75, ${FAR.toFixed(3)}) - p) / MOON, hi = (vec3(${NOSE.toFixed(1)}, 2.95, ${NEAR.toFixed(3)}) - p) / MOON;
+    vec3 a = min(lo, hi), b = max(lo, hi);
+    in_ = max(max(a.x, a.y), a.z); out_ = min(min(b.x, b.y), b.z);
+    return 1.0 - 0.88 * smoothstep(-0.15, 0.55, out_ - max(in_, 0.0));
+  }
   void main() {
     vec3 ray = vWorld - cameraPosition;
     float far = length(ray);
-    vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-    if (dot(n, ray) > 0.0) n = -n;
+    vec3 eye = -ray / far;
+    vec3 flat_ = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    if (dot(flat_, eye) < 0.0) flat_ = -flat_;
+    vec3 n = normalize(vFacing);
+    if (dot(n, flat_) < 0.0) n = -n;
+    int made = int(vLight.z + 0.5);
+    vec3 tint = vTint;
+    float glow = vLight.x, gloss = vLight.y;
+
+    if (made == 1) {
+      float along = abs(n.z) > 0.5 ? vAt.x : vAt.z;
+      float row = floor(vAt.y / 0.82);
+      along += mod(row, 2.0) * 0.85;
+      float line = max(joint(vAt.y, 0.82, 0.03), joint(along, 1.7, 0.03));
+      float block = hash(vec2(row, floor(along / 1.7)) + 3.0);
+      tint *= (0.80 + 0.34 * block) * (0.72 + 0.56 * layers(vec2(along, vAt.y) * 1.7)) * (1.0 - 0.55 * line);
+      // Frost holds on the ledges and runs down from them.
+      float frost = smoothstep(0.52, 0.78, layers(vec2(along * 1.1, vAt.y * 0.16)) + 0.25 * exp((vAt.y + 1.8) * 0.28));
+      tint = mix(tint, vec3(0.50, 0.60, 0.74), frost * 0.42);
+    } else if (made == 2) {
+      float near = exp(-far * 0.0022);
+      vec2 p = vAt.xz * 0.11 + vAt.y * 0.05;
+      float e = 0.10, here = layers(p);
+      vec2 lean = vec2(layers(p + vec2(e, 0.0)) - here, layers(p + vec2(0.0, e)) - here) / e;
+      float steep = 1.0 - n.y;
+      float rock = smoothstep(0.24, 0.40, steep + (here - 0.5) * 0.42) * smoothstep(-20.0, 4.0, vAt.y);
+      n = normalize(n - vec3(lean.x, 0.0, lean.y) * mix(0.10, 0.62, rock) * near);
+      float strata = noise(vec2(vAt.y * 0.8 + here * 5.0, (vAt.x + vAt.z) * 0.03));
+      vec3 stone = mix(vec3(0.040, 0.054, 0.095), vec3(0.115, 0.135, 0.190), strata * 0.6 + here * 0.4);
+      tint = mix(mix(vec3(0.42, 0.52, 0.66), vec3(0.72, 0.80, 0.92), smoothstep(-20.0, 26.0, vAt.y)) * (0.86 + 0.28 * here), stone, rock);
+    } else if (made == 3) {
+      // Boards below the windows, and a coat of varnish over all of it.
+      float low = step(vAt.y, ${(SILL - 0.14).toFixed(2)}) * step(0.7, abs(n.z)) * step(vAt.x, 22.0);
+      tint *= 1.0 - 0.42 * low * joint(vAt.x, 0.5125, 0.012);
+      vec3 back = reflect(-eye, n);
+      float band = smoothstep(0.05, 0.30, back.y) * smoothstep(0.95, 0.40, back.y);
+      vec3 seen = mix(HAZE * 0.7, vec3(0.05, 0.30, 0.22), band * (0.45 + 0.55 * noise(back.xz * 4.0 + time * 0.1)));
+      seen = mix(vec3(0.30, 0.36, 0.46), seen, smoothstep(-0.25, 0.03, back.y));
+      float f = 0.05 + 0.95 * pow(1.0 - max(dot(n, eye), 0.0), 5.0);
+      vec3 metal = mix(vec3(1.0), tint * 1.6, smoothstep(1.0, 1.2, gloss));
+      tint = tint * mix(1.0, 0.75, smoothstep(1.0, 1.2, gloss));
+      // Carried to the end as light, not paint.
+      tint += seen * metal * mix(f, 0.65, smoothstep(1.0, 1.2, gloss)) * 1.6;
+    } else if (made == 4) {
+      float lies = layers(vAt.xz * 2.2 + vAt.y * 1.3);
+      float snow = smoothstep(0.62, 0.80, lies * 0.70 + n.y * 0.42 + vAt.y * 0.022);
+      tint = mix(tint * (0.6 + 0.8 * lies), vec3(0.62, 0.73, 0.88), snow);
+    } else if (made == 5) {
+      // A lamp on the wall of each, so that it is a room and not a card.
+      float up = (vAt.y - ${SILL.toFixed(3)}) / ${(HEAD - SILL).toFixed(3)};
+      float across = fract(vAt.x / 2.05 + 0.5) - 0.5;
+      float lamp = exp(-(across * across * 16.0 + (up - 0.70) * (up - 0.70) * 5.0));
+      glow *= 0.42 + 1.05 * lamp;
+      glow *= 1.0 - 0.45 * joint(up - 0.70, 9.0, 0.018);
+      tint = mix(tint * vec3(0.92, 0.70, 0.50), tint, lamp);
+    }
+
+    float moon = max(dot(n, MOON), 0.0) * open(vWorld);
     float up = n.y * 0.5 + 0.5;
     vec3 fall = mix(vec3(0.018, 0.026, 0.046), vec3(0.070, 0.150, 0.190), up);
-    fall += vec3(0.62, 0.74, 1.0) * (max(dot(n, MOON), 0.0) * 0.72 + max(dot(n, FILL), 0.0) * 0.17);
+    fall += vec3(0.62, 0.74, 1.0) * (moon * 0.80 + max(dot(n, FILL), 0.0) * 0.17);
     fall += vec3(0.06, 0.34, 0.24) * max(n.y, 0.0) * (0.20 + 0.08 * sin(time * 0.7 + vWorld.x * 0.02));
-    // What the lit windows throw on whatever is close by them.
+    // Dark under the frames, where the sky does not reach.
+    float beside = max(0.0, abs(vWorld.z - 0.575) - 2.0);
+    fall *= mix(1.0, 0.34 + 0.66 * smoothstep(0.0, 1.3, beside), step(vWorld.y, -0.45) * step(-2.0, vWorld.y) * step(vWorld.x, ${NOSE.toFixed(1)}));
+    // What the lit windows throw on whatever is close by them, a pane at a time.
     float near = exp(-max(0.0, abs(vWorld.z - 0.575) - 2.6) * 0.8) * smoothstep(-6.0, -1.0, vWorld.y) * smoothstep(3.6, 2.4, vWorld.y);
-    fall += vec3(1.0, 0.55, 0.22) * near * max(n.y, 0.0) * (0.35 + 1.5 * exp(-vWorld.x * vWorld.x * 0.09));
-    vec3 half_ = normalize(MOON - ray / far);
-    float shine = pow(max(dot(n, half_), 0.0), 26.0) * vLight.y;
-    float rim = pow(1.0 - max(dot(n, -ray / far), 0.0), 3.0) * vLight.y;
-    vec3 colour = vTint * (fall + vLight.x) + vec3(0.55, 0.72, 1.0) * shine + vec3(0.16, 0.34, 0.44) * rim * 0.5;
-    colour = mix(HAZE, colour, exp(-far * 0.0024));
+    float pane = 0.45 + 0.85 * smoothstep(0.42, 0.16, abs(fract(vWorld.x / 2.05 + 0.5) - 0.5)) * step(vWorld.x, 22.0);
+    fall += vec3(1.0, 0.55, 0.22) * near * max(n.y, 0.0) * pane * smoothstep(26.0, 20.0, vWorld.x) * (0.55 + 1.5 * exp(-vWorld.x * vWorld.x * 0.09));
+    vec3 half_ = normalize(MOON + eye);
+    float shine = pow(max(dot(n, half_), 0.0), 60.0) * gloss * 1.3;
+    float rim = pow(1.0 - max(dot(n, eye), 0.0), 3.0) * gloss;
+    vec3 colour = tint * (fall + glow) + vec3(0.55, 0.72, 1.0) * shine + vec3(0.16, 0.34, 0.44) * rim * 0.4;
+    // Snow has grains in it that catch the moon, close to.
+    if (made == 0 && vTint.b > 0.7 && n.y > 0.5) {
+      colour *= 0.88 + 0.24 * layers(vAt.xz * 2.4);
+      colour += vec3(0.7, 0.85, 1.0) * step(0.994, hash(floor(vAt.xz * 38.0))) * exp(-far * 0.10) * 0.7;
+    }
+    // Mist lies along the water and thins as it climbs; toward the moon it is lit.
+    float low = exp(-max(vWorld.y + 37.0, 0.0) * 0.055);
+    float deep = 1.0 - exp(-far * (0.0017 + 0.0042 * low));
+    vec3 mist = HAZE * (1.0 + 0.55 * low) + vec3(0.10, 0.13, 0.17) * pow(max(dot(-eye, MOON), 0.0), 6.0);
+    colour = mix(colour, mist, deep);
     gl_FragColor = vec4(colour, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
 `
 
-/** A part, painted. `glow` is light of its own, `polish` how much of the moon it gives back. */
+/** A part, painted. `glow` is light of its own, `polish` how much of the moon it gives back, `of` what it is made of. */
 function painted(
   geometry: THREE.BufferGeometry,
   colour: string | ((x: number, y: number, z: number) => THREE.Color),
   glow = 0,
   polish = 0,
+  of: number = MADE.plain,
 ): THREE.BufferGeometry {
   const made = plain(geometry)
   const at = made.getAttribute('position')
-  const [tint, light] = [new Float32Array(at.count * 3), new Float32Array(at.count * 2)]
+  const [tint, light] = [new Float32Array(at.count * 3), new Float32Array(at.count * 3)]
   const flat = typeof colour === 'string' ? new THREE.Color(colour) : null
   for (let i = 0; i < at.count; i++) {
     const c =
@@ -218,12 +320,14 @@ function painted(
         at.getZ(i),
       )
     tint.set([c.r, c.g, c.b], i * 3)
-    light.set([glow, polish], i * 2)
+    light.set([glow, polish, of], i * 3)
   }
   const out = new THREE.BufferGeometry()
+  if (made.getAttribute('normal') === undefined) made.computeVertexNormals()
   out.setAttribute('position', at)
+  out.setAttribute('normal', made.getAttribute('normal'))
   out.setAttribute('tint', new THREE.BufferAttribute(tint, 3))
-  out.setAttribute('light', new THREE.BufferAttribute(light, 2))
+  out.setAttribute('light', new THREE.BufferAttribute(light, 3))
   return out
 }
 const box = (w: number, h: number, d: number, x: number, y: number, z: number) =>
@@ -235,7 +339,7 @@ const drum = (
   y: number,
   z: number,
   axis: 'x' | 'y' | 'z',
-  sides = 18,
+  sides = 28,
   r2 = r,
 ) => {
   const made = new THREE.CylinderGeometry(r2, r, long, sides)
@@ -253,7 +357,15 @@ const PITCH = 14.4
 function coach(x: number, ours: boolean): THREE.BufferGeometry[] {
   const parts: THREE.BufferGeometry[] = []
   const put = (geometry: THREE.BufferGeometry, colour: string, glow = 0, polish = 0) =>
-    parts.push(painted(geometry.translate(x, 0, 0), colour, glow, polish))
+    parts.push(
+      painted(
+        geometry.translate(x, 0, 0),
+        colour,
+        glow,
+        polish,
+        polish > 0 ? MADE.paint : MADE.plain,
+      ),
+    )
   const long = 13.7
   for (const side of [1, -1]) {
     const z = MIDDLE + side * WIDE
@@ -272,10 +384,18 @@ function coach(x: number, ours: boolean): THREE.BufferGeometry[] {
       const warm =
         ['#ffb765', '#ffc67d', '#ffa650', '#ffcf94'][Math.abs(i * 7 + Math.round(x)) % 4] ??
         '#ffb765'
-      put(
-        box(1.64, HEAD - SILL, 0.02, i * 2.05, (SILL + HEAD) / 2, z - side * 0.02),
-        ours ? '#8c3323' : warm,
-        ours ? 0.34 : 0.95,
+      parts.push(
+        painted(
+          box(1.64, HEAD - SILL, 0.02, i * 2.05, (SILL + HEAD) / 2, z - side * 0.02).translate(
+            x,
+            0,
+            0,
+          ),
+          ours ? '#8c3323' : warm,
+          ours ? 0.6 : 1.25,
+          0,
+          MADE.window,
+        ),
       )
       if (ours) continue
       // Curtains, and now and then somebody still up.
@@ -296,16 +416,16 @@ function coach(x: number, ours: boolean): THREE.BufferGeometry[] {
     }
   }
   // The roof is a flat arch with the night's snow on it.
-  const roof = new THREE.CylinderGeometry(1, 1, long + 0.1, 14, 1, false, -Math.PI / 2, Math.PI)
+  const roof = new THREE.CylinderGeometry(1, 1, long + 0.1, 40, 1, false, -Math.PI / 2, Math.PI)
   roof.rotateZ(Math.PI / 2).rotateX(-Math.PI / 2)
   const lies = new THREE.Box3().setFromBufferAttribute(
     roof.getAttribute('position') as THREE.BufferAttribute,
   )
   if (lies.max.y < 0.5) roof.rotateX(Math.PI)
   roof.scale(1, 0.72, WIDE + 0.12).translate(0, HEAD + 0.93, MIDDLE)
-  put(roof, SNOW, 0, 0.2)
+  put(roof, SNOW)
   for (const dx of [-5, -2.4, 2.4, 5])
-    put(drum(0.16, 0.34, dx, HEAD + 1.72, MIDDLE, 'y', 8), IRON, 0, 0.3)
+    put(drum(0.16, 0.34, dx, HEAD + 1.72, MIDDLE, 'y', 20), IRON, 0, 0.3)
   for (const s of [-1, 1]) put(box(0.08, 3.1, WIDE * 2, s * (long / 2), 1.2, MIDDLE), IRON)
   put(box(long, 0.42, WIDE * 1.7, 0, -0.62, MIDDLE), IRON, 0, 0.2)
   for (const dx of [-4.9, -3.5, 3.5, 4.9])
@@ -319,7 +439,15 @@ function coach(x: number, ours: boolean): THREE.BufferGeometry[] {
 function engine(x: number): THREE.BufferGeometry[] {
   const parts: THREE.BufferGeometry[] = []
   const put = (geometry: THREE.BufferGeometry, colour: string, glow = 0, polish = 0) =>
-    parts.push(painted(geometry.translate(x, 0, 0), colour, glow, polish))
+    parts.push(
+      painted(
+        geometry.translate(x, 0, 0),
+        colour,
+        glow,
+        polish,
+        polish > 0 ? MADE.paint : MADE.plain,
+      ),
+    )
   const z = MIDDLE
   // Tender, coal and all, then the cab with the fire open.
   put(box(5.2, 2.5, 3.9, -8.6, 0.8, z), PAINT, 0, 0.6)
@@ -336,29 +464,85 @@ function engine(x: number): THREE.BufferGeometry[] {
     put(box(1.1, 0.9, 0.05, -4.2, 2.05, z + s * 2.06), '#ff9440', 1.9)
     put(box(1.2, 0.05, 0.08, -4.2, 1.57, z + s * 2.08), LINE, 0, 1)
   }
-  put(drum(1.62, 8.6, 1.4, 1.62, z, 'x', 26), '#1b2740', 0, 0.42)
-  for (const dx of [-2.4, -0.2, 2, 4.2]) put(drum(1.66, 0.12, dx, 1.62, z, 'x', 26), LINE, 0, 1.4)
+  put(drum(1.62, 8.6, 1.4, 1.62, z, 'x', 72), '#1b2740', 0, 0.42)
+  for (const dx of [-2.4, -0.2, 2, 4.2]) put(drum(1.65, 0.09, dx, 1.62, z, 'x', 72), LINE, 0, 1.4)
   put(
-    new THREE.SphereGeometry(1.62, 22, 12).scale(0.62, 1, 1).translate(5.7, 1.62, z),
+    new THREE.SphereGeometry(1.62, 64, 40).scale(0.62, 1, 1).translate(5.7, 1.62, z),
     '#141b2c',
     0,
     0.6,
   )
-  put(drum(0.62, 0.1, 6.68, 1.62, z, 'x', 20), LINE, 0, 1.2)
-  put(drum(0.44, 1.05, 4.7, 3.55, z, 'y', 14, 0.56), IRON, 0, 0.8)
-  put(drum(0.62, 0.14, 4.7, 4.1, z, 'y', 14), LINE, 0, 1.4)
+  put(drum(0.62, 0.1, 6.68, 1.62, z, 'x', 48), LINE, 0, 1.2)
+  put(drum(0.44, 1.05, 4.7, 3.55, z, 'y', 40, 0.56), IRON, 0, 0.8)
+  put(drum(0.62, 0.14, 4.7, 4.1, z, 'y', 40), LINE, 0, 1.4)
   for (const dx of [0.2, 2.4])
     put(
-      new THREE.SphereGeometry(0.55, 14, 8).scale(1, 0.85, 1).translate(dx, 3.25, z),
+      new THREE.SphereGeometry(0.55, 40, 24).scale(1, 0.85, 1).translate(dx, 3.25, z),
       LINE,
       0,
       1.5,
     )
-  put(drum(0.36, 0.42, 6.35, 3.05, z, 'x', 14), IRON, 0, 0.6)
-  put(drum(0.31, 0.04, 6.58, 3.05, z, 'x', 14), '#fff0cf', 7)
+  put(drum(0.36, 0.42, 6.35, 3.05, z, 'x', 36), IRON, 0, 0.6)
+  put(drum(0.31, 0.04, 6.58, 3.05, z, 'x', 36), '#fff0cf', 7)
+  // The door on the front of it, with its hinges and the handle in the middle.
+  put(drum(1.02, 0.08, 6.5, 1.62, z, 'x', 56), '#1b2740', 0, 0.8)
+  for (const y of [1.2, 2.04]) put(box(0.05, 0.09, 1.3, 6.58, y, z - 0.35), LINE, 0, 1.3)
+  put(drum(0.1, 0.22, 6.8, 1.62, z, 'x', 20), STEEL, 0, 1.4)
+  put(box(0.05, 0.05, 0.62, 6.88, 1.62, z), STEEL, 0, 1.4)
+  // Hoops at the foot of the chimney and the domes, a whistle, and a valve that is never quite shut.
+  put(drum(0.62, 0.16, 4.7, 3.14, z, 'y', 40, 0.5), IRON, 0, 0.8)
+  for (const dx of [0.2, 2.4]) put(drum(0.62, 0.14, dx, 3.16, z, 'y', 40, 0.56), LINE, 0, 1.3)
+  put(drum(0.05, 0.5, -1.4, 3.45, z + 0.3, 'y', 14), LINE, 0, 1.5)
+  put(drum(0.09, 0.16, -1.4, 3.72, z + 0.3, 'y', 14), LINE, 0, 1.5)
+  for (const s of [-1, 1]) {
+    // A rail to hold on to, the pipe below it, and rivets by the hundred.
+    put(drum(0.035, 8.2, 1.5, 2.55, z + s * 1.52, 'x', 12), LINE, 0, 1.4)
+    for (const dx of [-2.4, -0.2, 2, 4.2])
+      put(drum(0.03, 0.2, dx, 2.55, z + s * 1.44, 'z', 10), LINE, 0, 1.3)
+    put(drum(0.07, 6.4, 1.6, 0.86, z + s * 1.54, 'x', 14), '#a06a3c', 0, 1.3)
+    for (const dx of [-2.62, -2.18, -0.42, 0.02, 1.78, 2.22, 3.98, 4.42])
+      for (let k = 0; k < 15; k++) {
+        const turn = -0.75 + k * 0.14
+        put(
+          new THREE.SphereGeometry(0.032, 8, 6).translate(
+            dx,
+            1.62 + Math.sin(turn) * 1.63,
+            z + s * Math.cos(turn) * 1.63,
+          ),
+          '#33425f',
+          0,
+          0.9,
+        )
+      }
+    // Splashers over the wheels, edged in brass, and steps up to the cab.
+    for (const dx of DRIVEN) {
+      const hood = new THREE.CylinderGeometry(1.2, 1.2, 0.34, 40, 1, false, -Math.PI / 2, Math.PI)
+      put(
+        hood
+          .rotateX(Math.PI / 2)
+          .rotateZ(Math.PI / 2)
+          .scale(1, 0.8, 1)
+          .translate(dx, 0.08, z + s * 1.78),
+        PAINT,
+        0,
+        0.6,
+      )
+      put(
+        new THREE.TorusGeometry(1.2, 0.03, 8, 40, Math.PI)
+          .scale(1, 0.8, 1)
+          .translate(dx, 0.08, z + s * 1.96),
+        LINE,
+        0,
+        1.4,
+      )
+    }
+    for (const y of [-0.5, -0.95]) put(box(0.7, 0.05, 0.34, -4.9, y, z + s * 2.1), IRON, 0, 0.5)
+    for (const dx of [-5.35, -3.05])
+      put(drum(0.03, 1.5, dx, 1.2, z + s * 2.12, 'y', 10), LINE, 0, 1.4)
+  }
   // Footplate, buffers, wheels and the rods that turn them.
   put(box(11.6, 0.16, 4.2, 1.0, 0.0, z), IRON, 0, 0.5)
-  put(box(11.6, 0.05, 4.26, 1.0, 0.1, z), LINE, 0, 1)
+  for (const s of [-1, 1]) put(box(11.6, 0.09, 0.05, 1.0, 0.02, z + s * 2.12), LINE, 0, 1.3)
   put(box(0.3, 0.7, 4.2, 6.9, -0.35, z), '#a3242f', 0, 0.5)
   put(
     new THREE.ConeGeometry(2.0, 1.5, 4)
@@ -371,12 +555,13 @@ function engine(x: number): THREE.BufferGeometry[] {
     0.6,
   )
   for (const s of [-1, 1]) {
-    put(drum(0.24, 0.5, 7.2, -0.3, z + s * 1.4, 'x', 12), STEEL, 0, 1)
+    put(drum(0.1, 0.5, 7.2, -0.3, z + s * 1.4, 'x', 20), STEEL, 0, 1)
+    put(drum(0.3, 0.09, 7.46, -0.3, z + s * 1.4, 'x', 32), STEEL, 0, 1.2)
     for (const dx of [4.2, 5.4])
       put(drum(0.5, 0.16, dx, -0.88, z + s * 1.95, 'z', 16), STEEL, 0, 0.8)
     for (const dx of [-7.2, -8.6, -10])
       put(drum(0.5, 0.16, dx, -0.88, z + s * 1.8, 'z', 16), STEEL, 0, 0.8)
-    put(drum(0.42, 1.5, 4.6, -0.3, z + s * 1.95, 'x', 14), PAINT, 0, 1)
+    put(drum(0.42, 1.5, 4.6, -0.3, z + s * 1.95, 'x', 36), PAINT, 0, 1)
   }
   return parts
 }
@@ -387,12 +572,13 @@ const DRIVEN = [-2.7, -0.4, 1.9]
 function wheel(): THREE.BufferGeometry {
   const parts = [
     painted(
-      new THREE.TorusGeometry(WHEEL - 0.07, 0.085, 8, 40).scale(1, 1, 1.3),
+      new THREE.TorusGeometry(WHEEL - 0.07, 0.085, 12, 72).scale(1, 1, 1.3),
       '#a8b3c6',
       0,
       1.5,
+      MADE.paint,
     ),
-    painted(new THREE.TorusGeometry(WHEEL - 0.2, 0.06, 6, 40), '#8f2032', 0, 0.8),
+    painted(new THREE.TorusGeometry(WHEEL - 0.2, 0.06, 10, 72), '#8f2032', 0, 0.8, MADE.paint),
     painted(drum(0.2, 0.26, 0, 0, 0, 'z', 16), LINE, 0, 1.3),
     painted(drum(0.09, 0.4, 0.42, 0, 0.1, 'z', 10), '#c9d2e0', 0, 1.6),
   ]
@@ -448,24 +634,31 @@ function arch(): THREE.BufferGeometry {
   const stone = new THREE.ExtrudeGeometry(side, {
     depth: 6.6,
     bevelEnabled: false,
-    curveSegments: 12,
+    curveSegments: 36,
   }).translate(0, 0, MIDDLE - 3.3)
   const parts = [
-    painted(stone, (x, y) =>
-      new THREE.Color('#6b7488').multiplyScalar(
-        (0.16 + 0.84 * Math.max(0, 1 + (y - DECK) / 24) ** 1.5) *
-          (0.72 +
-            0.28 * Math.abs(Math.sin(Math.floor(y * 0.6) * 12.9 + Math.floor(x * 0.4) * 7.7))),
-      ),
+    painted(
+      stone,
+      (_, y) =>
+        new THREE.Color('#7d879c').multiplyScalar(
+          0.2 + 0.8 * Math.max(0, 1 + (y - DECK) / 34) ** 1.3,
+        ),
+      0,
+      0,
+      MADE.stone,
     ),
-    painted(box(w, 0.7, 7.4, 0, DECK - 0.35, MIDDLE), '#7b8499'),
+    painted(box(w, 0.7, 7.4, 0, DECK - 0.35, MIDDLE), '#7b8499', 0, 0, MADE.stone),
     painted(box(w, 0.06, 7.2, 0, DECK + 0.03, MIDDLE), SNOW),
   ]
   for (const s of [-1, 1]) {
-    parts.push(painted(box(w, 0.75, 0.36, 0, DECK + 0.35, MIDDLE + s * 3.5), '#6b7488'))
+    parts.push(
+      painted(box(w, 0.75, 0.36, 0, DECK + 0.35, MIDDLE + s * 3.5), '#7d879c', 0, 0, MADE.stone),
+    )
     parts.push(painted(box(w, 0.12, 0.5, 0, DECK + 0.78, MIDDLE + s * 3.5), SNOW))
     for (const x of [-w / 2])
-      parts.push(painted(box(1.5, 30, 0.7, x, DECK - 17, MIDDLE + s * 3.5), '#626b80'))
+      parts.push(
+        painted(box(1.5, 30, 0.7, x, DECK - 17, MIDDLE + s * 3.5), '#737d92', 0, 0, MADE.stone),
+      )
     for (const z of [1.9])
       parts.push(painted(box(w, 0.1, 0.1, 0, DECK + 0.05, MIDDLE + s * z), '#aeb9cc', 0, 1.4))
   }
@@ -499,48 +692,50 @@ export function groundAt(x: number, z: number): number {
 }
 
 function country(): THREE.BufferGeometry {
-  const land = new THREE.PlaneGeometry(1300, 520, 150, 62)
+  const land = new THREE.PlaneGeometry(1300, 520, 420, 168)
     .rotateX(-Math.PI / 2)
     .translate(180, 0, -190)
   const at = land.getAttribute('position')
   for (let i = 0; i < at.count; i++) {
-    const [x, z] = [at.getX(i) + (lattice(i, 1) - 0.5) * 5, at.getZ(i) + (lattice(i, 2) - 0.5) * 5]
+    const [x, z] = [
+      at.getX(i) + (lattice(i, 1) - 0.5) * 1.6,
+      at.getZ(i) + (lattice(i, 2) - 0.5) * 1.6,
+    ]
     at.setXYZ(i, x, groundAt(x, z), z)
   }
-  const [snow, rock, wood] = [
-    new THREE.Color('#d8e4f4'),
-    new THREE.Color('#3d4760'),
-    new THREE.Color('#8b9cb6'),
-  ]
-  const made = plain(land)
-  const p = made.getAttribute('position')
-  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
-  const colours: THREE.Color[] = []
-  for (let i = 0; i < p.count; i += 3) {
-    a.fromBufferAttribute(p, i)
-    b.fromBufferAttribute(p, i + 1)
-    c.fromBufferAttribute(p, i + 2)
-    const high = (a.y + b.y + c.y) / 3
-    const flat = Math.abs(b.sub(a).cross(c.sub(a)).normalize().y)
-    colours.push(flat < 0.64 && high > 0 ? rock : high < 2 ? wood : snow)
-  }
-  let n = 0
-  return painted(made, () => colours[Math.floor(n++ / 3)] ?? snow)
+  land.computeVertexNormals()
+  // Snow or rock is settled by how steep it is, a grain at a time.
+  return painted(land, SNOW, 0, 0, MADE.ground)
 }
 
 function fir(): THREE.BufferGeometry {
-  const tier = (r: number, h: number, y: number, colour: string) =>
-    painted(new THREE.ConeGeometry(r, h, 6).translate(0, y, 0), colour)
+  // Skirts of branches, each hanging a little lower at every other point.
+  const tier = (r: number, h: number, y: number, k: number) => {
+    const made = new THREE.ConeGeometry(r, h, 10, 1, true)
+    const at = made.getAttribute('position')
+    for (let i = 0; i < at.count; i++) {
+      if (at.getY(i) > 0) continue
+      const out = Math.round((Math.atan2(at.getX(i), at.getZ(i)) / Math.PI) * 5 + 10) % 2
+      at.setXYZ(
+        i,
+        at.getX(i) * (out ? 1.12 : 0.74),
+        at.getY(i) - (out ? 0.3 : 0),
+        at.getZ(i) * (out ? 1.12 : 0.74),
+      )
+    }
+    made.computeVertexNormals()
+    return painted(made.rotateY(k * 0.9).translate(0, y, 0), '#1d3a40', 0, 0, MADE.fir)
+  }
   return mergeGeometries([
-    tier(1.7, 3.4, 2.2, '#1c3340'),
-    tier(1.35, 3, 4, '#2a4653'),
-    tier(0.95, 2.6, 5.7, '#5d7c8e'),
-    tier(0.5, 1.9, 7.2, '#c3d6e6'),
+    painted(drum(0.2, 1.6, 0, 0.5, 0, 'y', 6), '#1a1c26'),
+    ...[1.75, 1.5, 1.24, 0.98, 0.72, 0.44].map((r, k) =>
+      tier(r, 2.3 - k * 0.12, 1.9 + k * 1.12, k),
+    ),
   ]) as THREE.BufferGeometry
 }
 
 /** One in three of them comes out low down, by the wheels. */
-const PUFFS = 180
+const PUFFS = 420
 const PUFF_VERTEX = /* glsl */ `
   attribute float seed;
   attribute float leak;
@@ -578,7 +773,7 @@ const PUFF_FRAGMENT = /* glsl */ `
     vec2 q = vUv - 0.5;
     float body = noise(vUv * 3.5 + vSeed * 90.0) * 0.6 + noise(vUv * 8.0 - time * 0.3 + vSeed * 30.0) * 0.4;
     float a = smoothstep(0.5, 0.12, length(q) + (body - 0.5) * 0.34);
-    a *= pow(1.0 - vAge, 1.5) * smoothstep(0.0, 0.004, vAge) * 0.6;
+    a *= pow(1.0 - vAge, 1.5) * smoothstep(0.0, 0.004, vAge) * 0.36;
     vec3 colour = mix(vec3(0.17, 0.25, 0.36), vec3(0.62, 0.76, 0.92), clamp(body * 0.8 + q.y * 0.7 + 0.12, 0.0, 1.0));
     // The fire below lights the first of it, the sky the rest.
     colour = mix(vec3(1.0, 0.52, 0.22), colour, smoothstep(0.0, 0.06, vAge)) + vec3(0.02, 0.14, 0.09) * vAge;
@@ -615,7 +810,11 @@ const BEAM_FRAGMENT = /* glsl */ `
   uniform vec3 from;
   void main() {
     float far = vWorld.x - from.x;
-    float a = exp(-far * 0.07) * 0.07 * smoothstep(0.0, 0.6, far);
+    float a = exp(-far * 0.07) * 0.075 * smoothstep(0.0, 0.6, far);
+    // Seen edge on it is thin, and thin light is no light: a beam has no outline.
+    vec3 eye = normalize(cameraPosition - vWorld);
+    vec3 side = normalize(vec3(-0.15, (vWorld.yz - from.yz) / max(length(vWorld.yz - from.yz), 0.01)));
+    a *= pow(abs(dot(eye, side)), 2.0) * 1.5;
     gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * a, 1.0);
   }
 `
@@ -716,20 +915,21 @@ function set() {
       fragmentShader,
       ...more,
     })
+  // The sky and the river are the dearest things here, so they go on last, only where they are seen.
   add(
     root,
     new THREE.Mesh(
       new THREE.SphereGeometry(900, 32, 20),
       shader(SKY_FRAGMENT, { side: THREE.BackSide, depthWrite: false }),
     ),
-  ).renderOrder = -10
+  ).renderOrder = 3
   add(
     root,
     new THREE.Mesh(
       new THREE.PlaneGeometry(1500, 420).rotateX(-Math.PI / 2).translate(150, FLOOR, -110),
       shader(WATER_FRAGMENT),
     ),
-  )
+  ).renderOrder = 2
   const beam = new THREE.ConeGeometry(7, 46, 28, 1, true).rotateZ(Math.PI / 2).rotateX(Math.PI)
   add(
     root,

@@ -156,7 +156,7 @@ function eyeMaterial(): THREE.MeshStandardMaterial {
 
 let eyes: THREE.MeshStandardMaterial | null = null
 let shared: THREE.MeshStandardMaterial | null = null
-const castSurface = () => {
+export const castSurface = () => {
   shared ??= castMaterial()
   return shared
 }
@@ -576,6 +576,9 @@ const BY_HAND = { x: -0.34, z: 0.4 }
 /** What a drink stands on: the floor of its holder. */
 const STAND = RAIL.top + 0.002
 /** Whoever is at the table, and the man who deals to them, fetched while it is still empty. */
+/** What the players of the house are made of, for whoever gets it ready before they come. */
+export const houseCloth = () => houseSurface(castMaterial)
+
 export function fetchCast(who: readonly StylisedId[]): void {
   for (const id of [...who, 'albin' as const]) useGLTF.preload(STYLISED_CAST[id].asset)
 }

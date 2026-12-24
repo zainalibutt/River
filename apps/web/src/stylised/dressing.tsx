@@ -15,25 +15,31 @@ const Fitting = dynamic(() => import('./fitting').then((module) => module.Fittin
 export function Dressing({
   turned,
   onHome,
-  called = false,
   onAway,
 }: {
   turned: boolean
   onHome: () => void
-  /** It is the viewer's turn: nobody misses one for a looking-glass. */
-  called?: boolean
   /** Whether the room is out of sight, and need not be drawn with care. */
   onAway?: (away: boolean) => void
 }) {
   const [open, setOpen] = useState(false)
   const music = useSyncExternalStore(onBand, bandOn, () => true)
   const done = useCallback(() => setOpen(false), [])
+  /** Counts up when the table asks for them back: what they have on is kept. */
+  const [asked, setAsked] = useState(0)
+  const [handSlot, setHandSlot] = useState<HTMLElement | null>(null)
   useEffect(() => onAway?.(open), [open, onAway])
   useEffect(() => {
-    offerRoom({ openLook: () => setOpen(true), called, music, setMusic: setBand })
-  }, [called, music])
+    offerRoom({
+      openLook: () => setOpen(true),
+      closeLook: () => setAsked((n) => n + 1),
+      handSlot,
+      music,
+      setMusic: setBand,
+    })
+  }, [handSlot, music])
   useEffect(() => () => offerRoom(null), [])
-  if (open) return <Fitting called={called} onDone={done} />
+  if (open) return <Fitting asked={asked} onDone={done} handSlot={setHandSlot} />
   if (!turned) return null
   return (
     <button type="button" className={styles.home} onClick={onHome}>

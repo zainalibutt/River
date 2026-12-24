@@ -31,6 +31,8 @@ import { RiverLobby } from '@/components/river-lobby'
 import { RiverSettings, usePreferences } from '@/components/river-settings'
 import type { HoleSeat } from '@/components/river-venue-scene'
 import { ActionMenu } from '@/components/room-table/action-menu'
+import { ChatPanel, ChatToggle } from '@/components/room-table/chat-panel'
+import { DressingHand } from '@/components/room-table/dressing-hand'
 import { HoldAction } from '@/components/room-table/hold-action'
 import { StripIcon } from '@/components/room-table/icons'
 import { focusFirstAction, setKeyboardDriven } from '@/components/room-table/keyboard-focus'
@@ -73,6 +75,7 @@ import { formatAmount } from '@/lib/presentation'
 import { canArmPreset, type PresetKind, resolvePreset, shouldClearPreset } from '@/lib/preset'
 import { type RepFlash, repFlashFor, shouldShowRate } from '@/lib/rep-feedback'
 import { dismissSavePrompt, savePromptDue } from '@/lib/save-prompt'
+import { marksShown, type SeatMark, type Shown } from '@/lib/seat-marks'
 import {
   type PendingSeatRequest,
   requeueSeatRequest,
@@ -97,7 +100,6 @@ import {
   appendSocialEvent,
   applySpeaking,
   bubbleFor,
-  CHAT_MAX_LENGTH,
   normaliseChat,
   type SeatBubble,
   type SocialFeedEntry,
@@ -206,6 +208,8 @@ const AUTO_SIT_RETRY_MS = 2_500
 const RECONNECT_FIRST_MS = 900
 const RECONNECT_CEILING_MS = 10_000
 /** How long the table takes to come up from black when it first appears. */
+/** The longest your turn waits for the room to catch up. */
+const TURN_WAITS_MS = 2_400
 const TABLE_FADE_MS = 500
 type ConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'offline'
 
@@ -296,9 +300,11 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   const [showdownAtMs, setShowdownAtMs] = useState(-1)
   const showdownSetAt = useRef<number | null>(null)
   /** What the 3D room last said about its own dealing: null where a room says nothing. */
-  const [felt, setFelt] = useState<{ board: number; paysAt: number | null } | null>(null)
-  const onFelt = useCallback((news: { board: number; paysInMs: number | null }) => {
+  const [felt, setFelt] = useState<({ board: number; paysAt: number | null } & Shown) | null>(null)
+  const onFelt = useCallback((news: { board: number; paysInMs: number | null } & Shown) => {
     setFelt({
+      pending: news.pending,
+      behind: news.behind,
       board: news.board,
       paysAt: news.paysInMs === null ? null : tableNow() + news.paysInMs,
     })
@@ -1286,10 +1292,36 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     setVerifyOpen(false)
   }, [myTurnKey])
 
+  // In the room it is not your turn until the player before you has been seen to finish, however
+  // soon the game knows; but nobody loses much of their clock to that.
+  const [readyKey, setReadyKey] = useState<string | null>(null)
+  const roomBehind = felt?.behind ?? false
+  useEffect(() => {
+    if (myTurnKey === null) return
+    if (!roomBehind) return setReadyKey(myTurnKey)
+    const timer = window.setTimeout(() => setReadyKey(myTurnKey), TURN_WAITS_MS)
+    return () => window.clearTimeout(timer)
+  }, [myTurnKey, roomBehind])
+  const turnShown = localTurn && (felt === null || readyKey === myTurnKey)
+
+  // What is over each head, which waits for the hands at the table in the same way.
+  const marksBefore = useRef<ReadonlyMap<number, SeatMark>>(new Map())
+  const marks = useMemo(() => {
+    const known = new Map<number, SeatMark>()
+    for (const { seat, playerId, betStreet } of view.seats) {
+      const flag = playerId === null ? undefined : seatActions.get(playerId)
+      if (flag !== undefined) known.set(seat, { flag, amount: betStreet })
+    }
+    return marksShown(marksBefore.current, known, felt)
+  }, [view.seats, seatActions, felt])
+  useEffect(() => {
+    marksBefore.current = marks
+  }, [marks])
+
   useInterfaceSound()
   useEffect(() => {
-    if (localTurn) tableSound.play('turn_alert')
-  }, [localTurn])
+    if (turnShown) tableSound.play('turn_alert')
+  }, [turnShown])
 
   const handLive = view.phase === 'hand'
   const seatedHere = view.seats.some((seat) => seat.playerId === view.selfId && !seat.folded)
@@ -2163,20 +2195,14 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 )}
               </button>
               {inviteShown ? friendInvites : null}
-              <button
-                type="button"
-                className={`social-toggle${socialOpen ? ' open' : ''}`}
-                aria-expanded={socialOpen}
-                onClick={() => {
+              <ChatToggle
+                open={socialOpen}
+                unread={unread}
+                onToggle={() => {
                   setSocialOpen((open) => !open)
                   setShopOpen(false)
                 }}
-                aria-label={unread > 0 ? `Chat, ${unread} unread` : 'Chat'}
-                title="Chat"
-              >
-                <StripIcon name="chat" />
-                {unread > 0 && !socialOpen ? <i className="unread-dot" aria-hidden="true" /> : null}
-              </button>
+              />
             </div>
             {/* Who you are sits in the corner rather than in the menu row: it is
                 not part of playing the hand, and a guest should be able to see
@@ -2214,6 +2240,16 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 bigBlind={bigBlind}
               />
             )}
+            {activeGraphicsMode === 'three' ? (
+              <DressingHand
+                view={shownView}
+                boardShown={felt?.board ?? null}
+                localTurn={localTurn}
+                remainingMs={turnRemaining}
+                bigBlind={bigBlind}
+                onAction={(action) => command({ kind: 'act', action })}
+              />
+            ) : null}
             <TableCluster
               view={shownView}
               peek={peek}
@@ -2256,12 +2292,14 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                   index={index}
                   active={seat.playerId === view.currentActor?.playerId}
                   local={seat.playerId === view.selfId}
-                  timer={seat.playerId === view.currentActor?.playerId ? turnRemaining : null}
+                  timer={
+                    !roomBehind && seat.playerId === view.currentActor?.playerId
+                      ? turnRemaining
+                      : null
+                  }
                   timerTotal={view.turnBudgetMs ?? 1}
                   turnKey={`${view.handNumber}:${view.street}:${view.currentActor?.playerId ?? ''}:${view.turnDeadlineMs ?? ''}`}
-                  actionFlag={
-                    seat.playerId === null ? null : (seatActions.get(seat.playerId) ?? null)
-                  }
+                  mark={marks.get(seat.seat) ?? null}
                   shownCards={(() => {
                     const shown =
                       holeSeats.find((hole) => hole.seat === seat.seat && hole.shown !== null)
@@ -2299,52 +2337,16 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
             ) : null}
             {connection !== 'connected' ? <div className="network-bar">Reconnecting…</div> : null}
             {socialOpen ? (
-              <aside className="social-panel" aria-label="Table chat">
-                <ol className="social-feed" aria-live="polite" aria-relevant="additions">
-                  {feed.map((entry) => (
-                    <li key={entry.id} className={`social-line ${entry.kind}`}>
-                      <span className={`social-name${entry.self ? ' self' : ''}`}>
-                        {entry.name}
-                        {speaking.has(entry.playerId) ? (
-                          <em className="speaking-mark">
-                            <span className="visually-hidden">speaking</span>
-                            <span aria-hidden="true">&bull;</span>
-                          </em>
-                        ) : null}
-                      </span>
-                      <span className="social-text">
-                        {preferences.censorProfanity ? maskProfanity(entry.text) : entry.text}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-
-                <form
-                  className="chat-entry"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    const text = normaliseChat(chatDraft)
-                    setChatDraft('')
-                    if (text === null) return
-                    socketRef.current?.social({ kind: 'chat', text })
-                  }}
-                >
-                  <label className="visually-hidden" htmlFor="chat-input">
-                    Message the table
-                  </label>
-                  <input
-                    id="chat-input"
-                    value={chatDraft}
-                    maxLength={CHAT_MAX_LENGTH}
-                    autoComplete="off"
-                    placeholder="Say something"
-                    onChange={(event) => setChatDraft(event.target.value)}
-                  />
-                  <button type="submit" disabled={connection !== 'connected'}>
-                    <span className="cased">SEND</span>
-                  </button>
-                </form>
-              </aside>
+              <ChatPanel
+                feed={feed}
+                speaking={speaking}
+                censor={(text) => (preferences.censorProfanity ? maskProfanity(text) : text)}
+                connected={connection === 'connected'}
+                draft={chatDraft}
+                onDraft={setChatDraft}
+                onSay={(text) => socketRef.current?.social({ kind: 'chat', text })}
+                onClose={() => setSocialOpen(false)}
+              />
             ) : null}
             {presetNotice === null ? null : (
               <div className="preset-notice" role="status">
@@ -2357,7 +2359,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
             />
             <ActionMenu
               view={shownView}
-              localTurn={localTurn}
+              localTurn={turnShown}
               raiseTo={raiseTo}
               onRaiseTo={setRaiseTo}
               onAction={(action) => command({ kind: 'act', action })}
@@ -2380,7 +2382,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
               rejoinLabel={kick?.reason === 'duplicate-session' ? 'PLAY HERE' : 'RETURN TO TABLE'}
               preset={preset}
               onPreset={setPreset}
-              presetArmable={presetArmable}
+              presetArmable={presetArmable || (localTurn && !turnShown)}
               remainingMs={turnRemaining}
               budgetMs={view.turnBudgetMs}
               turnKey={`${view.handNumber}:${view.street}:${view.currentActor?.playerId ?? ''}:${view.turnDeadlineMs ?? ''}`}

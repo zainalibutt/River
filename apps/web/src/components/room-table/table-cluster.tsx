@@ -1,8 +1,10 @@
 import type { RoomView } from '@river/server'
+import { useEffect, useState } from 'react'
 import { RollingAmount } from '@/components/rolling-amount'
 import { useRoomOffer } from '@/components/room-table/room-link'
 import { initials } from '@/components/table-2d/table-2d'
 import { CardBack, PlayingCard } from '@/components/table-pieces'
+import { dressingSeen, rememberDressing } from '@/lib/dressing-seen'
 import { readoutFor } from '@/lib/hand-readout'
 import { formatAmount } from '@/lib/presentation'
 
@@ -85,7 +87,7 @@ export function TableCluster({
       ) : null}
       {hero === undefined ? null : (
         <div className="cluster-you">
-          <Portrait name={hero.name} />
+          <Portrait name={hero.name} busy={view.phase === 'hand'} />
           <span className="cluster-name">{hero.name}</span>
           <p className="cluster-chips">
             <i aria-hidden="true" />
@@ -130,23 +132,51 @@ export function TableCluster({
  * You, by your chips. Where the room has a dressing compartment this is the way to it: a
  * change of clothes belongs to the person, not to a row of buttons.
  */
-function Portrait({ name }: { name: string | null }) {
+function Portrait({ name, busy }: { name: string | null; busy: boolean }) {
   const room = useRoomOffer()
   const letters = <span aria-hidden="true">{initials(name)}</span>
+  const [known, setKnown] = useState(true)
+  useEffect(() => setKnown(dressingSeen()), [])
+  const seen = () => {
+    rememberDressing()
+    setKnown(true)
+  }
   if (room === null) return <span className="cluster-portrait">{letters}</span>
-  return (
+  const look = () => {
+    seen()
+    room.openLook()
+  }
+  const portrait = (
     <button
       type="button"
-      className="cluster-portrait"
+      className={`cluster-portrait${known ? '' : ' unseen'}`}
       aria-label="Your look"
-      title="Your look"
-      disabled={room.called}
-      onClick={room.openLook}
+      title="Dressing room"
+      onClick={look}
     >
       {letters}
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M12 8.4V7.2a2.2 2.2 0 1 0-2.2-2.2M12 8.4l8.6 6.6a1.3 1.3 0 0 1-.8 2.3H4.2a1.3 1.3 0 0 1-.8-2.3Z" />
       </svg>
     </button>
+  )
+  // Not over anybody while there is a hand to play: it keeps till the next pause.
+  if (known || busy) return portrait
+  return (
+    <>
+      {portrait}
+      <aside className="dressing-sign" aria-label="The dressing room">
+        <strong>Your dressing room</strong>
+        <p>Clothes, hair and manners. Go any time: your hand comes with you.</p>
+        <div>
+          <button type="button" onClick={look}>
+            Take a look
+          </button>
+          <button type="button" onClick={seen}>
+            Later
+          </button>
+        </div>
+      </aside>
+    </>
   )
 }

@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic'
 import type { RefObject } from 'react'
 import type { AnimationCue } from '@/lib/animation'
 import type { ChipMoment } from '@/lib/chip-flow'
+import type { Shown } from '@/lib/seat-marks'
 import type { VenueId } from '@/lib/venue'
 import type { HoleSeat, SeatChips } from './river-venue-scene'
 
@@ -65,7 +66,7 @@ type RiverVenueProps = {
   /** The viewer's own two cards. Only the stylised room draws them, and only to the viewer. */
   own?: readonly Card[] | undefined
   /** How far the felt has got, so the HUD tells nobody the ending first. The stylised room only. */
-  onFelt?: ((felt: { board: number; paysInMs: number | null }) => void) | undefined
+  onFelt?: ((felt: { board: number; paysInMs: number | null } & Shown) => void) | undefined
 }
 
 export function RiverVenue({

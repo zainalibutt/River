@@ -1,0 +1,445 @@
+/* ------------------------------------------------------------------------ */
+/* The company: what people did, over their heads; what they said, in the panel; and the sign to the
+   dressing room. Loaded last, over the plainer versions of the first two. */
+
+/* What somebody just did: the thing itself in its own enamel, and the figure beside it. */
+.river-app .seat-pin.action-pin {
+  --pin: #2b3437;
+  display: flex;
+  width: auto;
+  height: 38px;
+  align-items: center;
+  padding: 0 14px 0 3px;
+  border: 0;
+  border-radius: 19px;
+  animation: pin-lands 260ms cubic-bezier(0.2, 1.3, 0.4, 1);
+  background: linear-gradient(180deg, #20272a, #12171a);
+  box-shadow:
+    0 0 0 1.5px #a5844b,
+    0 0 0 2.5px rgb(12 9 4 / 70%),
+    0 8px 18px rgb(0 0 0 / 46%),
+    inset 0 1px 0 rgb(255 244 214 / 14%);
+  gap: 9px;
+}
+
+.river-app .seat-pin.action-pin svg {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  padding: 5px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 38% 24%, rgb(255 246 224 / 22%), transparent 58%), var(--pin);
+  box-shadow: inset 0 0 0 1px rgb(255 244 214 / 20%);
+  color: #f6efdf;
+  stroke-width: 1.9;
+}
+
+.river-app .seat-pin.action-pin .action-pin-amount {
+  position: static;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--rc-ivory);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1;
+  transform: none;
+}
+
+.river-app .seat-pin.action-pin.call {
+  --pin: #2c5a78;
+}
+.river-app .seat-pin.action-pin.raise {
+  --pin: #2f7050;
+}
+.river-app .seat-pin.action-pin.check {
+  --pin: #56605f;
+}
+.river-app .seat-pin.action-pin.fold {
+  --pin: #59282f;
+}
+
+.river-app .seat-pin.action-pin.fold .action-pin-amount {
+  color: var(--rc-dim);
+}
+
+.river-app .seat-pin.action-pin.all-in {
+  --pin: #b98a34;
+  background: linear-gradient(180deg, #7d333d, #451a21);
+}
+
+.river-app .seat-pin.action-pin.all-in .action-pin-amount {
+  color: #f8e4b4;
+}
+
+@keyframes pin-lands {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -4px) scale(0.86);
+  }
+}
+
+/* The dial steps back while it is somebody else's turn, and comes forward for yours. */
+.river-stage:has(.over-shoulder) .action-menu {
+  transition: transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.river-stage:has(.over-shoulder) .action-menu.ghosted {
+  transform: translateX(-50%) scale(calc(var(--hud-up, 1) * 0.68));
+}
+
+/* The sign to the dressing room, once. */
+.cluster-portrait.unseen {
+  animation: sign-glow 2.2s ease-in-out infinite;
+}
+
+@keyframes sign-glow {
+  50% {
+    filter: brightness(1.35);
+  }
+}
+
+.dressing-sign {
+  position: absolute;
+  bottom: calc(100% + 18px);
+  left: 0;
+  z-index: 3;
+  width: 286px;
+  padding: 15px 17px 14px;
+  border: 1px solid #a5844b;
+  border-radius: 6px;
+  animation: sign-comes 420ms 900ms cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+  background: rgb(18 14 13 / 95%);
+  box-shadow: 0 16px 36px rgb(0 0 0 / 52%);
+  color: var(--rc-ivory);
+  font-family: var(--rc-text);
+  pointer-events: auto;
+}
+
+.dressing-sign::after {
+  position: absolute;
+  bottom: -8px;
+  left: 24px;
+  width: 14px;
+  height: 14px;
+  border: solid #a5844b;
+  border-width: 0 1px 1px 0;
+  background: rgb(18 14 13);
+  content: "";
+  transform: rotate(45deg);
+}
+
+.dressing-sign strong {
+  font-family: var(--rc-title);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.dressing-sign p {
+  margin: 5px 0 12px;
+  color: var(--rc-dim);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.dressing-sign div {
+  display: flex;
+  gap: 8px;
+}
+
+.dressing-sign button {
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--rc-dim);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+}
+
+.dressing-sign button:first-child {
+  background: linear-gradient(180deg, #e6cd92, #b8965a);
+  color: #1c150a;
+  font-weight: 600;
+}
+
+.dressing-sign button:hover {
+  filter: brightness(1.14);
+}
+
+.dressing-sign button:focus-visible,
+.river-app .social-panel button:focus-visible {
+  outline: 2px solid var(--rc-focus);
+  outline-offset: 2px;
+}
+
+@keyframes sign-comes {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* The panel. */
+.river-app .social-panel {
+  overflow: hidden;
+  width: 384px;
+  height: 540px;
+  max-height: min(540px, 70vh);
+  padding: 0;
+  gap: 0;
+}
+
+.chat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 10px 12px 20px;
+  border-bottom: 1px solid rgb(104 96 82 / 45%);
+}
+
+.chat-head h2 {
+  margin: 0;
+  font-family: var(--rc-title);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.chat-close {
+  width: 34px;
+  height: 34px;
+  padding: 6px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--rc-dim);
+  cursor: pointer;
+}
+
+.chat-close:hover {
+  background: rgb(255 244 214 / 9%);
+  color: var(--rc-ivory);
+}
+
+.chat-close svg,
+.chat-entry button svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.river-app .social-panel .social-feed {
+  min-height: 0;
+  padding: 16px 20px;
+  gap: 14px;
+  scrollbar-color: rgb(165 132 75 / 45%) transparent;
+  scrollbar-width: thin;
+}
+
+/* What little has been said stands by the box it was said in. */
+.river-app .social-panel .social-feed > li:first-child {
+  margin-top: auto;
+}
+
+.chat-quiet {
+  margin-bottom: auto;
+  color: var(--rc-dim);
+  font-size: 15px;
+  text-align: center;
+}
+
+.chat-turn {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.chat-turn.self {
+  flex-direction: row-reverse;
+}
+
+.chat-face {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 38% 24%, rgb(255 246 224 / 20%), transparent 58%), var(--face);
+  box-shadow: 0 0 0 1.5px #a5844b;
+  color: #f6efdf;
+  font-family: var(--rc-title);
+  font-size: 14px;
+  place-items: center;
+}
+
+.enamel-0 {
+  --face: #6f2d36;
+}
+.enamel-1 {
+  --face: #2c5a78;
+}
+.enamel-2 {
+  --face: #2f7050;
+}
+.enamel-3 {
+  --face: #6b4c86;
+}
+.enamel-4 {
+  --face: #8a5a28;
+}
+.enamel-5 {
+  --face: #4d5a5e;
+}
+
+.chat-said {
+  display: grid;
+  max-width: 250px;
+  justify-items: start;
+  gap: 4px;
+}
+
+.chat-turn.self .chat-said {
+  justify-items: end;
+}
+
+.river-app .chat-said .social-name {
+  color: var(--rc-dim);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.river-app .chat-said .social-text {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px 12px 12px 3px;
+  background: rgb(255 244 214 / 9%);
+  color: var(--rc-ivory);
+  font-size: 16px;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+
+.river-app .chat-turn.self .social-text {
+  border-radius: 12px 12px 3px;
+  background: #cdbb93;
+  color: #1c150a;
+}
+
+.chat-doing {
+  color: var(--rc-brass);
+  font-size: 14px;
+  font-style: italic;
+  text-align: center;
+}
+
+.chat-doing b {
+  font-weight: 600;
+}
+
+.chat-latest {
+  position: absolute;
+  bottom: 122px;
+  left: 50%;
+  padding: 6px 14px;
+  border: 1px solid #a5844b;
+  border-radius: 15px;
+  background: #1a1513;
+  color: var(--rc-ivory);
+  cursor: pointer;
+  font-size: 13px;
+  transform: translateX(-50%);
+}
+
+.chat-quick {
+  display: flex;
+  overflow-x: auto;
+  min-width: 0;
+  flex: none;
+  padding: 10px 16px;
+  border: 0;
+  border-top: 1px solid rgb(104 96 82 / 45%);
+  margin: 0;
+  gap: 7px;
+  scrollbar-width: none;
+}
+
+.chat-quick button {
+  flex: none;
+  padding: 6px 12px;
+  border: 1px solid rgb(165 132 75 / 55%);
+  border-radius: 15px;
+  background: transparent;
+  color: var(--rc-ivory);
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.chat-quick button:hover:not(:disabled) {
+  background: rgb(165 132 75 / 24%);
+}
+
+.river-app .social-panel .chat-entry {
+  flex: none;
+  padding: 0 16px 16px;
+  gap: 9px;
+}
+
+.river-app .social-panel .chat-entry input {
+  height: 44px;
+  border-radius: 22px;
+  padding: 0 18px;
+}
+
+.river-app .social-panel .chat-entry button {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  padding: 10px;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #e6cd92, #b8965a);
+  color: #1c150a;
+}
+
+.river-app .social-panel :is(.chat-entry, .chat-quick) button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.unread-count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #b8434f;
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .river-app .seat-pin.action-pin,
+  .cluster-portrait.unseen,
+  .dressing-sign {
+    animation: none;
+  }
+
+  .river-stage:has(.over-shoulder) .action-menu {
+    transition: none;
+  }
+}

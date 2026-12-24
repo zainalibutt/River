@@ -203,7 +203,17 @@ function cloth(what: Parameters<typeof tile>[0], colour: string): CSSProperties 
  * beside it. What is tried on shows at once and is worn at the table when they go; the game does not
  * wait, so a turn coming round ends the visit, and keeps the look.
  */
-export function Fitting({ called, onDone }: { called: boolean; onDone: () => void }) {
+export function Fitting({
+  asked = 0,
+  onDone,
+  handSlot,
+}: {
+  /** Goes up when the table asks for them back. */
+  asked?: number
+  onDone: () => void
+  /** Given the corner where the table keeps the hand in sight. */
+  handSlot?: (slot: HTMLElement | null) => void
+}) {
   const shop = useBoutique()
   const drawers = shop ? WITH_TABLE : DRAWERS
   const [worn, setWorn] = useState(() => tableLook(wardrobe(), shop?.owned ?? []))
@@ -256,9 +266,11 @@ export function Fitting({ called, onDone }: { called: boolean; onDone: () => voi
     wear(tableLook(now.current, current.current?.owned ?? []))
     onDone()
   }, [onDone])
+  const before = useRef(asked)
   useEffect(() => {
-    if (called) keep()
-  }, [called, keep])
+    if (asked !== before.current) keep()
+    before.current = asked
+  }, [asked, keep])
   useEffect(() => {
     active.current = true
     const before = document.activeElement
@@ -521,7 +533,16 @@ export function Fitting({ called, onDone }: { called: boolean; onDone: () => voi
         </Canvas>
       </div>
       <p className={styles.dark} data-lit={lit ? '' : undefined} role="status">
-        {lit ? '' : 'Lighting the lamps'}
+        {lit ? null : (
+          <span>
+            <i aria-hidden="true">
+              {[0, 1, 2, 3, 4].map((lamp) => (
+                <b key={lamp} style={{ animationDelay: `${lamp * 0.16}s` }} />
+              ))}
+            </i>
+            Lighting the lamps
+          </span>
+        )}
       </p>
       <div className={styles.shade} aria-hidden="true" />
       <div className={styles.trunk}>
@@ -748,7 +769,7 @@ export function Fitting({ called, onDone }: { called: boolean; onDone: () => voi
           </footer>
         )}
       </div>
-      <p className={styles.hint}>Drag to turn round</p>
+      {handSlot ? <div ref={handSlot} /> : <p className={styles.hint}>Drag to turn round</p>}
     </section>
   )
   return shop ? createPortal(fitting, document.body) : fitting

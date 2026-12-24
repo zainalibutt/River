@@ -1,0 +1,102 @@
+/* The hand, kept by the looking-glass: the table's own cards and buttons, at the foot of the room. */
+.hand {
+  position: absolute;
+  left: max(20px, 2vw);
+  bottom: max(20px, 3vh);
+  z-index: 3;
+  display: grid;
+  gap: 10px;
+  max-width: 420px;
+  padding: 14px 16px;
+  border: 1px solid var(--rc-line);
+  border-radius: 8px;
+  background: rgb(16 20 22 / 90%);
+  color: var(--rc-ivory);
+  font-family: var(--rc-text);
+  font-size: 15px;
+  box-shadow: 0 14px 34px rgb(0 0 0 / 42%);
+  transition:
+    border-color 200ms ease-out,
+    box-shadow 200ms ease-out;
+}
+.hand[data-turn] {
+  border-color: var(--rc-brass);
+  box-shadow:
+    0 0 0 1px var(--rc-brass),
+    0 14px 34px rgb(0 0 0 / 42%);
+}
+.cards {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+.cards:empty {
+  display: none;
+}
+.hole,
+.board {
+  display: flex;
+  gap: 4px;
+}
+.hole :global(.playing-card) {
+  width: 52px;
+  height: 73px;
+}
+.board :global(.playing-card) {
+  width: 38px;
+  height: 53px;
+}
+.hole[data-folded] {
+  opacity: 0.42;
+}
+.line {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0;
+  color: var(--rc-dim);
+}
+.line b {
+  color: var(--rc-ivory);
+  font-weight: 600;
+}
+.line time {
+  margin-left: auto;
+  min-width: 2ch;
+  color: var(--rc-brass-hi);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.line time[data-late] {
+  color: #ff9b85;
+}
+.keys {
+  display: flex;
+  gap: 8px;
+}
+.hand .keys button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--rc-edge);
+  border-radius: 5px;
+  background: var(--rc-charcoal);
+  color: var(--rc-ivory);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hand .keys button:hover:not(:disabled) {
+  background: var(--rc-charcoal-hi);
+}
+.hand .keys .main {
+  border-color: transparent;
+  background: var(--rc-brass-face);
+  color: var(--rc-midnight);
+}
+.hand .keys .main:hover:not(:disabled) {
+  background: var(--rc-brass-hi);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hand {
+    transition: none;
+  }
+}

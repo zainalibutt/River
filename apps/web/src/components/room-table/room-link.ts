@@ -9,8 +9,10 @@ import { useSyncExternalStore } from 'react'
 export interface RoomOffer {
   /** Goes to the dressing compartment. */
   openLook: () => void
-  /** The viewer is wanted at the table: nobody misses a turn for a looking-glass. */
-  called: boolean
+  /** Comes back from it, wearing what is on. */
+  closeLook: () => void
+  /** Where in the dressing compartment the hand is kept, while somebody is in there. */
+  handSlot: HTMLElement | null
   music: boolean
   setMusic: (on: boolean) => void
 }

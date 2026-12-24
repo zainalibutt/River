@@ -55,6 +55,41 @@
   font-size: max(15px, var(--u) * 18);
   transition: opacity 0.7s ease-out;
 }
+/* Moved by the page's compositor alone, so that it goes on while the room is being built. */
+.dark i {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+.dark b {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #ffe2ab;
+  box-shadow: 0 0 22px 5px rgb(255 190 96 / 55%);
+  opacity: 0.14;
+  animation: lamp 1.6s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+@keyframes lamp {
+  0%,
+  70%,
+  100% {
+    opacity: 0.14;
+    transform: scale(0.86);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dark b {
+    animation: none;
+    opacity: 0.8;
+  }
+}
 .dark[data-lit] {
   opacity: 0;
   pointer-events: none;

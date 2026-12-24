@@ -20,6 +20,8 @@ export function firstArrival(): boolean {
 const [EVEN, PATIENCE] = [8, 1.5]
 /** Seconds between making its sound, which costs a frame or two, and the first picture of it. */
 const HUSH = 0.35
+/** A frame this long is late, in seconds, and this many are watched before anything is made of it. */
+const [LATE, WATCHED] = [0.022, 30]
 /** The moments of it drawn behind the curtain, so that nothing in it is seen for the first time on film. */
 export const REHEARSED = [
   0, 0, 1.2, 2.5, 3.8, 4.5, 5.2, 5.6, 6.4, 7.4, 8.2, 8.7, 9.2, 9.7, 10, 10.4, 11, 11.6, 12.4, 0,
@@ -29,16 +31,20 @@ export const REHEARSED = [
 export function ArrivalShot({
   open,
   onStart,
+  onHeavy,
   onDone,
 }: {
   /** The whole room has been built and drawn. */
   open: boolean
   onStart: () => void
+  /** The machine cannot keep up with a picture this fine. */
+  onHeavy: () => void
   onDone: () => void
 }) {
   const at = useRef(0)
   const ready = useRef({ rehearsed: 0, waited: 0, even: 0, due: 0, begun: false })
   const over = useRef(false)
+  const late = useRef({ seen: 0, late: 0 })
   const hush = useRef<(() => void) | null>(null)
   useEffect(
     () => () => {
@@ -76,6 +82,12 @@ export function ArrivalShot({
       onStart()
     }
     at.current += Math.min(dt, 0.1)
+    const count = late.current
+    if (dt > LATE) count.late++
+    if (++count.seen === WATCHED) {
+      if (count.late > WATCHED / 3) onHeavy()
+      late.current = { seen: 0, late: 0 }
+    }
     OUTSIDE.value = at.current < THROUGH ? 1 : 0
     if (at.current < ARRIVAL || over.current) return
     over.current = true

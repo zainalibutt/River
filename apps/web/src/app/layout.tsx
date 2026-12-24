@@ -13,6 +13,7 @@ import './styles/cards-and-social.css'
 import './club.css'
 import './control-language.css'
 import './carriage-language.css'
+import './styles/table-company.css'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' })
 const fraunces = Fraunces({ subsets: ['latin'], variable: '--font-fraunces', display: 'swap' })
