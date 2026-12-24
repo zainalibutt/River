@@ -213,6 +213,8 @@ export const countryMaterial = () => {
   const lamp = new THREE.Vector2()
   return new THREE.ShaderMaterial({
     uniforms: {
+      // Off for the front page's film: seen for three pictures, one of them is a hitch and not a pole.
+      poles: { value: 1 },
       time,
       travel: told(travelled),
       halt: told((t) => haltAt(t).past),
@@ -234,6 +236,7 @@ export const countryMaterial = () => {
       uniform float station;
       uniform vec2 lamp;
       uniform float frost;
+      uniform float poles;
       varying vec3 vWorld;
       float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
       float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -493,7 +496,7 @@ export const countryMaterial = () => {
         float span = abs(mod(x, 34.0) - 17.0);
         float sag = 2.35 - 0.34 * (1.0 - pow(1.0 - span / 17.0, 2.0));
         colour *= 1.0 - 0.45 * smoothstep(0.02, 0.0, abs(y - sag)) - 0.45 * smoothstep(0.02, 0.0, abs(y - sag - 0.16));
-        colour = mix(colour, vec3(0.004, 0.006, 0.01), smoothstep(0.34, 0.0, span) * 0.9);
+        colour = mix(colour, vec3(0.004, 0.006, 0.01), smoothstep(0.75, 0.0, span) * 0.55 * poles);
 
         colour = stop(colour, across, up);
         colour += snow(across, up);

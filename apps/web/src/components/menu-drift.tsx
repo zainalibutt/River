@@ -77,7 +77,7 @@ export function MenuDrift() {
       if (film === null || !('requestVideoFrameCallback' in film)) return () => {}
       let asked = 0
       const watch: VideoFrameRequestCallback = (_, frame) => {
-        if (film.duration - frame.mediaTime < HANDOVER + 1 / 24) handOver(which)
+        if (film.duration - frame.mediaTime < HANDOVER + 1 / 60) handOver(which)
         asked = film.requestVideoFrameCallback(watch)
       }
       asked = film.requestVideoFrameCallback(watch)
