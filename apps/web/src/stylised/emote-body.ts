@@ -311,20 +311,16 @@ export function perform(
           ? 0.19
           : one.name === 'fingerGuns'
             ? 0.16
-            : one.name === 'applause' || one.name === 'shrug'
+            : one.name === 'shrug'
               ? 0.14
-              : one.name === 'bow'
-                ? 0.05
-                : 0
+              : one.name === 'applause'
+                ? 0.08
+                : one.name === 'bow'
+                  ? 0.05
+                  : 0
       place.at.y += lift
       place.at.y = Math.max(0.91, place.at.y)
       if (one.name === 'bow') place.at.z += 0.065
-      if (one.name === 'brush') {
-        // The place on the shoulder is where the fingertips go, with the wrist clear of the sleeve.
-        place.at.x -= 0.119
-        place.at.y += 0.045
-        place.at.z += 0.085
-      }
       place.at.z += 0.045 * (1 - w)
       place.at.y += (one.name === 'brush' || one.name === 'bow' ? 0.17 : 0.065) * (1 - w)
     }

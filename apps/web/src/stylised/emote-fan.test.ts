@@ -1,6 +1,6 @@
 ﻿import { describe, expect, it } from 'vitest'
 import { EMOTE_LABELS } from '../lib/social'
-import { offered, waitingFor } from './emote-fan'
+import { offered, rested } from './emote-fan'
 import { ACTS, doingAt, SHOTS, TABLE_EMOTES } from './emotes'
 
 describe('the fan at the table', () => {
@@ -17,14 +17,12 @@ describe('the fan at the table', () => {
     expect(offered([], [], true)).toEqual(TABLE_EMOTES)
     expect(TABLE_EMOTES.every((name) => EMOTE_LABELS[name].length > 0)).toBe(true)
   })
-  it('waits for permission and observes both limits without replaying an expired request', () => {
-    const request = { name: 'wave', at: 14 } as const
-    expect(waitingFor(request, 15, [], false)).toBe('wait')
-    expect(waitingFor(request, 15, [12], true)).toBe('wait')
-    expect(waitingFor(request, 16, [12], true)).toBe('send')
-    expect(waitingFor(request, 19, [0, 6, 12], true)).toBe('wait')
-    expect(waitingFor(request, 20, [0, 6, 12], true)).toBe('send')
-    expect(waitingFor(request, 22, [], true)).toBe('drop')
+  it('rests four seconds after one, and takes no more than three in twenty', () => {
+    expect(rested(15, [])).toBe(true)
+    expect(rested(15, [12])).toBe(false)
+    expect(rested(16, [12])).toBe(true)
+    expect(rested(19, [0, 6, 12])).toBe(false)
+    expect(rested(20, [0, 6, 12])).toBe(true)
   })
   it('holds the interrupted frame and gives the hands back in three tenths', () => {
     for (const name of TABLE_EMOTES) {

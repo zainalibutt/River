@@ -6,6 +6,7 @@ import {
   createContext,
   type ReactNode,
   type RefObject,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -24,6 +25,7 @@ import type { Clock } from './character'
 import { actOf, type Doing, isTableEmote, SHOTS, TABLE_EMOTES, type TableEmote } from './emotes'
 import { type Arrival, type Entrance, entrance, entranceHush } from './entrance'
 import { placeOf } from './live'
+import { SeenIn, useSeen } from './looks-seen'
 import { mayPerform, type Span, shutsAfter } from './manners-gate'
 import { type Act, HERO, SEATS } from './stage'
 import { onWear, PLAIN, type Wardrobe, wardrobe } from './wardrobe'
@@ -54,7 +56,6 @@ const marks: Record<TableEmote, string> = {
   wink: 'M3 9q3-3 6 0m6 0h5M6 15q6 7 13-1M15 5l4-1',
   coin: 'M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M12 7l3 5-3 5-3-5Z',
 }
-const glass = 'M5 3h14M5 21h14M7 3v4l5 5-5 5v4M17 3v4l-5 5 5 5v4'
 const sign = (path: string) => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path d={path} />
@@ -73,17 +74,9 @@ export function offered(
   })
 }
 
-interface Request {
-  name: TableEmote
-  at: number
-}
-
-export function waitingFor(request: Request, now: number, sent: readonly number[], open: boolean) {
-  if (now - request.at >= 8) return 'drop'
-  if (!open || sent.some((t) => now - t < 4) || sent.filter((t) => now - t < 20).length >= 3)
-    return 'wait'
-  return 'send'
-}
+/** Whether the table would take another one now: not twice in four seconds, nor four times in twenty. */
+export const rested = (now: number, sent: readonly number[]) =>
+  !sent.some((t) => now - t < 4) && sent.filter((t) => now - t < 20).length < 3
 
 interface Live {
   clock: RefObject<Clock>
@@ -133,6 +126,7 @@ export function EmoteFan({
 }: FanProps) {
   const stock = useBoutique()?.owned
   const owned = useMemo(() => stock?.map((row) => row.itemId) ?? empty, [stock])
+  const seen = useSeen(socket, room, seatIds, heroSeat)
   const live = useRef<Live | null>(null)
   const self = heroSeat === null ? '' : (seatIds[heroSeat] ?? '')
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
@@ -140,7 +134,7 @@ export function EmoteFan({
   const [others, setOthers] = useState(true)
   const [open, setOpen] = useState(false)
   const [page, setPage] = useState(0)
-  const [pending, setPending] = useState<Request | null>(null)
+  const [ready, setReady] = useState(false)
   const sent = useRef<number[]>([])
   const button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -167,7 +161,6 @@ export function EmoteFan({
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new connection, table or player starts afresh
   useEffect(() => {
     setPlaying(Nothing)
-    setPending(null)
     setOpen(false)
     sent.current = []
   }, [room, self, socket])
@@ -216,32 +209,36 @@ export function EmoteFan({
       }),
     [socket, room, seatIds, heroSeat, self, others, actor],
   )
+  // Offered only while it can be done there and then: nothing is kept waiting to happen later.
+  const can = useCallback(() => {
+    const table = live.current
+    return (
+      !!table &&
+      !!socket &&
+      actor !== HERO &&
+      mayPerform(table.acts, HERO, table.clock.current.now) &&
+      rested(performance.now() / 1000, sent.current)
+    )
+  }, [socket, actor])
   useEffect(() => {
-    if (!pending) return
-    const timer = window.setInterval(() => {
-      const table = live.current
-      const now = performance.now() / 1000
-      const ready =
-        !!table &&
-        actor !== HERO &&
-        !!socket &&
-        mayPerform(table.acts, HERO, table.clock.current.now)
-      const step = waitingFor(pending, now, sent.current, ready)
-      if (step === 'wait') return
-      window.clearInterval(timer)
-      setPending(null)
-      if (step === 'drop' || !socket || !cards.includes(pending.name)) return
-      try {
-        socket.social({ kind: 'emote', emote: pending.name })
-        sent.current = [...sent.current.slice(-2), now]
-        setOpen(false)
-        button.current?.focus()
-      } catch {
-        /* The table closed between the request and the reply. */
-      }
-    }, 50)
+    if (!anchor) return
+    const look = () => setReady(can())
+    look()
+    const timer = window.setInterval(look, 120)
     return () => window.clearInterval(timer)
-  }, [pending, actor, socket, cards])
+  }, [anchor, can])
+  const play = (name: TableEmote) => {
+    if (!socket || !cards.includes(name) || !can()) return
+    try {
+      socket.social({ kind: 'emote', emote: name })
+      sent.current = [...sent.current.slice(-2), performance.now() / 1000]
+      setReady(false)
+      setOpen(false)
+      button.current?.focus()
+    } catch {
+      /* The table closed between the look and the press. */
+    }
+  }
   useEffect(() => {
     if (!anchor) return
     const key = (e: KeyboardEvent) => {
@@ -279,7 +276,7 @@ export function EmoteFan({
   }, [open, first])
   return (
     <Line.Provider value={line}>
-      {children}
+      <SeenIn.Provider value={seen}>{children}</SeenIn.Provider>
       {anchor &&
         createPortal(
           <div
@@ -295,16 +292,16 @@ export function EmoteFan({
             <button
               type="button"
               className="rc-icon"
-              style={round}
+              style={{ ...round, opacity: ready || open ? 1 : 0.55, transition: 'opacity 160ms' }}
               ref={button}
-              aria-label={pending ? `Emotes, waiting for ${names[pending.name]}` : 'Emotes'}
+              aria-label="Emotes"
               aria-keyshortcuts="E"
               aria-expanded={open}
               aria-controls={open ? group : undefined}
               title="Emotes (E)"
               onClick={() => setOpen(!open)}
             >
-              {sign(pending ? glass : marks.wave)}
+              {sign(marks.wave)}
             </button>
             {open && (
               <fieldset
@@ -326,7 +323,6 @@ export function EmoteFan({
               >
                 <div style={{ display: 'flex', gap: 7, justifyContent: 'center', height: 66 }}>
                   {shown.map((name, i) => {
-                    const waiting = pending?.name === name
                     const angle = i - (shown.length - 1) / 2
                     return (
                       <button
@@ -334,14 +330,19 @@ export function EmoteFan({
                         data-card={name}
                         type="button"
                         className="rc-icon"
-                        aria-label={names[name] + (waiting ? ', waiting' : '')}
+                        aria-label={names[name]}
+                        aria-disabled={!ready}
                         title={names[name]}
                         style={{
                           ...round,
                           position: 'relative',
                           top: angle * angle * 3,
                           rotate: `${angle * 6}deg`,
-                          background: label === name ? 'var(--rc-bottle-hi)' : round.background,
+                          background:
+                            ready && label === name ? 'var(--rc-bottle-hi)' : round.background,
+                          cursor: ready ? 'pointer' : 'default',
+                          filter: ready ? 'none' : 'grayscale(1) brightness(0.55)',
+                          transition: 'filter 160ms',
                         }}
                         onFocus={() => setLabel(name)}
                         onPointerEnter={() => setLabel(name)}
@@ -360,24 +361,9 @@ export function EmoteFan({
                             ?.querySelectorAll<HTMLButtonElement>('[data-card]')
                             [index]?.focus()
                         }}
-                        onClick={() => setPending({ name, at: performance.now() / 1000 })}
+                        onClick={() => play(name)}
                       >
                         {sign(marks[name])}
-                        {waiting && (
-                          <span
-                            aria-hidden="true"
-                            style={{
-                              position: 'absolute',
-                              right: -5,
-                              top: -5,
-                              background: 'var(--rc-oxblood)',
-                              borderRadius: '50%',
-                              display: 'grid',
-                            }}
-                          >
-                            {sign(glass)}
-                          </span>
-                        )}
                       </button>
                     )
                   })}
@@ -392,11 +378,7 @@ export function EmoteFan({
                   }}
                 >
                   <output style={{ fontFamily: 'var(--rc-title)', fontSize: 18 }}>
-                    {pending
-                      ? `${names[pending.name]} waiting`
-                      : isTableEmote(label)
-                        ? names[label]
-                        : 'Emotes'}
+                    {!ready ? 'Not just now' : isTableEmote(label) ? names[label] : 'Emotes'}
                   </output>
                   {cards.length > 6 && (
                     <button

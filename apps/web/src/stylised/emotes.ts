@@ -148,20 +148,34 @@ const guns = (shots: readonly number[]): HandKeys => [
 const palms: HandKeys = [
   [0.38, { at: [-0.24, -0.06, 0.24], fingers: [-0.22, 0.12, 1], back: [0, -1, 0], curl: 0.15 }],
 ]
-const taps: HandKeys = [0.42, 0.64, 0.85, 1.08, 1.29].flatMap(
-  (at, i): HandKeys => [
-    [
-      at - 0.1,
-      {
-        at: [-0.154, 0.053 - i * 0.005, 0.224],
-        fingers: [1, -0.22, 0.16],
-        back: [0, 1, -0.36],
-        curl: 0.06,
-      },
-    ],
-    [at, { at: [-0.154, 0.003, 0.224] }],
-  ],
-)
+/** When the palms meet: unhurried, and the last of them the softest. */
+export const CLAPS = [0.5, 0.76, 1.02, 1.28, 1.56] as const
+/** The left palm waits, tipped up, and the right one comes to it and springs off again. */
+const clapping = (side: 'r' | 'l'): HandKeys => {
+  const sign = side === 'r' ? -1 : 1
+  const [near, far] = side === 'r' ? [0.046, 0.13] : [0.043, 0.068]
+  const height = side === 'r' ? 0.012 : -0.012
+  const fingers = (open: number): Triple => [sign * (open * 0.3 - 0.05), 0.62, 0.72]
+  const back: Triple = [sign, side === 'r' ? 0.18 : -0.18, 0.1]
+  return CLAPS.flatMap((at, i): HandKeys => {
+    const wide = i === CLAPS.length - 1 ? 0.7 : 1
+    return [
+      [at - 0.13, { at: [sign * (near + (far - near) * wide), height, 0.255], fingers: fingers(wide), back, curl: 0.1 }],
+      [at, { at: [sign * near, height, 0.265], fingers: fingers(0), back, curl: 0.05 }],
+    ]
+  }) // biome-ignore format: there, and together
+}
+/** Off the shoulder with the backs of the fingers: along it, and away. Twice. */
+const dusting: HandKeys = [
+  [0.38, { at: [-0.012, 0.15, 0.185], fingers: [0.95, 0.12, -0.28], back: [0.1, 0.45, 0.9], curl: 0.12 }],
+  [0.46, { at: [-0.008, 0.146, 0.182] }],
+  [0.62, { at: [0.072, 0.142, 0.2], fingers: [0.98, 0.1, -0.12], curl: 0.02 }],
+  [0.74, { at: [0.052, 0.19, 0.235], fingers: [0.8, 0.5, 0.1] }],
+  [0.88, { at: [-0.008, 0.156, 0.19], fingers: [0.95, 0.12, -0.28], curl: 0.12 }],
+  [0.94, { at: [-0.006, 0.146, 0.182] }],
+  [1.1, { at: [0.076, 0.142, 0.202], fingers: [0.98, 0.1, -0.12], curl: 0.02 }],
+  [1.24, { at: [0.06, 0.18, 0.25], fingers: [0.75, 0.5, 0.3] }],
+] // biome-ignore format: one key a line
 export const ACTS: Record<EmoteName | TableEmote, Act> = {
   wave: {
     length: 1.9,
@@ -223,11 +237,9 @@ export const ACTS: Record<EmoteName | TableEmote, Act> = {
     body: [[0, {}], [0.36, {}], [0.64, { hp: 6, lid: 1 }], [0.85, { hp: 4, lid: 0.45 }], [1.45, {}]],
   },
   applause: {
-    length: 1.9,
-    l: { from: 'chest', there: 0.34, back: 1.42, keys: [
-      [0.34, { at: [0.03, -0.04, 0.25], fingers: [-0.65, 0.04, 0.75], back: [0, -1, 0], curl: 0.02 }],
-    ] },
-    r: { from: 'chest', there: 0.32, back: 1.4, keys: [...taps, [1.4, { at: [-0.154, 0.03, 0.224] }]] },
+    length: 2.2,
+    l: { from: 'chest', there: 0.34, back: 1.6, keys: clapping('l') },
+    r: { from: 'chest', there: 0.34, back: 1.6, keys: clapping('r') },
     // Impressed in spite of themselves, and a nod to say so.
     body: [
       [0, {}],
@@ -235,27 +247,21 @@ export const ACTS: Record<EmoteName | TableEmote, Act> = {
       [0.7, { hp: 7, hr: -4, browUpL: 0.4, browUpR: 0.4, smileL: 0.4, smileR: 0.4 }],
       [0.98, { hp: -1, hr: -3, browUpL: 0.4, browUpR: 0.4, smileL: 0.6, smileR: 0.6, squint: 0.2 }],
       [1.28, { hp: 6, smileL: 0.65, smileR: 0.65, squint: 0.25 }],
-      [1.9, {}],
+      [1.6, { hp: 2, smileL: 0.6, smileR: 0.6, squint: 0.2 }],
+      [2.2, {}],
     ],
   },
   brush: {
-    length: 2.1,
-    r: { from: 'chest', there: 0.38, back: 0.95, keys: [
-      [0.38, { at: [0.13, 0.1, 0.1], fingers: [1, 0.15, -0.28], back: [0, 0.3, 1], curl: 0.03 }],
-      [0.42, { at: [0.13, 0.1, 0.1] }],
-      [0.6, { at: [0.215, 0.085, 0.12] }],
-      [0.66, { at: [0.176, 0.112, 0.15] }],
-      [0.72, { at: [0.13, 0.1, 0.1] }],
-      [0.9, { at: [0.215, 0.085, 0.12] }],
-    ] },
+    length: 2.3,
+    r: { from: 'chest', there: 0.38, back: 1.26, keys: dusting },
     // A look at the shoulder, not a speck left on it, and a look at whoever that was meant for.
     body: [
       [0, {}],
       [0.38, { hy: 20, hp: 11, lid: 0.15, browUpR: 0.5, frown: 0.2 }],
-      [0.95, { hy: 19, hp: 10, lid: 0.15, browUpR: 0.4 }],
-      [1.22, { hy: -4, hp: -6, hr: -4, lean: -2, lid: 0.35, browUpR: 0.75, smileL: 0.6, smileR: 0.15 }],
-      [1.7, { hy: -3, hp: -4, hr: -3, lid: 0.3, browUpR: 0.5, smileL: 0.5, smileR: 0.15 }],
-      [2.1, {}],
+      [1.15, { hy: 19, hp: 10, lid: 0.15, browUpR: 0.4 }],
+      [1.45, { hy: -4, hp: -6, hr: -4, lean: -2, lid: 0.35, browUpR: 0.75, smileL: 0.6, smileR: 0.15 }],
+      [1.85, { hy: -3, hp: -4, hr: -3, lid: 0.3, browUpR: 0.5, smileL: 0.5, smileR: 0.15 }],
+      [2.3, {}],
     ],
   },
   cuffs: {
