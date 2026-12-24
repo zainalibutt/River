@@ -255,7 +255,7 @@ function Named({
   // biome-ignore format: one line
   return (
     <p className={styles.named} id={id}>
-      <span>{name}</span>
+      <span className={styles.unsaid}>{name}</span>
       {now === undefined ? null : <b>{now}</b>}
       {children}
     </p>
@@ -289,7 +289,7 @@ export function Rail({
   onPick,
 }: {
   name: string
-  kind: 'outfit' | 'cut'
+  kind: 'outfit' | 'cut' | 'hat' | 'eyes' | 'beard'
   choices: readonly Choice[]
   value: string
   worn: Wardrobe

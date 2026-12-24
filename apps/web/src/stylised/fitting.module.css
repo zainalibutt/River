@@ -2,7 +2,7 @@
    trunk on a small screen as on a large one, and all of it is always in reach. */
 .fitting {
   --u: clamp(0.78px, min(100vw / 1720, 100vh / 960), 1.4px);
-  --brass: #d6a95a;
+  --brass: var(--rc-brass);
   --cream: #f0e4cb;
   --paper: #d9c7a1;
   position: absolute;
@@ -18,7 +18,7 @@
   cursor: pointer;
 }
 .fitting :focus-visible {
-  outline: 2px solid #ffd88f;
+  outline: 2px solid var(--rc-focus);
   outline-offset: 3px;
 }
 .glass {
@@ -39,7 +39,7 @@
   pointer-events: none;
   background:
     linear-gradient(90deg, transparent 52%, rgb(8 4 5 / 62%) 74%),
-    linear-gradient(0deg, rgb(10 6 7 / 46%), transparent 22%);
+    linear-gradient(0deg, rgb(10 6 7 / 70%), transparent 30%);
 }
 
 /* Before the lamps are lit. */
@@ -177,15 +177,9 @@
   gap: calc(var(--u) * 16);
   padding: calc(var(--u) * 4) calc(var(--u) * 12) calc(var(--u) * 16);
 }
-.plate p {
-  margin: 0 0 calc(var(--u) * 5);
-  font-size: max(12px, var(--u) * 13);
-  letter-spacing: 0.08em;
-  color: var(--brass);
-}
 .plate h2 {
   margin: 0;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--rc-title);
   font-weight: 400;
   font-size: calc(var(--u) * 25);
   line-height: 1.15;
@@ -208,7 +202,7 @@
       #9d7331 calc(var(--u) * 3.9) calc(var(--u) * 5.6),
       transparent calc(var(--u) * 6)
     ),
-    linear-gradient(170deg, #8d7a58, #6d5b3e);
+    linear-gradient(170deg, #c9b78f, #ad996f);
   clip-path: polygon(
     calc(var(--u) * 10) 0,
     100% 0,
@@ -218,11 +212,11 @@
     0 28%
   );
   color: #1f120b;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--rc-title);
   font-size: max(15px, var(--u) * 19);
   transform: rotate(-2deg);
   transition:
-    transform 0.22s cubic-bezier(0.3, 1.5, 0.5, 1),
+    transform 0.22s cubic-bezier(0.2, 0, 0, 1),
     filter 0.2s;
 }
 .who button + button {
@@ -272,22 +266,21 @@
   height: calc(var(--u) * 28);
   margin: 0 calc(var(--u) * 9);
   border-radius: 2px;
-  background: linear-gradient(180deg, #7d6a49, #655437);
+  background: linear-gradient(180deg, #cdbb94, #b8a478);
   box-shadow:
     0 0 0 2px #7d5723,
     0 0 0 3px #1c0c07,
     0 2px 4px 2px rgb(0 0 0 / 40%);
   color: #1c0f09;
-  font-size: max(13px, var(--u) * 15.5);
-  transition:
-    background 0.2s,
-    box-shadow 0.2s;
+  font-size: max(14px, var(--u) * 16.5);
+  transition: background 0.14s;
 }
 .drawers button:hover span {
-  background: linear-gradient(180deg, #b7a27a, #96825b);
+  background: linear-gradient(180deg, #e2d2ae, #cdba8e);
 }
 .drawers button[aria-selected="true"] {
   background: linear-gradient(180deg, #7b2434, #4a121e);
+  padding-top: calc(var(--u) * 6);
 }
 .drawers button[aria-selected="true"] span {
   background: linear-gradient(180deg, #faf0d9, #e2d0a8);
@@ -345,10 +338,18 @@
   color: #cfae8e;
 }
 .named b {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--rc-title);
   font-weight: 400;
-  font-size: max(16px, var(--u) * 20);
+  font-size: max(20px, var(--u) * 27);
   color: #fbf0d8;
+}
+/* What it is of is over it already; it is kept for whoever is told and does not see. */
+.unsaid {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .awaited {
   display: block;
@@ -356,54 +357,44 @@
   height: 100%;
 }
 
-/* Slips of paper along the top of a drawer, one for each thing in it. */
+/* What is in a drawer, in one line of words. */
 .slips {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: calc(var(--u) * 5);
+  display: flex;
+  border-bottom: 1px solid rgb(222 178 112 / 28%);
+  gap: calc(var(--u) * 26);
+  padding: 0 calc(var(--u) * 8);
 }
 .slips button {
-  display: grid;
-  align-content: center;
-  height: calc(var(--u) * 54);
-  padding: 0 calc(var(--u) * 7);
-  overflow: hidden;
+  position: relative;
+  height: calc(var(--u) * 46);
+  min-width: 0;
+  padding: 0;
   border: 0;
-  border-radius: calc(var(--u) * 3);
-  background: rgb(18 5 9 / 58%);
-  box-shadow: inset 0 0 0 1px rgb(222 178 112 / 24%);
-  text-align: left;
-  transition:
-    background 0.2s,
-    transform 0.24s cubic-bezier(0.25, 1.4, 0.4, 1);
-}
-.slips :is(span, small) {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  background: none;
+  color: #cbb692;
+  font-size: max(15px, var(--u) * 19);
   white-space: nowrap;
+  transition: color 0.14s;
 }
-.slips span {
-  font-size: max(13px, var(--u) * 16);
-  font-weight: 600;
-  line-height: 1.3;
+.slips button::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--rc-brass);
+  transform: scaleX(0);
+  transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1);
 }
-.slips small {
-  color: #d3bd9f;
-  font-size: max(12px, var(--u) * 13);
-  line-height: 1.3;
+.slips button[aria-selected="true"]::after {
+  transform: none;
 }
 .slips button:hover {
-  background: rgb(60 20 30 / 80%);
+  color: #fbf0d8;
 }
 .slips button[aria-selected="true"] {
-  background: linear-gradient(170deg, #fbf3e0, #e2d0a8);
-  box-shadow: 0 5px 10px rgb(0 0 0 / 45%);
-  color: #2a1712;
-  transform: translateY(calc(var(--u) * 3));
-}
-.slips button[aria-selected="true"] small {
-  color: #6d2230;
+  color: #fbf0d8;
 }
 /* The one thing that is out has the drawer to itself. */
 .section {
@@ -415,8 +406,8 @@
   gap: calc(var(--u) * 14);
 }
 .section .place {
-  height: calc(var(--u) * 126);
-  padding: calc(var(--u) * 13);
+  height: calc(var(--u) * 132);
+  padding: calc(var(--u) * 14);
 }
 .section .tray button {
   font-size: max(14px, var(--u) * 16);
@@ -454,11 +445,15 @@
 .section .tags svg {
   height: calc(var(--u) * 120);
 }
-/* Where nothing is kept. */
+/* Where nothing is kept, only the hollow. */
 .place em {
-  width: 34%;
-  border-top: 2px solid rgb(222 178 112 / 45%);
-  transform: rotate(-32deg);
+  width: 46%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 30%, #0d0409, #2a101b 78%);
+  box-shadow:
+    inset 0 4px 8px rgb(0 0 0 / 80%),
+    0 1px 0 rgb(255 226 190 / 16%);
 }
 
 /* Photographs of somebody in the whole of it. */
@@ -478,7 +473,7 @@
   box-shadow: 0 4px 9px rgb(0 0 0 / 50%);
   color: #2a1712;
   transition:
-    transform 0.24s cubic-bezier(0.25, 1.4, 0.4, 1),
+    transform 0.24s cubic-bezier(0.2, 0, 0, 1),
     box-shadow 0.2s;
 }
 .looks button {
@@ -513,7 +508,7 @@
 }
 .looks button[aria-pressed="true"] {
   box-shadow:
-    0 0 0 3px #e0b25c,
+    0 0 0 3px var(--rc-brass),
     0 6px 12px rgb(0 0 0 / 55%);
 }
 .hooks {
@@ -731,7 +726,7 @@
   padding: 0;
   border: 0;
   background: none;
-  transition: transform 0.3s cubic-bezier(0.25, 1.25, 0.4, 1);
+  transition: transform 0.3s cubic-bezier(0.2, 0, 0, 1);
 }
 .folds i {
   position: absolute;
@@ -774,44 +769,55 @@
 
 /* The tray. */
 .tray {
-  display: grid;
-  grid-template-columns: repeat(var(--across), 1fr);
-  gap: calc(var(--u) * 9) calc(var(--u) * 8);
-  padding: calc(var(--u) * 11);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(var(--u) * 14) 0;
+  padding: calc(var(--u) * 20) calc(var(--u) * 12);
   border-radius: calc(var(--u) * 7);
-  background: linear-gradient(170deg, #231018, #160910);
+  background:
+    radial-gradient(90% 70% at 50% 0, rgb(255 214 190 / 9%), transparent),
+    linear-gradient(170deg, #35131f, #1d0a12);
   box-shadow:
-    0 0 0 calc(var(--u) * 3) #6f4a22,
-    0 0 0 calc(var(--u) * 4) #1a0c07,
-    0 8px 18px rgb(0 0 0 / 55%);
+    0 0 0 calc(var(--u) * 5) #5d3a1c,
+    0 0 0 calc(var(--u) * 6) #1a0c07,
+    inset 0 calc(var(--u) * 8) calc(var(--u) * 18) rgb(0 0 0 / 60%),
+    0 10px 22px rgb(0 0 0 / 55%);
 }
 .tray button {
+  width: calc(100% / var(--across));
   display: grid;
   gap: calc(var(--u) * 4);
   justify-items: center;
   padding: 0;
   border: 0;
   background: none;
-  font-size: max(12.5px, var(--u) * 14);
-  color: #d3bd9f;
+  font-size: max(14px, var(--u) * 16);
+  color: #cbb692;
 }
 .place {
+  position: relative;
   display: grid;
   place-items: center;
   box-sizing: border-box;
   width: 100%;
-  height: calc(var(--u) * 76);
-  padding: calc(var(--u) * 7);
-  border-radius: calc(var(--u) * 8);
-  background: radial-gradient(90% 90% at 50% 70%, #3d1c2c, #1c0b14);
-  box-shadow:
-    inset 0 5px 9px rgb(0 0 0 / 72%),
-    inset 0 -1px 0 rgb(255 226 190 / 17%);
-  transition:
-    box-shadow 0.2s,
-    background 0.2s;
+  height: calc(var(--u) * 96);
+  padding: calc(var(--u) * 10);
+}
+/* Where it lies: a shallow place pressed in the velvet, and a little light round what is dark. */
+.place::before {
+  content: "";
+  position: absolute;
+  width: 78%;
+  height: 74%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 190 170 / 17%), rgb(0 0 0 / 0%));
+}
+.place:has(em)::before {
+  display: none;
 }
 .place img {
+  position: relative;
   min-width: 0;
   min-height: 0;
   max-width: 100%;
@@ -819,33 +825,33 @@
   object-fit: contain;
   filter: drop-shadow(0 4px 3px rgb(0 0 0 / 60%));
   transition:
-    transform 0.28s cubic-bezier(0.25, 1.4, 0.4, 1),
+    transform 0.28s cubic-bezier(0.2, 0, 0, 1),
     filter 0.24s,
     opacity 0.24s;
 }
-.tray button:hover .place {
-  background: radial-gradient(90% 90% at 50% 70%, #5a2b41, #28101d);
-}
 .tray button:hover .place img {
-  transform: translateY(-4px) scale(1.07);
-  filter: drop-shadow(0 10px 6px rgb(0 0 0 / 60%));
+  transform: translateY(-3px);
+  filter: brightness(1.12) drop-shadow(0 8px 6px rgb(0 0 0 / 60%));
 }
 .tray button:active .place img {
   transform: translateY(-1px) scale(0.98);
 }
 /* Out of its place: the shape it has pressed into the velvet. */
 .tray button[aria-pressed="true"] {
-  color: #ffe3a8;
-}
-.tray button[aria-pressed="true"] .place {
-  box-shadow:
-    inset 0 0 0 1.5px #e0b25c,
-    inset 0 5px 9px rgb(0 0 0 / 72%);
+  color: #fbf0d8;
 }
 .tray button[aria-pressed="true"] .place img {
-  transform: none;
-  filter: brightness(0);
-  opacity: 0.42;
+  transform: translateY(-6px);
+  filter: brightness(1.08) drop-shadow(0 12px 8px rgb(0 0 0 / 65%));
+}
+
+.tray span {
+  padding-bottom: 4px;
+  background: linear-gradient(var(--rc-brass), var(--rc-brass)) 50% 100% / 0 2px no-repeat;
+  transition: background-size 0.24s cubic-bezier(0.2, 0, 0, 1);
+}
+.tray button[aria-pressed="true"] span {
+  background-size: 100% 2px;
 }
 
 /* Tags. */
@@ -884,7 +890,7 @@
   filter: brightness(0.74);
   transition:
     filter 0.2s,
-    transform 0.24s cubic-bezier(0.25, 1.4, 0.4, 1);
+    transform 0.24s cubic-bezier(0.2, 0, 0, 1);
 }
 .tags svg {
   height: calc(var(--u) * 54);
@@ -899,7 +905,7 @@
   filter: none;
   transform: translateY(-3px);
   box-shadow:
-    0 0 0 2px #e0b25c,
+    0 0 0 2px var(--rc-brass),
     0 6px 10px rgb(0 0 0 / 50%);
 }
 
@@ -939,10 +945,10 @@
     inset 0 0 0 1px #fffaf0,
     inset 0 0 0 calc(var(--u) * 6) #f6ecd4,
     inset 0 0 0 calc(var(--u) * 7) #b98f4b;
-  transition: transform 0.28s cubic-bezier(0.25, 1.3, 0.4, 1);
+  transition: transform 0.28s cubic-bezier(0.2, 0, 0, 1);
 }
 .face b {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--rc-title);
   font-weight: 400;
   font-size: calc(var(--u) * 21);
   color: #8a1f2e;
@@ -952,7 +958,7 @@
   place-self: center;
 }
 .face em {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--rc-title);
   font-style: normal;
   font-size: max(14px, var(--u) * 17);
   line-height: 1.2;
@@ -976,7 +982,7 @@
   outline: none;
 }
 .hand button:focus-visible .face {
-  outline: 3px solid #ffd88f;
+  outline: 3px solid var(--rc-focus);
   outline-offset: 2px;
 }
 .played {
@@ -1112,9 +1118,7 @@
   transform: rotate(clamp(-3deg, calc((var(--i) * var(--i) - 2) * 1deg), 3deg));
 }
 .fitting[data-shop] .face i {
-  font:
-    italic max(12px, var(--u) * 14) / 1.25 Georgia,
-    serif;
+  font: italic max(12px, var(--u) * 14) / 1.25 var(--rc-title);
   align-self: center;
 }
 .purse {
@@ -1124,18 +1128,17 @@
   gap: 12px;
   padding-inline: 8px;
   color: var(--rc-brass-hi, #e5ca91);
-  font: 600 max(18px, var(--u) * 22) / 1.1 var(--rc-title, Georgia, serif);
+  font: 600 max(18px, var(--u) * 22) / 1.1 var(--rc-title);
   font-variant-numeric: tabular-nums;
-}
-.purse small {
-  margin-left: auto;
-  font: 13px / 1.2 var(--rc-text, system-ui, sans-serif);
-  color: var(--rc-ivory, #f2ebdd);
 }
 .purse summary {
   cursor: pointer;
   line-height: 44px;
   font-size: 16px;
+  list-style: none;
+  text-decoration: underline;
+  text-decoration-color: var(--rc-brass-lo);
+  text-underline-offset: 5px;
 }
 .purse ul {
   position: absolute;
@@ -1150,9 +1153,7 @@
   background: linear-gradient(165deg, #fbf3e0, #dec9a0);
   color: #2a1712;
   box-shadow: 0 8px 18px #120405;
-  font:
-    16px / 1.65 Georgia,
-    serif;
+  font: 16px / 1.65 var(--rc-title);
 }
 .price {
   display: block;
@@ -1160,7 +1161,7 @@
   border-radius: 1px;
   color: #2a1712;
   background: linear-gradient(165deg, #fbf3e0, #dec9a0);
-  font: max(14px, var(--u) * 16) / 1.18 var(--rc-title, Georgia, serif);
+  font: max(14px, var(--u) * 16) / 1.18 var(--rc-title);
   font-variant-numeric: tabular-nums;
   box-shadow: 0 3px 6px #16091070;
   pointer-events: none;
@@ -1214,7 +1215,7 @@
   margin: 10px 4px 2px;
   color: #e9dcc0;
   font:
-    italic 17px var(--rc-title, Georgia),
+    italic 17px var(--rc-title),
     serif;
   text-align: center;
 }
@@ -1245,16 +1246,14 @@
   border-radius: 5px;
   background: linear-gradient(#fbf3e0, #e7d8b6);
   color: #38190c;
-  font:
-    16px Georgia,
-    serif;
+  font: 16px var(--rc-title);
 }
 .checkout {
   padding-top: 10px;
 }
 .copy {
   text-align: center;
-  font: max(14px, var(--u) * 15) / 1.35 var(--rc-title, Georgia, serif);
+  font: max(14px, var(--u) * 15) / 1.35 var(--rc-title);
   margin-bottom: 6px;
   text-wrap: balance;
 }
@@ -1347,9 +1346,6 @@
   .fitting[data-shop] .lid {
     padding: 0 6px 5px;
   }
-  .fitting[data-shop] .plate p {
-    display: none;
-  }
   .fitting[data-shop] .plate h2 {
     font-size: 16px;
     white-space: normal;
@@ -1385,9 +1381,6 @@
   .fitting[data-shop] .purse {
     min-height: 30px;
   }
-  .purse small {
-    font-size: 12px;
-  }
   .actions {
     gap: 3px;
   }
@@ -1416,9 +1409,6 @@
   }
   .fitting[data-shop] .lid {
     padding: 0 8px;
-  }
-  .fitting[data-shop] .plate p {
-    display: none;
   }
   .fitting[data-shop] .drawers span {
     margin-inline: 2px;

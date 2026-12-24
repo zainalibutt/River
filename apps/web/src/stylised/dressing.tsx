@@ -44,7 +44,7 @@ export function Dressing({
   return (
     <button type="button" className={styles.home} onClick={onHome}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M9.5 6.5 5 11l4.5 4.5M5.5 11H15a4 4 0 0 1 4 4v2.5" />
+        <path d="m14.5 5-7 7 7 7" />
       </svg>
       Back to my seat
     </button>

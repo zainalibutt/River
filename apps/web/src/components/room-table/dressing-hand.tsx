@@ -2,6 +2,7 @@ import { DEFAULT_STAKE, type TurnAction } from '@river/engine'
 import type { RoomView } from '@river/server'
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { useSeconds } from '@/components/room-table/dial'
 import styles from '@/components/room-table/dressing-hand.module.css'
 import { useRoomOffer } from '@/components/room-table/room-link'
 import { PlayingCard } from '@/components/table-pieces'
@@ -28,6 +29,7 @@ export function DressingHand({
   boardShown,
   localTurn,
   remainingMs,
+  budgetMs,
   bigBlind,
   onAction,
 }: {
@@ -36,11 +38,13 @@ export function DressingHand({
   boardShown: number | null
   localTurn: boolean
   remainingMs: number | null
+  budgetMs: number | null
   bigBlind: number | null
   onAction: (action: TurnAction) => void
 }) {
   const room = useRoomOffer()
   const slot = room?.handSlot ?? null
+  const seconds = useSeconds(slot === null ? null : remainingMs)
   const legal = localTurn ? view.legal : null
   const checking = legal?.check.enabled === true
   // The dressing room keeps the table's keys from the table; these three it lets through.
@@ -62,41 +66,50 @@ export function DressingHand({
   const board = boardShown === null ? view.board : view.board.slice(0, boardShown)
   const actor = view.seats.find((seat) => seat.playerId === view.currentActor?.playerId)
   const live = view.phase === 'hand' && hero?.hasHole === true
-  const seconds = remainingMs === null ? null : Math.max(0, Math.ceil(remainingMs / 1000))
+  const left = localTurn && remainingMs !== null && budgetMs !== null ? remainingMs / budgetMs : 1
   return createPortal(
     <section className={styles.hand} data-turn={localTurn ? '' : undefined} aria-label="Your hand">
-      <div className={styles.cards}>
-        {live && hero.hole !== null ? (
+      {live && hero.hole !== null ? (
+        <div className={styles.cards}>
           <span className={styles.hole} data-folded={hero.folded ? '' : undefined}>
             {hero.hole.map((card) => (
               <PlayingCard key={`${card.rank}${card.suit}`} card={card} />
             ))}
           </span>
-        ) : null}
-        {board.length === 0 ? null : (
           <span className={styles.board}>
             {board.map((card) => (
               <PlayingCard key={`${card.rank}${card.suit}`} card={card} />
             ))}
           </span>
-        )}
-      </div>
-      <p className={styles.line} role="status">
-        <b>
-          {localTurn
-            ? 'Your turn'
-            : hero?.folded === true && live
-              ? 'Folded'
-              : live
-                ? (actor?.name ?? 'Dealing')
-                : 'Between hands'}
-        </b>
-        {live ? <span>{standing(view, bigBlind)}</span> : null}
-        {live ? <span>Pot {formatAmount(view.pot, true, bigBlind)}</span> : null}
-        {localTurn && seconds !== null ? (
-          <time data-late={seconds <= 5 ? '' : undefined}>{seconds}</time>
-        ) : null}
-      </p>
+          {/* They stand on a brass tube, and on your turn it runs out as the clock does. */}
+          <i className={styles.tube} aria-hidden="true">
+            {localTurn ? (
+              <b
+                key={`${view.handNumber}:${view.street}:${view.turnDeadlineMs}`}
+                style={{
+                  animationDuration: `${Math.max(0, remainingMs ?? 0)}ms`,
+                  ['--left' as string]: left,
+                }}
+              />
+            ) : null}
+          </i>
+          <p className={styles.line} role="status">
+            <span>
+              {localTurn
+                ? `Your turn. ${standing(view, bigBlind)}`
+                : hero.folded
+                  ? 'You folded'
+                  : actor?.name
+                    ? `${actor.name} to act`
+                    : 'Dealing'}
+            </span>
+            <small>Pot {formatAmount(view.pot, false, bigBlind)}</small>
+            {localTurn && seconds !== null ? (
+              <time data-late={seconds <= 5 ? '' : undefined}>{seconds}</time>
+            ) : null}
+          </p>
+        </div>
+      ) : null}
       <div className={styles.keys}>
         {legal === null ? null : (
           <>
@@ -106,11 +119,12 @@ export function DressingHand({
               disabled={!checking && !legal.call.enabled}
               onClick={() => onAction(checking ? { kind: 'check' } : { kind: 'call' })}
             >
-              {checking ? 'Check' : `Call ${formatAmount(legal.call.amount, true, bigBlind)}`}
+              {checking ? 'Check' : `Call ${formatAmount(legal.call.amount, false, bigBlind)}`}
             </button>
             {checking ? null : (
               <button
                 type="button"
+                className={styles.leather}
                 disabled={!legal.fold.enabled}
                 onClick={() => onAction({ kind: 'fold' })}
               >
@@ -119,7 +133,10 @@ export function DressingHand({
             )}
           </>
         )}
-        <button type="button" onClick={room.closeLook}>
+        <button type="button" className={styles.back} onClick={room.closeLook}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m14.5 5-7 7 7 7" />
+          </svg>
           {legal === null ? 'Back to the table' : 'Raise at the table'}
         </button>
       </div>

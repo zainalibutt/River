@@ -50,15 +50,18 @@ const BARE = {
 const TAKEN: Record<Shown, { from: readonly [number, number, number]; size: readonly [number, number]; room: number; frame?: readonly [number, number, number, number] }> = {
   outfit: { from: [-0.42, 0.1, 1], size: [300, 450], room: 1, frame: [-0.33, 0.33, 0.21, 1.2] },
   cut: { from: [-0.5, 0.12, 1], size: [300, 330], room: 1, frame: [-0.23, 0.23, 0.985, 1.49] },
-  hat: { from: [-0.5, 0.3, 1], size: [220, 180], room: 1.06 },
-  eyes: { from: [-0.28, 0.16, 1], size: [220, 140], room: 1.08 },
-  beard: { from: [0, 0.02, 1], size: [220, 180], room: 1.12 },
+  hat: { from: [-0.5, 0.12, 1], size: [300, 330], room: 1, frame: [-0.23, 0.23, 0.985, 1.49] },
+  eyes: { from: [-0.42, 0.08, 1], size: [300, 330], room: 1, frame: [-0.19, 0.19, 0.99, 1.41] },
+  beard: { from: [-0.42, 0.08, 1], size: [300, 330], room: 1, frame: [-0.19, 0.19, 0.99, 1.41] },
   pin: { from: [0.32, 0.1, 1], size: [180, 180], room: 1.25 },
   pocket: { from: [0.3, 0.1, 1], size: [180, 180], room: 1.35 },
   ears: { from: [0.5, 0.05, 1], size: [180, 180], room: 1.2 },
   gloves: { from: [0.75, 0.05, 1], size: [220, 180], room: 1.08 },
   look: { from: [-0.3, 0.06, 1], size: [240, 330], room: 1, frame: [-0.27, 0.27, 0.8, 1.53] },
 } // biome-ignore format: a row a kind
+
+/** What is seen on a milliner's block. */
+const ON_HEADS: readonly Shown[] = ['cut', 'hat', 'eyes', 'beard']
 
 const pictures = new Map<string, string>()
 const orders: Order[] = []
@@ -295,7 +298,12 @@ async function take(at: Studio, { key, kind, worn }: Order): Promise<void> {
     layChain(node as THREE.InstancedMesh, STILL)
     for (const [x, y] of [[0.105, 1.24], [0.075, 1.155]] as const) points.push(new THREE.Vector3(x, y, 0.147)) // biome-ignore format: a pair
   })
-  at.props.block.visible = kind === 'cut'
+  at.props.block.visible = ON_HEADS.includes(kind)
+  // For a beard the block is one with a chin: as high as the other, and longer.
+  const egg = at.props.block.children[0]
+  const long = kind === 'beard' ? 1.3 : 1
+  egg?.scale.setY(long)
+  egg?.position.setY(1.397 * (1 - long))
   at.props.hanger.visible = kind === 'outfit'
 
   const { from, size, room, frame } = TAKEN[kind]

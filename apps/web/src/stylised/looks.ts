@@ -7,7 +7,7 @@
 
 import { FREE_JACKETS, FREE_OUTFITS, readLook, type Wardrobe, WOUND } from './wardrobe'
 
-type Dressed = Omit<Wardrobe, 'build' | 'cut' | 'hair' | 'skin' | 'beard' | 'wrap' | 'print' | 'wrist' | 'ring' | 'neck'> // biome-ignore format: one thing
+type Dressed = Omit<Wardrobe, 'build' | 'cut' | 'hair' | 'skin' | 'beard' | 'lips' | 'wrap' | 'print' | 'wrist' | 'ring' | 'neck'> // biome-ignore format: one thing
 
 /** What a look does not mention is not worn. */
 const NOTHING: Dressed = {

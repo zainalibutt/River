@@ -211,7 +211,6 @@ export function Purse({ shop }: { shop: Shop }) {
           <ul>{receipts}</ul>
         </details>
       ) : null}
-      {shop.guest ? <small>Sign in to keep this on another machine.</small> : null}
     </div>
   )
 }

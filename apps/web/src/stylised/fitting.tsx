@@ -40,6 +40,8 @@ import {
   JACKETS,
   LAPELLED,
   LAPELS,
+  LIP_COLOURS,
+  LIPS,
   OWN,
   POCKETS,
   PRINTS,
@@ -124,6 +126,8 @@ const paired = (colours: readonly string[], names: readonly string[]): Colour[] 
 // Each kept in the order it was made in, and laid out in the order it is looked for in.
 const SKIN = paired(SKINS, ['Fair', 'Light', 'Tan', 'Olive', 'Brown', 'Dark', 'Porcelain', 'Peach', 'Chestnut', 'Deep']) // biome-ignore format: one row
 const SKIN_ROUND = [6, 0, 7, 1, 2, 3, 8, 4, 5, 9]
+const LIP = paired(LIP_COLOURS, ['Rose', 'Bare', 'Brick', 'Oxblood', 'Plum'])
+const LIP_ROUND = [1, 0, 2, 3, 4]
 const HAIR = paired(HAIRS, ['Black', 'Dark brown', 'Chestnut', 'Blond', 'Auburn', 'Silver', 'Honey', 'Copper', 'Ash', 'White']) // biome-ignore format: one row
 const HAIR_ROUND = [0, 1, 2, 4, 7, 3, 6, 9, 5, 8]
 const CLOTH = JACKETS.map(({ name, jacket }) => ({ name, colour: jacket }))
@@ -161,6 +165,7 @@ const FELT: Partial<Record<keyof Wardrobe, Notice>> = {
   hat: 'hat',
   eyes: 'glasses',
   beard: 'chin',
+  lips: 'chin',
   pin: 'pin',
   pocket: 'pin',
   ears: 'ear',
@@ -460,6 +465,8 @@ export function Fitting({
   /** One thing out of a drawer at a time, and the glass drawn up to where it is worn. */
   const says = (id: string) => (id === 'none' ? 'None' : (NAMES[id] ?? id))
   const one = (kind: Kept['kind'], name: string, ids: readonly string[], focus: Focus, words?: Record<string, string>) => ({ id: kind, name, focus, now: words?.[worn[kind]] ?? says(worn[kind]), body: <Tray sets={[tray(kind, name, ids, words)]} across={3} worn={worn} onPick={put} /> }) // biome-ignore format: one thing
+  /** What goes on a head is seen on one. */
+  const onHead = (kind: 'hat' | 'eyes' | 'beard', name: string, ids: readonly string[]) => ({ id: kind, name, focus: 'face' as const, now: says(worn[kind]), body: <Rail key={kind} name={name} kind={kind} choices={named(ids)} value={worn[kind]} worn={worn} onPick={set(kind)} /> }) // biome-ignore format: one thing
   const wearAll = (next: Wardrobe) => change('outfit', { ...select(null), ...next })
   const lapelled = LAPELLED.includes(worn.outfit)
   const scarf = worn.cut === 'scarf'
@@ -499,14 +506,16 @@ export function Fitting({
           ]
         : [
             { id: 'colour', name: 'Colour', now: HAIR[worn.hair]?.name, focus: 'face' as const, body: <Dial name="Hair" colours={HAIR} order={HAIR_ROUND} value={worn.hair} onPick={set('hair')} /> }, // biome-ignore format: one thing
-            one('hat', 'Hat', HATS, 'face'),
+            onHead('hat', 'Hat', HATS),
           ]),
       ...(scarf ? [{ id: 'drape', name: 'Drape', now: says(worn.wrap), focus: 'face' as const, body: <Tags name="Drape" choices={named(WRAPS).map((choice) => ({ ...choice, sign: WRAP_SIGNS[choice.id as Wardrobe['wrap']] }))} value={worn.wrap} onPick={set('wrap')} /> }] : []), // biome-ignore format: one thing
     ],
     face: [
       { id: 'skin', name: 'Skin', now: SKIN[worn.skin]?.name, focus: 'face', body: <Dial name="Skin" colours={SKIN} order={SKIN_ROUND} value={worn.skin} onPick={set('skin')} /> }, // biome-ignore format: one thing
-      one('eyes', 'Spectacles', GLASSES, 'face'),
-      one('beard', 'Beard', BEARDS, 'face'),
+      onHead('eyes', 'Spectacles', GLASSES),
+      worn.build === 'quinn'
+        ? { id: 'lips', name: 'Lips', now: LIP[LIPS.indexOf(worn.lips)]?.name, focus: 'face', body: <Dial name="Lips" colours={LIP} order={LIP_ROUND} value={LIPS.indexOf(worn.lips)} onPick={(i) => set('lips')(LIPS[i] ?? 'rose')} /> } // biome-ignore format: one thing
+        : onHead('beard', 'Beard', BEARDS),
     ],
     details: [
       ...(lapelled || scarf ? [one('pin', scarf ? 'Pin' : 'Lapel', LAPELS, 'chest')] : []),
@@ -617,7 +626,6 @@ export function Fitting({
         {shop ? <Purse shop={shop} /> : null}
         <header className={styles.lid} inert={busy || turned}>
           <div className={styles.plate}>
-            <p>Carriage two</p>
             <h2>The dressing compartment</h2>
           </div>
           <div className={styles.who} role="radiogroup" aria-label="Who you are">

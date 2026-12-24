@@ -115,7 +115,7 @@ export function Sections({
   return (
     <>
       <div className={styles.slips} role="tablist" aria-label="What to look at in it">
-        {of.map(({ id, name, now }, i) => (
+        {of.map(({ id, name }, i) => (
           <button
             key={id}
             ref={(node) => {
@@ -136,7 +136,6 @@ export function Sections({
             }}
           >
             <span>{name}</span>
-            <small>{now ?? '\u00a0'}</small>
           </button>
         ))}
       </div>

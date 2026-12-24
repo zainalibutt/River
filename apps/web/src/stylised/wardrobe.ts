@@ -212,6 +212,17 @@ const GLOVED: Record<Exclude<Wardrobe['gloves'], 'none'>, (worn: Wardrobe) => st
   black: () => '#1a181b',
   silk: (worn) => at(ACCENTS, worn.accent).colour,
 }
+/** What is on Quinn's lips; the first is what the face is made with. Bare is the skin's own, and warmer. */
+export const LIPS = LOOK_KINDS.lips
+export const LIP_COLOURS = ['#a8404a', '#a8705c', '#a3452f', '#5c1622', '#642848'] as const
+/** The finish that only lips are made in: see art/stylised/build.py. */
+const LIP = 0.34
+function lipOf(worn: Wardrobe): THREE.Color | null {
+  if (worn.build !== 'quinn' || worn.lips === 'rose') return null
+  if (worn.lips !== 'bare') return new THREE.Color(LIP_COLOURS[LIPS.indexOf(worn.lips)])
+  const skin = new THREE.Color(at(SKINS, worn.skin))
+  return new THREE.Color(skin.r * 0.78, skin.g * 0.52, skin.b * 0.52)
+}
 /** Kid leather, on the scale the cast's own finish is on. */
 const KID = 0.46
 /** The upper arm in the pose a body is made in, either side of the middle, and how much of it a glove leaves bare
@@ -263,6 +274,7 @@ export function dress(
   const hands = bare ? clothes : number('hands')
   const off = new Set(Object.keys(named).flatMap((tag) => (on.has(tag) ? [] : [named[tag] ?? 0])))
   const glove = worn.gloves === 'none' ? null : new THREE.Color(GLOVED[worn.gloves](worn))
+  const lips = lipOf(worn)
   const hidden = hatHides(shown(worn).hat)
   const woven = worn.weave !== 'plain'
   const wound = WOUND.includes(worn.cut)
@@ -286,6 +298,10 @@ export function dress(
       now[i * 3 + 2] = Math.min(1, was.getZ(i) * b)
     }
     const finish = userData.finish as THREE.BufferAttribute | undefined
+    if (lips !== null && finish !== undefined)
+      for (let i = 0; i < was.count; i++)
+        if (Math.abs(finish.getX(i) - LIP) < 0.006 && finish.getY(i) < 0.01)
+          now.set([lips.r, lips.g, lips.b], i * 3)
     const gloved = new Uint8Array(was.count)
     if (finish !== undefined) {
       const kid = glove === null ? null : new Float32Array(was.count * 2)
@@ -387,9 +403,10 @@ export function anybody(luck: () => number = Math.random): Wardrobe {
   drawn.wrist = 'plain'
   drawn.ring = 'none'
   drawn.neck = 'none'
-  // Most people wear neither, and a beard is not drawn for Quinn unless it is asked for.
+  // Most people wear neither, and Quinn has lips to paint in place of a beard.
   if (luck() < 0.6) drawn.eyes = 'none'
   if (drawn.build === 'quinn' || luck() < 0.4) drawn.beard = 'none'
+  if (drawn.build !== 'quinn') drawn.lips = 'rose'
   if (drawn.cut === 'none' && luck() < 0.6) drawn.cut = 'crop'
   if (luck() < 0.7) drawn.hat = 'none'
   if (luck() < 0.7) drawn.gloves = 'none'

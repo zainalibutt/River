@@ -14,11 +14,17 @@ describe('a whole look', () => {
     }
   })
   it('changes what somebody has on, and never who they are', () => {
-    const them = { ...OWN.quinn, cut: 'afro', hair: 5, skin: 8, beard: 'full' } as const
-    for (const look of LOOKS) {
-      const { build, cut, hair, skin, beard } = inLook(them, look)
-      expect({ build, cut, hair, skin, beard }).toEqual({ build: 'quinn', cut: 'afro', hair: 5, skin: 8, beard: 'full' }) // biome-ignore format: one line
-    }
+    const them = { ...OWN.avery, cut: 'afro', hair: 5, skin: 8, beard: 'full' } as const
+    const her = { ...OWN.quinn, cut: 'bun', hair: 3, skin: 4, lips: 'plum' } as const
+    for (const look of LOOKS)
+      for (const who of [them, her]) {
+        const { build, cut, hair, skin, beard, lips } = who
+        expect(inLook(who, look)).toMatchObject({ build, cut, hair, skin, beard, lips })
+      }
+  })
+  it('has no beard for the one who has lipstick, whatever was sent', () => {
+    expect(readLook({ ...OWN.quinn, beard: 'full' }).beard).toBe('none')
+    expect(readLook({ ...OWN.quinn, lips: 'oxblood' }).lips).toBe('oxblood')
   })
   it('knows itself, and is no two of them the same', () => {
     for (const look of LOOKS)

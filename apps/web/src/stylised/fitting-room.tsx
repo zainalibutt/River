@@ -18,7 +18,7 @@ import { ready } from './fitting-ready'
 import { FACE, LAMP } from './light'
 import type { Look as Glance, Manner, Pose, Stand } from './motion'
 import { carpetTexture, countryMaterial, haloTexture, woodTexture } from './surfaces'
-import { BUILDS, JACKETS, type Wardrobe } from './wardrobe'
+import { BUILDS, GOWNS, JACKETS, type Wardrobe } from './wardrobe'
 
 /**
  * The dressing compartment, two doors down from the table: a carpeted step, a triple glass with bulbs
@@ -54,6 +54,7 @@ const AT_THE_GLASS: Manner = {
   breath: 4.8,
   stance: 'easy',
 }
+const IN_A_GOWN: Manner = { ...AT_THE_GLASS, stance: 'gowned' }
 
 const BACK = -1.25
 const FRONT = 4.2
@@ -645,7 +646,7 @@ export function FittingRoom({
           beats={NOTHING}
           looks={looks}
           stands={STANDING}
-          manner={AT_THE_GLASS}
+          manner={GOWNS.includes(worn.outfit) ? IN_A_GOWN : AT_THE_GLASS}
           worn={worn}
           upright
           onPose={posed}

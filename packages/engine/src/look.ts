@@ -14,6 +14,8 @@ export const LOOK_KINDS = {
   ],
   eyes: ['none', 'round', 'square', 'monocle', 'halfmoon', 'tinted'],
   beard: ['none', 'moustache', 'goatee', 'full'],
+  /** What is on the lips, for the build that has it where the other has a beard. */
+  lips: ['rose', 'bare', 'brick', 'oxblood', 'plum'],
   pin: ['none', 'flower', 'star', 'feather', 'pearl'],
   pocket: ['none', 'square', 'points', 'puff'],
   ears: ['none', 'drops', 'studs', 'hoops', 'pearls', 'strands'],
@@ -53,6 +55,7 @@ const BOUGHT: Partial<Record<keyof Kinds, Readonly<Record<string, string>>>> = {
 const SAME = {
   eyes: 'none',
   beard: 'none',
+  lips: 'rose',
   pin: 'none',
   hat: 'none',
   gloves: 'none',
@@ -90,7 +93,8 @@ export function readLook(kept: unknown): PlayerLook {
     const good = typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < below
     return [kind, good ? value : own[kind as keyof PlayerLook]]
   })
-  return Object.fromEntries([...kinds, ...colours]) as PlayerLook
+  const look = Object.fromEntries([...kinds, ...colours]) as PlayerLook
+  return look.build === 'quinn' ? { ...look, beard: 'none' } : { ...look, lips: 'rose' }
 }
 
 /** What of a look has to have been bought, by the names the boutique has for it. */
