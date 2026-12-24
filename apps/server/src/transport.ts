@@ -49,6 +49,7 @@ import {
   thinkingMs,
 } from './bot-service.js'
 import type { BotRiverThinker } from './bot-thinker.js'
+import { type BoutiqueRequest, type BoutiqueStore, boutiqueFor } from './boutique-service.js'
 import { readServerResourceConfig } from './config.js'
 import {
   buyCosmetic,
@@ -288,6 +289,7 @@ export interface RoomHubOptions {
    * draw its own number and chairs from its room id.
    */
   botSeats?: number | 'random'
+  boutique?: BoutiqueStore
   economy?: SupabaseEconomy
   tableItems?: TableItemStore
   cosmetics?: CosmeticStore
@@ -320,10 +322,14 @@ const PEEK_INTERVAL_MS = 1_200
 
 const ROOM_ID = /^[a-z0-9][a-z0-9-]{2,31}$/
 
+/** The least that sits down anywhere, which the boutique never takes from anybody. */
+const SMALLEST_SEAT = 50_000
+
 export class RoomHub {
   private readonly verifyToken: TokenVerifier
   private readonly bans: BanList
   private readonly ledger: Ledger
+  private readonly boutique: BoutiqueStore | undefined
   private readonly economy: SupabaseEconomy | null
   private readonly tableItems: TableItemStore | undefined
   private readonly cosmetics: CosmeticStore | undefined
@@ -394,6 +400,7 @@ export class RoomHub {
     this.actionShadow = options.actionShadow
     this.seatingStore = options.seatings
     this.playerNames = options.playerNames
+    this.boutique = options.boutique
     this.economy = options.economy ?? null
     this.tableItems = options.tableItems
     this.cosmetics = options.cosmetics
@@ -592,6 +599,14 @@ export class RoomHub {
         requestId: message.requestId,
         tables: this.tableSummaries(),
       })
+      return
+    }
+    if (
+      message.kind === 'listBoutique' ||
+      message.kind === 'buyBoutiqueItem' ||
+      message.kind === 'wearBoutiqueItem'
+    ) {
+      await this.visitBoutique(connection, message)
       return
     }
     if (message.kind === 'buyCosmetic' || message.kind === 'wearCosmetic') {
@@ -845,6 +860,52 @@ export class RoomHub {
     } catch (error) {
       this.onError('admin: action failed', error)
       this.error(connection, message.requestId, 'admin_failed', 'That could not be processed')
+    }
+  }
+
+  /** Whether what they have on the table would buy the smallest seat again, so their purse need not. */
+  private hasASeat(connection: ConnectionState, playerId: string): boolean {
+    const state = connection.roomId === null ? undefined : this.rooms.get(connection.roomId)
+    const seat = state?.room.viewFor(playerId).seats.find((item) => item.playerId === playerId)
+    return (seat?.stack ?? 0) >= SMALLEST_SEAT
+  }
+
+  private async visitBoutique(
+    connection: ConnectionState,
+    message: BoutiqueRequest,
+  ): Promise<void> {
+    const player = connection.player
+    if (player === null) return
+    const { playerId } = player
+    const { requestId } = message
+    if (this.boutique === undefined) {
+      this.error(connection, requestId, 'boutique_unavailable', 'The boutique is unavailable')
+      return
+    }
+    if (this.grantInFlight.has(playerId)) {
+      this.error(connection, requestId, 'grant_in_flight', 'A request is already in progress')
+      return
+    }
+    this.grantInFlight.add(playerId)
+    try {
+      if (await this.bans.isBanned(playerId)) {
+        this.error(connection, requestId, 'boutique_unavailable', 'The boutique is unavailable')
+        return
+      }
+      if (connection.closed || this.sessionExpired(connection)) return
+      const outcome = await boutiqueFor(
+        playerId,
+        message,
+        this.boutique,
+        this.hasASeat(connection, playerId),
+      )
+      if (outcome.kind === 'purchased') connection.balance = outcome.balance
+      this.send(connection, { kind: 'boutique', requestId, outcome })
+    } catch (error) {
+      this.onError('boutique: request failed', error)
+      this.error(connection, requestId, 'boutique_failed', 'That could not be processed')
+    } finally {
+      this.grantInFlight.delete(playerId)
     }
   }
 

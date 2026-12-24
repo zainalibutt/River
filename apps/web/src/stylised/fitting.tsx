@@ -1,6 +1,7 @@
 'use client'
 
 import { Canvas } from '@react-three/fiber'
+import type { BoutiqueItem } from '@river/engine'
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -10,6 +11,9 @@ import {
   useRef,
   useState,
 } from 'react'
+import { createPortal } from 'react-dom'
+import { freeCuts, noAnswer, pieces, refusals, tableLook, tryOn } from './boutique-link'
+import { BoutiqueTag, labelFor, Pieces, Purse, useBoutique } from './boutique-tag'
 import type { Clock } from './character'
 import { ACTS, type ActName, begin, type Doing, EMOTES, type EmoteName, FLIPS, minds, type Notice } from './emotes' // biome-ignore format: one line
 import styles from './fitting.module.css'
@@ -34,7 +38,6 @@ import {
   JACKETS,
   LAPELLED,
   LAPELS,
-  OUTFITS,
   OWN,
   POCKETS,
   PRINTS,
@@ -132,9 +135,11 @@ const DRAWERS = [
   { id: 'details', name: 'Details', focus: 'chest' },
   { id: 'manners', name: 'Manners', focus: 'whole' },
 ] as const satisfies readonly { id: string; name: string; focus: Focus }[]
-type Drawer = (typeof DRAWERS)[number]['id']
+type Drawer = (typeof DRAWERS)[number]['id'] | 'table'
+const WITH_TABLE = [...DRAWERS, { id: 'table', name: 'Table', focus: 'whole' }] as const
 
-const CARDS: Record<EmoteName, { name: string; mark: string; focus: Focus }> = {
+const CARDS: Record<string, { name: string; mark: string; focus: Focus }> = {
+  wave: { name: 'Wave', mark: 'VI', focus: 'whole' },
   cuffs: { name: 'Straighten the cuffs', mark: 'I', focus: 'chest' },
   bow: { name: 'A small bow', mark: 'II', focus: 'whole' },
   wink: { name: 'A wink', mark: 'III', focus: 'face' },
@@ -199,7 +204,40 @@ function cloth(what: Parameters<typeof tile>[0], colour: string): CSSProperties 
  * wait, so a turn coming round ends the visit, and keeps the look.
  */
 export function Fitting({ called, onDone }: { called: boolean; onDone: () => void }) {
-  const [worn, setWorn] = useState(wardrobe)
+  const shop = useBoutique()
+  const drawers = shop ? WITH_TABLE : DRAWERS
+  const [worn, setWorn] = useState(() => tableLook(wardrobe(), shop?.owned ?? []))
+  const [item, setItem] = useState<BoutiqueItem | null>(
+    () =>
+      shop?.rail.find(
+        (entry) =>
+          entry.slot === 'outfit' &&
+          shop.owned.some((row) => row.itemId === entry.id && row.equipped),
+      ) ?? null,
+  )
+  const [turned, turnTag] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const active = useRef(true)
+  const dialog = useRef<HTMLElement>(null)
+  const current = useRef(shop)
+  current.current = shop
+  const confirming = useRef(turned)
+  confirming.current = turned
+  const rail = shop?.rail ?? []
+  const cuts = rail.filter((entry) => entry.slot === 'outfit')
+  const manners = rail.filter((entry) => entry.slot === 'emote')
+  const extras = rail.filter((entry) => entry.kind === 'accessory')
+  const objects = rail.filter((entry) => entry.slot === 'table-item')
+  const cutChoices = [
+    ...named(freeCuts),
+    ...cuts.map((entry) => ({
+      id: pieces[entry.id]?.value ?? entry.id,
+      name: entry.name,
+      ...(shop ? labelFor(shop, entry) : {}),
+    })),
+  ]
+
   const [drawer, setDrawer] = useState<Drawer>('clothes')
   const [lit, setLit] = useState(false)
   const [playing, setPlaying] = useState<{ id: EmoteName; n: number } | null>(null)
@@ -213,19 +251,37 @@ export function Fitting({ called, onDone }: { called: boolean; onDone: () => voi
   now.current = worn
 
   const keep = useCallback(() => {
-    wear(now.current)
+    if (!active.current) return
+    active.current = false
+    wear(tableLook(now.current, current.current?.owned ?? []))
     onDone()
   }, [onDone])
   useEffect(() => {
     if (called) keep()
   }, [called, keep])
   useEffect(() => {
+    active.current = true
+    const before = document.activeElement
     first.current?.focus()
     const key = (event: globalThis.KeyboardEvent) => {
       wake()
       if (event.key === 'Escape') {
         event.stopPropagation()
-        keep()
+        if (confirming.current) turnTag(false)
+        else keep()
+      }
+      if (event.key === 'Tab' && current.current) {
+        const nodes = Array.from(
+          dialog.current?.querySelectorAll<HTMLElement>(
+            'button:not(:disabled),[tabindex="0"],summary',
+          ) ?? [],
+        ).filter((node) => node.tabIndex >= 0 && node.getClientRects().length > 0)
+        const end = event.shiftKey ? nodes[0] : nodes.at(-1)
+        if (document.activeElement === end) {
+          event.preventDefault()
+          const next = event.shiftKey ? nodes.at(-1) : nodes[0]
+          next?.focus()
+        }
       }
     }
     // The table's own keys are not to be pressed from in here, and its own are heard on the window.
@@ -233,6 +289,8 @@ export function Fitting({ called, onDone }: { called: boolean; onDone: () => voi
     window.addEventListener('keydown', key, true)
     document.addEventListener('keydown', mine)
     return () => {
+      active.current = false
+      if (current.current && before instanceof HTMLElement) before.focus()
       window.removeEventListener('keydown', key, true)
       document.removeEventListener('keydown', mine)
     }
@@ -262,6 +320,75 @@ export function Fitting({ called, onDone }: { called: boolean; onDone: () => voi
   const set = <K extends keyof Wardrobe>(part: K) =>
     (value: string | number) => change(part, { ...now.current, [part]: value } as Wardrobe) // biome-ignore format: one thing
 
+  const select = (entry: BoutiqueItem | null) => {
+    setItem(entry)
+    turnTag(false)
+    setError('')
+    return tableLook(now.current, shop?.owned ?? [])
+  }
+  const preview = (entry: BoutiqueItem) => {
+    const piece = pieces[entry.id]
+    if (!piece) return
+    const base = select(entry)
+    const next = tryOn(base, piece)
+    if (piece.part === 'outfit') change('outfit', next)
+    else {
+      setWorn(next)
+      if (piece.part === 'keepsake' || piece.part === 'emote') return
+      hear.lift()
+      const notice = piece.part === 'neck' ? 'scarf' : 'gloves'
+      if (
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
+        minds(doing.current, notice, clock.current.now)
+      )
+        does(notice)
+    }
+  }
+  const act = async (
+    kind: 'buyBoutiqueItem' | 'wearBoutiqueItem' | 'restBoutiqueItem',
+    entry: BoutiqueItem,
+    leave = false,
+  ) => {
+    if (!shop || busy) return
+    setBusy(true)
+    turnTag(false)
+    setError('')
+    const reply = await shop.link.ask(kind, entry.id)
+    if (!active.current) return
+    setBusy(false)
+    if (!reply || reply.kind === 'refused') {
+      setError(reply ? refusals[reply.reason] : noAnswer)
+      return
+    }
+    if (reply.kind === 'worn' || reply.kind === 'rested') {
+      const next = tableLook(
+        now.current,
+        shop.owned.map((row) =>
+          row.itemId === entry.id
+            ? { ...row, equipped: reply.kind === 'worn' }
+            : reply.kind === 'worn' && pieces[row.itemId]?.part === pieces[entry.id]?.part
+              ? { ...row, equipped: false }
+              : row,
+        ),
+      )
+      if (reply.kind === 'worn' || leave) {
+        active.current = false
+        wear(next)
+        onDone()
+      } else {
+        setItem(null)
+        setWorn(next)
+      }
+    }
+  }
+  const save = () => {
+    const previous = cuts.find((entry) =>
+      shop?.owned.some((row) => row.itemId === entry.id && row.equipped),
+    )
+    if (previous && freeCuts.includes(worn.outfit)) void act('restBoutiqueItem', previous, true)
+    else keep()
+  }
+
   const play = (id: string) => {
     const name = id as EmoteName
     for (const call of calls.current) window.clearTimeout(call)
@@ -278,7 +405,22 @@ export function Fitting({ called, onDone }: { called: boolean; onDone: () => voi
     ]
   }
   const pull = (id: Drawer) => {
-    if (id !== drawer) hear.drawer()
+    if (id !== drawer) {
+      hear.drawer()
+      turnTag(false)
+      setError('')
+      if (shop) {
+        const selected = rail.find(
+          (entry) =>
+            shop.owned.some((row) => row.itemId === entry.id && row.equipped) &&
+            ((id === 'clothes' && entry.slot === 'outfit') ||
+              (id === 'table' && entry.slot === 'table-item') ||
+              (id === 'details' && entry.kind === 'accessory')),
+        )
+        setItem(selected ?? null)
+        setWorn(tableLook(now.current, shop.owned))
+      }
+    }
     setDrawer(id)
     setPlaying(null)
   }
@@ -300,9 +442,29 @@ export function Fitting({ called, onDone }: { called: boolean; onDone: () => voi
   )
 
   const dragged = useRef<{ id: number; x: number } | null>(null)
-  const shot = DRAWERS.find(({ id }) => id === drawer)?.focus ?? 'whole'
-  return (
+  const shot = drawers.find(({ id }) => id === drawer)?.focus ?? 'whole'
+  const controls = (
+    <>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          hear.cloth()
+          select(null)
+          change('build', tableLook(anybody(), []))
+        }}
+      >
+        Dress me
+      </button>
+      <button type="button" onClick={onDone}>
+        Leave as I was
+      </button>
+    </>
+  )
+  const fitting = (
     <section
+      ref={dialog}
+      data-shop={shop ? '' : undefined}
       className={styles.fitting}
       data-takeover=""
       role="dialog"
@@ -350,7 +512,7 @@ export function Fitting({ called, onDone }: { called: boolean; onDone: () => voi
             <FittingRoom
               onReady={() => setLit(true)}
               worn={worn}
-              focus={playing === null ? shot : CARDS[playing.id].focus}
+              focus={playing === null ? shot : (CARDS[playing.id]?.focus ?? 'whole')}
               turn={turn}
               clock={clock}
               doing={doing}
@@ -364,7 +526,8 @@ export function Fitting({ called, onDone }: { called: boolean; onDone: () => voi
       <div className={styles.shade} aria-hidden="true" />
       <div className={styles.trunk}>
         <i className={styles.corners} aria-hidden="true" />
-        <header className={styles.lid}>
+        {shop ? <Purse shop={shop} /> : null}
+        <header className={styles.lid} inert={busy || turned}>
           <div className={styles.plate}>
             <p>Carriage two</p>
             <h2>The dressing compartment</h2>
@@ -382,7 +545,14 @@ export function Fitting({ called, onDone }: { called: boolean; onDone: () => voi
                   if (worn.build === build) return
                   hear.catch()
                   const { skin, hair, jacket, weave, accent } = worn
-                  change('build', { ...OWN[build], skin, hair, jacket, weave, accent })
+                  select(null)
+                  change(
+                    'build',
+                    tableLook(
+                      { ...OWN[build], skin, hair, jacket, weave, accent },
+                      shop?.owned ?? [],
+                    ),
+                  )
                 }}
               >
                 {NAMES[build]}
@@ -390,8 +560,13 @@ export function Fitting({ called, onDone }: { called: boolean; onDone: () => voi
             ))}
           </div>
         </header>
-        <div className={styles.drawers} role="tablist" aria-label="What to change">
-          {DRAWERS.map(({ id, name }, i) => (
+        <div
+          inert={busy || turned}
+          className={styles.drawers}
+          role="tablist"
+          aria-label="What to change"
+        >
+          {drawers.map(({ id, name }, i) => (
             <button
               key={id}
               ref={(node) => {
@@ -408,8 +583,8 @@ export function Fitting({ called, onDone }: { called: boolean; onDone: () => voi
               onKeyDown={(event) => {
                 const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
                 if (by === undefined) return
-                const to = (i + by + DRAWERS.length) % DRAWERS.length
-                pull(DRAWERS[to]?.id ?? id)
+                const to = (i + by + drawers.length) % drawers.length
+                pull(drawers[to]?.id ?? id)
                 tabs.current[to]?.focus()
               }}
             >
@@ -419,6 +594,7 @@ export function Fitting({ called, onDone }: { called: boolean; onDone: () => voi
         </div>
         <div
           key={drawer}
+          inert={busy || turned}
           id="drawer"
           className={styles.well}
           data-drawer={drawer}
@@ -430,14 +606,18 @@ export function Fitting({ called, onDone }: { called: boolean; onDone: () => voi
               <Rail
                 name="Cut"
                 kind="outfit"
-                choices={named(OUTFITS)}
+                choices={cutChoices}
                 value={worn.outfit}
                 worn={worn}
-                onPick={set('outfit')}
+                onPick={(id) => {
+                  const entry = cuts.find((entry) => pieces[entry.id]?.value === id)
+                  if (entry) preview(entry)
+                  else change('outfit', { ...select(null), outfit: id as Wardrobe['outfit'] })
+                }}
               />{' '}
               {/* biome-ignore format: one thing */}
               <div className={styles.pair}>
-                <Fan name="Cloth" colours={CLOTH} order={CLOTH_ROW} value={worn.jacket} weave={(colour) => cloth(worn.weave, colour)} onPick={set('jacket')} /> {/* biome-ignore format: one thing */}
+                <Fan name="Cloth" colours={CLOTH} order={shop?[...CLOTH_ROW,...JACKETS.slice(12).map((_,i)=>12+i)]:CLOTH_ROW} value={worn.jacket} weave={(colour) => cloth(worn.weave, colour)} onPick={set('jacket')} /> {/* biome-ignore format: one thing */}
                 <Pile name="Weave" choices={named(WEAVES)} value={worn.weave} look={(id) => cloth(id as Wardrobe['weave'], hue)} onPick={set('weave')} /> {/* biome-ignore format: one thing */}
               </div>
             </>
@@ -505,38 +685,71 @@ export function Fitting({ called, onDone }: { called: boolean; onDone: () => voi
                 worn={worn}
                 onPick={put}
               />
+              {shop ? <Pieces shop={shop} items={extras} selected={item} pick={preview} /> : null}
               {silks}
             </>
           ) : null}
           {drawer === 'manners' ? (
             <Hand
-              cards={EMOTES.map((id) => ({ id, ...CARDS[id], sign: EMOTE_SIGNS[id], long: ACTS[id].length }))} // biome-ignore format: one thing
+              cards={[
+                ...EMOTES.flatMap((id) => {
+                  const card = CARDS[id]
+                  return card && (shop || String(id) !== 'wave')
+                    ? [{ id, ...card, sign: EMOTE_SIGNS[id], long: ACTS[id].length }]
+                    : []
+                }),
+                ...manners.flatMap((entry, i) => {
+                  const id = pieces[entry.id]?.value as EmoteName
+                  return shop
+                    ? [
+                        {
+                          id,
+                          name: entry.name,
+                          mark: ['VII', 'VIII', 'IX', 'X', 'XI'][i] ?? '',
+                          sign: EMOTE_SIGNS[id] ?? <i>{entry.description}</i>,
+                          long: ACTS[id].length,
+                          ...labelFor(shop, entry),
+                        },
+                      ]
+                    : []
+                }),
+              ]}
               playing={playing}
-              onPlay={play}
+              onPlay={(id) => {
+                const entry = manners.find((entry) => pieces[entry.id]?.value === id)
+                select(entry ?? null)
+                play(id)
+              }}
             />
           ) : null}
+          {shop && drawer === 'table' ? (
+            <Pieces shop={shop} items={objects} selected={item} pick={preview} />
+          ) : null}
         </div>
-        <footer className={styles.foot}>
-          <button type="button" className={styles.keep} onClick={keep}>
-            Wear this
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              hear.cloth()
-              change('build', anybody())
-            }}
+        {shop ? (
+          <BoutiqueTag
+            shop={shop}
+            item={item}
+            turned={turned}
+            turn={turnTag}
+            busy={busy}
+            error={error}
+            act={act}
+            keep={save}
           >
-            {' '}
-            {/* biome-ignore format: one thing */}
-            Dress me
-          </button>
-          <button type="button" onClick={onDone}>
-            Leave as I was
-          </button>
-        </footer>
+            {controls}
+          </BoutiqueTag>
+        ) : (
+          <footer className={styles.foot}>
+            <button type="button" className={styles.keep} onClick={keep}>
+              Wear this
+            </button>
+            {controls}
+          </footer>
+        )}
       </div>
       <p className={styles.hint}>Drag to turn round</p>
     </section>
   )
+  return shop ? createPortal(fitting, document.body) : fitting
 }

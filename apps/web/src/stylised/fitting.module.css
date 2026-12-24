@@ -850,3 +850,363 @@
     transform: none;
   }
 }
+
+/* The drawer alone scrolls. The purse and catch stay in reach. */
+.fitting[data-shop] {
+  position: fixed;
+  z-index: 1000;
+  --u: clamp(0.76px, min(100vw / 1650, 100dvh / 1040), 1.4px);
+  font-family: var(--rc-text, system-ui, sans-serif);
+  overflow: hidden;
+}
+.fitting[data-shop] .trunk {
+  width: min(55vw, max(486px, var(--u) * 620));
+  padding-inline: max(16px, var(--u) * 26);
+}
+.fitting[data-shop] .drawers {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.fitting[data-shop] .drawers span {
+  margin-inline: 4px;
+  font-size: max(12px, var(--u) * 14);
+}
+.fitting[data-shop] button {
+  min-height: 44px;
+  min-width: 44px;
+}
+.fitting[data-shop] .well {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rc-brass-lo, #8f7341) transparent;
+}
+.fitting[data-shop] .well > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
+.fitting[data-shop] .hand {
+  height: fit-content;
+  align-content: start;
+  flex-basis: auto;
+}
+.fitting[data-shop] .hand button {
+  transform: rotate(clamp(-3deg, calc((var(--i) * var(--i) - 2) * 1deg), 3deg));
+}
+.fitting[data-shop] .face i {
+  font:
+    italic max(12px, var(--u) * 14) / 1.25 Georgia,
+    serif;
+  align-self: center;
+}
+.purse {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-inline: 8px;
+  color: var(--rc-brass-hi, #e5ca91);
+  font: 600 max(18px, var(--u) * 22) / 1.1 var(--rc-title, Georgia, serif);
+  font-variant-numeric: tabular-nums;
+}
+.purse small {
+  margin-left: auto;
+  font: 13px / 1.2 var(--rc-text, system-ui, sans-serif);
+  color: var(--rc-ivory, #f2ebdd);
+}
+.purse summary {
+  cursor: pointer;
+  line-height: 44px;
+  font-size: 16px;
+}
+.purse ul {
+  position: absolute;
+  inset: 100% 0 auto;
+  z-index: 110;
+  padding: 12px 20px;
+  margin: 0;
+  max-height: 30dvh;
+  overflow: auto;
+  list-style: none;
+  border-radius: 4px;
+  background: linear-gradient(165deg, #fbf3e0, #dec9a0);
+  color: #2a1712;
+  box-shadow: 0 8px 18px #120405;
+  font:
+    16px / 1.65 Georgia,
+    serif;
+}
+.price {
+  display: block;
+  padding: 5px 8px;
+  border-radius: 1px;
+  color: #2a1712;
+  background: linear-gradient(165deg, #fbf3e0, #dec9a0);
+  font: max(14px, var(--u) * 16) / 1.18 var(--rc-title, Georgia, serif);
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 3px 6px #16091070;
+  pointer-events: none;
+}
+.price[data-tier="2"] {
+  border: 1px solid #bd9b65;
+  box-shadow:
+    0 2px #967042,
+    0 5px 8px #16091080;
+}
+.price[data-tier="3"] {
+  border: 3px double var(--rc-brass-lo, #8f7341);
+}
+.price[data-tier="4"] {
+  border-radius: 6px;
+  background: linear-gradient(164deg, #fffef6, #e7e0cd 55%, #f7eed9);
+  border: 2px solid var(--rc-brass, #c5a365);
+}
+.price[data-tier="5"] {
+  border-radius: 4px;
+  background: linear-gradient(125deg, #a68f62, #f6e4b9 38%, #bea16b 82%, #e3c582);
+  text-shadow: 0 1px #f8eacd;
+  border: 3px double #806434;
+}
+.rail .price {
+  position: absolute;
+  bottom: 5%;
+  left: 5%;
+  width: 90%;
+  box-sizing: border-box;
+  transform: rotate(-4deg);
+}
+.rail .price::before {
+  content: "";
+  position: absolute;
+  left: 12%;
+  bottom: 100%;
+  height: calc(var(--u) * 32);
+  border-left: 1px solid #c7ab79;
+}
+.velvet {
+  background: radial-gradient(ellipse at top, #4a1b2b, #140911);
+  padding: 14px;
+  box-shadow:
+    inset 0 0 0 2px #6f4a22,
+    inset 0 5px 10px #0008;
+  border-radius: 6px;
+}
+.offers,
+.said {
+  margin: 10px 4px 2px;
+  color: #e9dcc0;
+  font:
+    italic 17px var(--rc-title, Georgia),
+    serif;
+  text-align: center;
+}
+.touches {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.offers button {
+  padding: 0;
+  border: none;
+  background: none;
+}
+.offers button[aria-pressed="true"] .price {
+  transform: translateY(-2px);
+  outline: 2px solid var(--rc-brass-hi, #e5ca91);
+  outline-offset: 1px;
+}
+.object {
+  height: clamp(110px, 21dvh, 230px);
+  margin-block: 10px;
+}
+.touches {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.touches button {
+  border: 1px solid #b98f4b;
+  border-radius: 5px;
+  background: linear-gradient(#fbf3e0, #e7d8b6);
+  color: #38190c;
+  font:
+    16px Georgia,
+    serif;
+}
+.checkout {
+  padding-top: 10px;
+}
+.copy {
+  text-align: center;
+  font: max(14px, var(--u) * 15) / 1.35 var(--rc-title, Georgia, serif);
+  margin-bottom: 6px;
+  text-wrap: balance;
+}
+.copy:empty {
+  display: none;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.actions button {
+  border: 0;
+  background: transparent;
+  padding: 0 6px;
+  color: var(--rc-ivory, #f2ebdd);
+  font-size: clamp(14px, var(--u) * 16, 19px);
+}
+.actions button:global(.rc-main),
+.actions button:global(.rc-plain) {
+  padding: 0 14px;
+  border-radius: 5px;
+  font-weight: 600;
+  min-height: max(48px, var(--u) * 48);
+}
+.actions button:global(.rc-main) {
+  background: var(--rc-brass-face, linear-gradient(#e5ca91, #c5a365 62%, #b08e54));
+  color: var(--rc-midnight, #101416);
+  box-shadow:
+    inset 0 1px #fff4d6,
+    0 4px 8px #0006;
+}
+.actions button:global(.rc-plain) {
+  border: 1px solid var(--rc-edge, #686052);
+  background: var(--rc-charcoal, #202628);
+}
+.actions button[aria-disabled="true"] {
+  cursor: default;
+  color: var(--rc-dim, #bbb7ad);
+  background: var(--rc-charcoal, #202628);
+}
+.reverse,
+.snip {
+  display: inline-block;
+}
+.reverse {
+  padding: 6px 14px;
+  background: var(--rc-ivory, #f2ebdd);
+  color: var(--rc-midnight, #101416);
+  border-radius: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reverse {
+    animation: turnover 240ms ease-out both;
+  }
+  .snip {
+    animation: cut 300ms ease-out both;
+  }
+}
+@keyframes turnover {
+  from {
+    transform: perspective(350px) rotateX(-90deg);
+  }
+}
+@keyframes cut {
+  from {
+    transform: translateY(-5px) rotate(-5deg);
+    opacity: 0;
+  }
+}
+@media (max-width: 900px) and (orientation: portrait) {
+  .fitting[data-shop] {
+    --u: clamp(0.55px, 100vw / 630, 0.9px);
+  }
+  .fitting[data-shop] .glass {
+    inset: 0 -31% 61% 0;
+  }
+  .fitting[data-shop] .hint {
+    left: 12px;
+    top: 8px;
+    bottom: auto;
+    font-size: 12px;
+  }
+  .fitting[data-shop] .trunk {
+    inset: 38% 0 0;
+    width: auto;
+    padding: 6px 10px max(8px, env(safe-area-inset-bottom));
+  }
+  .fitting[data-shop] .lid {
+    padding: 0 6px 5px;
+  }
+  .fitting[data-shop] .plate p {
+    display: none;
+  }
+  .fitting[data-shop] .plate h2 {
+    font-size: 16px;
+    white-space: normal;
+  }
+  .fitting[data-shop] .drawers {
+    gap: 0;
+    padding: 0;
+    grid-template-columns: 1.1fr 0.78fr 0.8fr 1fr 1.25fr 0.85fr;
+  }
+  .fitting[data-shop] .drawers span {
+    height: 26px;
+    font-size: 12px;
+    margin: 0 3px;
+  }
+  .fitting[data-shop] .well {
+    padding: 10px;
+  }
+  .fitting[data-shop] .pair {
+    align-items: start;
+  }
+  .fitting[data-shop] .hand button {
+    width: 29%;
+    height: 160px;
+  }
+  .fitting[data-shop] .price {
+    padding: 4px;
+    font-size: 13px;
+    text-wrap: balance;
+  }
+  .fitting[data-shop] .tray {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .fitting[data-shop] .purse {
+    min-height: 30px;
+  }
+  .purse small {
+    font-size: 12px;
+  }
+  .actions {
+    gap: 3px;
+  }
+  .actions button,
+  .actions button:global(.rc-main),
+  .actions button:global(.rc-plain) {
+    padding: 0 6px;
+    font-size: 14px;
+    line-height: 1.15;
+  }
+  .actions button:first-child {
+    flex: 1;
+  }
+  .checkout {
+    padding-top: 6px;
+  }
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  .fitting[data-shop] {
+    --u: 0.58px;
+  }
+  .fitting[data-shop] .trunk {
+    inset: 0 0 0 auto;
+    width: min(66vw, 480px);
+    padding: 4px 10px;
+  }
+  .fitting[data-shop] .lid {
+    padding: 0 8px;
+  }
+  .fitting[data-shop] .plate p {
+    display: none;
+  }
+  .fitting[data-shop] .drawers span {
+    margin-inline: 2px;
+    font-size: 12px;
+  }
+  .actions button:global(.rc-main),
+  .actions button:global(.rc-plain) {
+    padding: 0 8px;
+  }
+}

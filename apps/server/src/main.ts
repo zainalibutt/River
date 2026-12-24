@@ -15,6 +15,7 @@ import { SupabaseBotApiKeyStore } from './bot-api-keys.js'
 import { botCapabilitiesRoute } from './bot-capabilities-route.js'
 import { liveBotThinker, liveSafeBotPolicy, liveSafeConfig } from './bot-live-safe.js'
 import { SupabaseBotOpponentStore } from './bot-opponent-store.js'
+import { SupabaseBoutiqueStore } from './boutique-store.js'
 import { assertDevelopmentDatabase, readServerConfig } from './config.js'
 import { SupabaseCosmeticStore } from './cosmetic-store.js'
 import { createSupabaseEconomy } from './economy-service.js'
@@ -174,6 +175,14 @@ async function start(): Promise<void> {
       serviceRoleKey: config.serviceRoleKey,
       ledger,
     }),
+    ...(process.env.BOUTIQUE_ENABLED === 'true'
+      ? {
+          boutique: new SupabaseBoutiqueStore({
+            supabaseUrl: config.supabaseUrl,
+            serviceRoleKey: config.serviceRoleKey,
+          }),
+        }
+      : {}),
     tableItems: new SupabaseTableItemStore({
       supabaseUrl: config.supabaseUrl,
       serviceRoleKey: config.serviceRoleKey,

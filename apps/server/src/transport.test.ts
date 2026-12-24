@@ -1,4 +1,5 @@
 import {
+  BOUTIQUE_CATALOGUE,
   type BotObservationV1,
   type BotPolicy,
   DEFAULT_OPPONENT_MODEL_TUNING,
@@ -9,6 +10,7 @@ import {
   updateOpponentModel,
 } from '@river/engine'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MemoryBanList } from './admin.js'
 import type { AuthenticatedPlayer } from './auth.js'
 import { LEARNING_FEATURES_V2 } from './bot-learning-data-v2.js'
 import { ACTION_LABELS, type ActionModelV1 } from './bot-learning-model.js'
@@ -20,6 +22,7 @@ import { type BotDecisionTrace, randomBotTable } from './bot-service.js'
 import type { BotRiverThinker, ThinkRequest } from './bot-thinker.js'
 import type { LedgerRow, SupabaseEconomy } from './economy-service.js'
 import type { Ledger, LedgerEntry, SeatDebit, Seating, SeatingStore } from './ledger.js'
+import { EMOTE_NAMES } from './protocol.js'
 import { defaultRoomConfig, Room, stakeForId, turnBudgetsForPreset } from './room.js'
 import type { ClientPeer, RoomHubOptions } from './transport.js'
 import { RoomHub } from './transport.js'
@@ -1955,6 +1958,155 @@ describe('buy-ins a crash left behind', () => {
     await sitDown(hubOver(ledger), 'alice', 0)
     expect(await hubOver(ledger).refundCrashedSeatings(Date.now() + 60_000)).toBe(0)
     expect(ledger.seatings.size).toBe(0)
+  })
+})
+
+describe('the boutique over the wire', () => {
+  const item = BOUTIQUE_CATALOGUE[0]
+  if (item === undefined) throw new Error('the boutique catalogue is empty')
+  const buy = { kind: 'buyBoutiqueItem', requestId: 'buy-1', itemId: item.id }
+  const wear = { kind: 'wearBoutiqueItem', requestId: 'wear-1', itemId: item.id }
+  const list = { kind: 'listBoutique', requestId: 'list-1' }
+  const auth = JSON.stringify({ kind: 'authenticate', accessToken: 'alice' })
+
+  function shop(enabled = true) {
+    const bans = new MemoryBanList()
+    const boutique = {
+      buy: vi.fn(async () => 90_000),
+      wear: vi.fn(async () => true),
+      rest: vi.fn(async () => true),
+      list: vi.fn(async () => [
+        { itemId: buy.itemId, equipped: true, acquiredAt: '2026-12-24T02:00:00Z' },
+      ]),
+    }
+    const hub = new RoomHub({
+      ledger: new MemoryLedger(),
+      verifyToken: async () => ({ playerId: ALICE, anonymous: false, admin: false }),
+      bans,
+      ...(enabled ? { boutique } : {}),
+    })
+    const peer = new TestPeer()
+    const connection = hub.connect(peer)
+    return {
+      bans,
+      boutique,
+      peer,
+      receive: (message: object) => connection.receive(JSON.stringify(message)),
+      login: () => connection.receive(auth),
+    }
+  }
+
+  it.each([list, buy, wear])(
+    'requires authentication and an enabled boutique for $kind',
+    async (message) => {
+      const { receive, login, peer } = shop(false)
+      await receive(message)
+      expect(peer.last('error')).toMatchObject({ code: 'unauthenticated' })
+      await login()
+      await receive(message)
+      expect(peer.last('error')).toMatchObject({
+        code: 'boutique_unavailable',
+        requestId: message.requestId,
+      })
+    },
+  )
+
+  it('uses the signed-in player and the catalogue before entering a room', async () => {
+    const { receive, login, peer, boutique } = shop()
+    await login()
+    await receive({ ...buy, playerId: BOB, price: 1, slot: 'other', p_keep: 0, seated: true })
+    expect(boutique.buy).toHaveBeenCalledWith(ALICE, item, buy.requestId, 50_000)
+    expect(peer.last('boutique')).toMatchObject({
+      requestId: buy.requestId,
+      outcome: { kind: 'purchased', itemId: buy.itemId, balance: 90_000 },
+    })
+    await receive({ ...wear, playerId: BOB })
+    expect(boutique.wear).toHaveBeenCalledWith(ALICE, wear.itemId)
+    expect(peer.last('boutique')).toMatchObject({ outcome: { kind: 'worn', itemId: wear.itemId } })
+    await receive({ ...list, playerId: BOB })
+    expect(boutique.list).toHaveBeenCalledWith(ALICE)
+    expect(peer.last('boutique')).toMatchObject({
+      requestId: list.requestId,
+      outcome: { kind: 'listed', owned: [{ itemId: buy.itemId, equipped: true }] },
+    })
+  })
+
+  it('lets the whole purse be spent only by somebody with a seat in front of them', async () => {
+    const { receive, login, peer, boutique } = shop()
+    await login()
+    await receive({
+      kind: 'enter',
+      requestId: 'enter',
+      roomId: 'table',
+      name: 'Alice',
+      inviteCode: 'river2',
+    })
+    await receive({ ...buy, requestId: 'standing' })
+    expect(boutique.buy).toHaveBeenLastCalledWith(ALICE, item, 'standing', 50_000)
+    await receive({
+      kind: 'command',
+      requestId: 'sit',
+      command: { kind: 'sit', seat: 0, buyIn: 50_000 },
+    })
+    expect(peer.last('error')).toBeUndefined()
+    await receive({ ...buy, requestId: 'seated' })
+    expect(boutique.buy).toHaveBeenLastCalledWith(ALICE, item, 'seated', 0)
+  })
+
+  it('bounds item and request ids and ignores extra purchase fields', () => {
+    for (const itemId of ['', 1, null, 'a'.repeat(65)]) {
+      expect(parseClientMessage(JSON.stringify({ ...buy, itemId }))).toBeNull()
+      expect(parseClientMessage(JSON.stringify({ ...wear, itemId }))).toBeNull()
+    }
+    for (const requestId of [1, ['a'], '', ':', 'a'.repeat(65)]) {
+      expect(parseClientMessage(JSON.stringify({ ...list, requestId }))).toBeNull()
+    }
+    expect(parseClientMessage(JSON.stringify({ ...buy, price: 0, playerId: BOB }))).toEqual(buy)
+  })
+
+  it('hears a piece taken off, and every emote there is a name for', () => {
+    const rest = { kind: 'restBoutiqueItem', requestId: 'rest-1', itemId: item.id }
+    expect(parseClientMessage(JSON.stringify(rest))).toEqual(rest)
+    for (const emote of EMOTE_NAMES) {
+      const asked = { kind: 'social', requestId: 'emote-1', command: { kind: 'emote', emote } }
+      expect(parseClientMessage(JSON.stringify(asked))).toEqual(asked)
+    }
+  })
+
+  it('refuses banned players and fails closed when the ban check fails', async () => {
+    const { receive, login, bans, peer, boutique } = shop()
+    await login()
+    await bans.setBanned(ALICE, true)
+    for (const message of [list, wear, buy]) {
+      await receive(message)
+      expect(peer.last('error')).toMatchObject({
+        code: 'boutique_unavailable',
+        requestId: message.requestId,
+      })
+    }
+    vi.spyOn(bans, 'isBanned').mockRejectedValueOnce(new Error('offline'))
+    await receive(buy)
+    expect(peer.last('error')).toMatchObject({ code: 'boutique_failed' })
+    expect(boutique.list).not.toHaveBeenCalled()
+    expect(boutique.wear).not.toHaveBeenCalled()
+    expect(boutique.buy).not.toHaveBeenCalled()
+  })
+
+  it('limits requests per player and releases the limit after a failed purchase', async () => {
+    const { receive, login, boutique, peer } = shop()
+    await login()
+    const pending = Promise.withResolvers<number>()
+    boutique.buy.mockReturnValueOnce(pending.promise)
+    const first = receive(buy)
+    await receive({ ...buy, requestId: 'buy-2' })
+    expect(peer.last('error')).toMatchObject({ requestId: 'buy-2', code: 'grant_in_flight' })
+    pending.reject(new Error('private database error'))
+    await first
+    expect(peer.last('error')).toMatchObject({ requestId: buy.requestId, code: 'boutique_failed' })
+    expect(JSON.stringify(peer.messages)).not.toContain('private database error')
+    await receive(buy)
+    expect(boutique.buy).toHaveBeenCalledTimes(2)
+    expect(peer.last('boutique')).toMatchObject({ outcome: { kind: 'purchased' } })
   })
 })
 

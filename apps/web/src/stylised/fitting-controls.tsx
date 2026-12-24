@@ -36,6 +36,8 @@ import type { Wardrobe } from './wardrobe'
 export interface Choice {
   id: string
   name: string
+  tag?: ReactNode
+  label?: string
 }
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -347,7 +349,7 @@ export function Rail({
           items.current[step(by)]?.focus()
         }}
       >
-        {choices.map(({ id, name }, i) => (
+        {choices.map(({ id, name, tag, label: spoken }, i) => (
           // biome-ignore lint/a11y/useSemanticElements: a radio that hangs on a rail
           <button
             key={id}
@@ -357,7 +359,7 @@ export function Rail({
             type="button"
             role="radio"
             aria-checked={i === at}
-            aria-label={name}
+            aria-label={spoken ?? name}
             tabIndex={i === at ? 0 : -1}
             onClick={(event) => {
               const far = Math.hypot(event.clientX - down.current.x, event.clientY - down.current.y)
@@ -365,6 +367,7 @@ export function Rail({
             }}
           >
             <Picture kind={kind} thing={id} worn={worn} />
+            {tag}
           </button>
         ))}
       </div>
@@ -820,7 +823,7 @@ export function Hand({
         items.current[to]?.focus()
       }}
     >
-      {cards.map(({ id, name, mark, sign, long }, i) => {
+      {cards.map(({ id, name, mark, sign, long, tag, label }, i) => {
         const on = playing?.id === id
         return (
           <button
@@ -830,6 +833,7 @@ export function Hand({
             }}
             type="button"
             tabIndex={i === reached ? 0 : -1}
+            aria-label={label}
             data-playing={on ? '' : undefined}
             style={{ '--i': i - (cards.length - 1) / 2, '--long': `${long}s` } as CSSProperties}
             onFocus={() => setReached(i)}
@@ -839,7 +843,7 @@ export function Hand({
             <span className={styles.face}>
               <b aria-hidden="true">{mark}</b>
               {sign}
-              <em>{name}</em>
+              {tag ?? <em>{name}</em>}
               {on ? <i key={playing?.n} className={styles.played} aria-hidden="true" /> : null}
             </span>
           </button>

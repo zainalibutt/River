@@ -101,6 +101,29 @@ describe('River browser socket', () => {
     await expect(connected).rejects.toThrow('closed before authentication')
   })
 
+  it('forwards boutique replies and sends only the request and item numbers', async () => {
+    const socket = new TestSocket()
+    const river = new RiverSocket({ url: 'ws://river.local/ws', createSocket: () => socket })
+    const connected = river.connect('access-token')
+    socket.open()
+    socket.message({ kind: 'authenticated', playerId: 'player', anonymous: true, admin: false })
+    await connected
+    const listener = vi.fn()
+    river.subscribe(listener)
+    for (const kind of ['buyBoutiqueItem', 'wearBoutiqueItem', 'restBoutiqueItem'] as const) {
+      const message = { kind, requestId: 'retry-1', itemId: 'hand-signet' }
+      expect(river.boutique(message)).toBe(message.requestId)
+      expect(JSON.parse(socket.sent.at(-1) ?? '')).toEqual(message)
+    }
+    const reply = {
+      kind: 'boutique',
+      requestId: 'retry-1',
+      outcome: { kind: 'rested', itemId: 'hand-signet' },
+    } as const
+    socket.message(reply)
+    expect(listener).toHaveBeenCalledExactlyOnceWith(reply)
+  })
+
   it('sends grant claims and forwards their outcomes', async () => {
     const socket = new TestSocket()
     const listener = vi.fn()

@@ -1,5 +1,10 @@
 import type { BotTablePreset } from '@river/engine'
-import type { ClientRoomCommand, ClientSocialCommand, ServerMessage } from '@river/server/wire'
+import type {
+  ClientMessage,
+  ClientRoomCommand,
+  ClientSocialCommand,
+  ServerMessage,
+} from '@river/server/wire'
 
 interface SocketEventMap {
   open: Event
@@ -36,6 +41,7 @@ function parseServerMessage(value: unknown): ServerMessage | null {
     kind === 'snapshot' ||
     kind === 'social' ||
     kind === 'tables' ||
+    kind === 'boutique' ||
     kind === 'cosmetic' ||
     kind === 'grant' ||
     kind === 'tableItem' ||
@@ -158,6 +164,15 @@ export class RiverSocket {
 
   social(command: ClientSocialCommand): string {
     return this.send({ kind: 'social', requestId: this.requestId(), command })
+  }
+
+  boutique(
+    message: Extract<
+      ClientMessage,
+      { kind: 'listBoutique' | 'buyBoutiqueItem' | 'wearBoutiqueItem' | 'restBoutiqueItem' }
+    >,
+  ): string {
+    return this.send(message)
   }
 
   buyCosmetic(cosmeticId: string): string {

@@ -8,6 +8,7 @@ export * from './bot-holding.js'
 export * from './bot-personality.js'
 export * from './bot-preflop.js'
 export * from './bots.js'
+export * from './boutique.js'
 export * from './cards.js'
 export type {
   Challenge,
