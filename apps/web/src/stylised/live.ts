@@ -35,6 +35,8 @@ const PLACES = HERO + 1
 /** How far into a look somebody has put their cards down again, before their own quickness. */
 const LOOKED = 2.1
 const GATHER = 0.9
+/** How long a check and a fold take to be understood, before anybody may answer them. */
+const SAID = { check: 0.55, fold: 0.6 }
 const BIG = 0.3
 /** The share of a stack that is pushed in with the shoulder behind it. */
 const WEIGHTY = 0.25
@@ -56,6 +58,27 @@ export function placeOf(seat: number, hero: number | null, seats: number): numbe
   return after - 1 < HERO ? after - 1 : null
 }
 
+/** What has still to be seen of a hand at a moment: whose doing, by place, and whether anything is. */
+export function unseen(hand: readonly Act[], now: number): { places: number[]; behind: boolean } {
+  const places = new Set<number>()
+  let behind = false
+  for (const act of hand) {
+    let end = act.at
+    if (act.kind === 'deal') {
+      const served = (act.places ?? []).map((place) => servedAt(act.at, place))
+      end = Math.max(act.at, ...served)
+    } else if (act.kind === 'gather') end += GATHER
+    else if (act.kind === 'board') end += STREET[streetOf(act.from)].done
+    else if (act.kind === 'check') end += SAID.check
+    else if (act.kind === 'fold') end += SAID.fold
+    else if (act.kind === 'bet' || act.kind === 'allin') end = contact(act).release
+    else continue
+    if (end > now) behind = true
+    if ('seat' in act && act.at > now) places.add(act.seat)
+  }
+  return { places: [...places].sort((a, b) => a - b), behind }
+}
+
 export class LiveTable {
   state: TableState = emptyTable()
   version = 0
@@ -66,6 +89,8 @@ export class LiveTable {
   /** When the last cards to be turned over began to be, and when they are down and the hand is off them. */
   private turning = Number.NEGATIVE_INFINITY
   private turned = 0
+  /** When whoever acted last has been seen to: nobody acts over the top of the player before them. */
+  private seen = 0
   /** When each seat last lets go of something: two hands cannot do three things. */
   private free = new Map<number, number>()
 
@@ -101,6 +126,7 @@ export class LiveTable {
       faces: { board: [], shown: {}, own },
     }
     this.clear = now
+    this.seen = now
     this.landed = now
     this.turning = Number.NEGATIVE_INFINITY
     this.turned = now
@@ -185,7 +211,8 @@ export class LiveTable {
         this.free.set(HERO, Math.max(this.free.get(HERO) ?? 0, until + LIFTED.down + 0.05))
       }
     }
-    return Math.max(now, this.clear, this.free.get(seat) ?? 0)
+    // The viewer's own press is answered there and then; everybody else waits for the one before.
+    return Math.max(now, this.clear, this.free.get(seat) ?? 0, seat === HERO ? 0 : this.seen)
   }
 
   /** The viewer's own two, once the viewer has been sent them. They go nowhere but this screen. */
@@ -218,7 +245,7 @@ export class LiveTable {
 
   /** `waited` when the table is waiting for them now, whatever is still being drawn in or dealt. */
   turn(now: number, seat: number, waited = false): void {
-    this.put({ at: waited ? now : Math.max(now, this.clear), kind: 'turn', seat })
+    this.put({ at: waited ? now : Math.max(now, this.clear, this.seen), kind: 'turn', seat })
   }
 
   commit(now: number, seat: number, amount: number, shove = false): void {
@@ -243,6 +270,7 @@ export class LiveTable {
     }
     const { release } = contact(act)
     this.free.set(seat, release)
+    this.seen = Math.max(this.seen, release)
     this.landed = Math.max(this.landed, release)
     this.put(act)
     if (act.kind === 'allin') this.lookAgain(release, 0.7, seat)
@@ -250,12 +278,16 @@ export class LiveTable {
   }
 
   check(now: number, seat: number): void {
-    this.put({ at: this.ready(now, seat), kind: 'check', seat })
+    const at = this.ready(now, seat)
+    this.seen = Math.max(this.seen, at + SAID.check)
+    this.put({ at, kind: 'check', seat })
   }
 
   fold(now: number, seat: number): void {
     if (this.state.hand.some((act) => act.kind === 'fold' && act.seat === seat)) return
-    this.put({ at: this.ready(now, seat), kind: 'fold', seat })
+    const at = this.ready(now, seat)
+    this.seen = Math.max(this.seen, at + SAID.fold)
+    this.put({ at, kind: 'fold', seat })
   }
 
   mood(now: number, seat: number, gesture: Extract<Act, { kind: 'mood' }>['gesture']): void {
@@ -269,7 +301,7 @@ export class LiveTable {
 
   /** The bets go to the middle, once the last of them has been let go of. */
   sweep(now: number): void {
-    const at = Math.max(now, this.landed + 0.05)
+    const at = Math.max(now, this.landed + 0.05, this.seen)
     this.clear = at + GATHER
     this.landed = this.clear
     this.put({ at, kind: 'gather' })
@@ -281,7 +313,7 @@ export class LiveTable {
     if (cards.length <= from) return
     this.state = { ...this.state, faces: { ...this.state.faces, board: [...cards] } }
     // However many come at once, a street is dealt as a street: three, then one, then one.
-    let at = Math.max(now, last ? this.landed - GATHER : this.landed)
+    let at = Math.max(now, last ? this.landed - GATHER : this.landed, this.seen)
     for (let i = from; i < cards.length; ) {
       const count = Math.min(i < 3 ? 3 - i : 1, cards.length - i)
       const { done } = STREET[streetOf(i)]
