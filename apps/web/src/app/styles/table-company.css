@@ -2,76 +2,89 @@
 /* The company: what people did, over their heads; what they said, in the panel; and the sign to the
    dressing room. Loaded last, over the plainer versions of the first two. */
 
-/* What somebody just did: the thing itself in its own enamel, and the figure beside it. */
-.river-app .seat-pin.action-pin {
-  --pin: #2b3437;
-  display: flex;
-  width: auto;
-  height: 38px;
-  align-items: center;
-  padding: 0 14px 0 3px;
+/* What somebody just did: one mark on a small enamel pin, and a figure over it only when chips went in. */
+.river-app .seat-anchor .seat-pin.action-pin {
+  --pin: #4d5757;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   border: 0;
-  border-radius: 19px;
-  animation: pin-lands 260ms cubic-bezier(0.2, 1.3, 0.4, 1);
-  background: linear-gradient(180deg, #20272a, #12171a);
-  box-shadow:
-    0 0 0 1.5px #a5844b,
-    0 0 0 2.5px rgb(12 9 4 / 70%),
-    0 8px 18px rgb(0 0 0 / 46%),
-    inset 0 1px 0 rgb(255 244 214 / 14%);
-  gap: 9px;
-}
-
-.river-app .seat-pin.action-pin svg {
-  width: 32px;
-  height: 32px;
-  flex: none;
-  padding: 5px;
   border-radius: 50%;
+  animation: pin-lands 240ms cubic-bezier(0.2, 1.3, 0.4, 1);
   background:
-    radial-gradient(circle at 38% 24%, rgb(255 246 224 / 22%), transparent 58%), var(--pin);
-  box-shadow: inset 0 0 0 1px rgb(255 244 214 / 20%);
-  color: #f6efdf;
-  stroke-width: 1.9;
+    radial-gradient(circle at 38% 22%, rgb(255 246 224 / 26%), transparent 60%), var(--pin);
+  box-shadow:
+    0 0 0 2px #d9b873,
+    0 0 0 3px rgb(12 9 4 / 70%),
+    0 6px 14px rgb(0 0 0 / 46%);
+  color: #fbf5e6;
 }
 
-.river-app .seat-pin.action-pin .action-pin-amount {
-  position: static;
+.river-app .seat-anchor .seat-pin.action-pin::after {
+  border-top-color: #d9b873;
+  border-top-width: 8px;
+  border-right-width: 5px;
+  border-left-width: 5px;
+}
+
+.river-app .seat-anchor .seat-pin.action-pin svg {
+  width: 23px;
+  height: 23px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  filter: none;
+  stroke-width: 3;
+}
+
+.river-app .seat-anchor .seat-pin.action-pin .action-pin-amount {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
   padding: 0;
   border: 0;
   background: none;
   box-shadow: none;
-  color: var(--rc-ivory);
-  font-size: 18px;
+  color: #ffe2a0;
+  font-family: var(--rc-text);
+  font-size: 21px;
   font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 700;
   line-height: 1;
-  transform: none;
+  text-shadow:
+    0 0 2px rgb(0 0 0 / 90%),
+    0 2px 5px rgb(0 0 0 / 85%);
+  transform: translateX(-50%);
+  white-space: nowrap;
 }
 
-.river-app .seat-pin.action-pin.call {
-  --pin: #2c5a78;
+.river-app .seat-anchor .seat-pin.action-pin.call {
+  --pin: #2b6390;
 }
-.river-app .seat-pin.action-pin.raise {
-  --pin: #2f7050;
-}
-.river-app .seat-pin.action-pin.check {
-  --pin: #56605f;
-}
-.river-app .seat-pin.action-pin.fold {
-  --pin: #59282f;
+.river-app .seat-anchor .seat-pin.action-pin.raise {
+  --pin: #2a7d50;
 }
 
-.river-app .seat-pin.action-pin.fold .action-pin-amount {
-  color: var(--rc-dim);
+/* Out of the hand: said in red, and then out of the way. */
+.river-app .seat-anchor .seat-pin.action-pin.fold {
+  --pin: #a52f35;
+  animation:
+    pin-lands 240ms cubic-bezier(0.2, 1.3, 0.4, 1),
+    pin-rests 400ms 1.8s ease-in-out forwards;
 }
 
-.river-app .seat-pin.action-pin.all-in {
-  --pin: #b98a34;
-  background: linear-gradient(180deg, #7d333d, #451a21);
+.river-app .seat-anchor .seat-pin.action-pin.all-in {
+  --pin: #c08a22;
 }
 
-.river-app .seat-pin.action-pin.all-in .action-pin-amount {
-  color: #f8e4b4;
+@keyframes pin-rests {
+  to {
+    opacity: 0.62;
+    transform: translate(-50%, -10px) scale(0.7);
+  }
 }
 
 @keyframes pin-lands {
@@ -433,7 +446,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .river-app .seat-pin.action-pin,
+  .river-app .seat-anchor .seat-pin.action-pin,
   .cluster-portrait.unseen,
   .dressing-sign {
     animation: none;

@@ -396,7 +396,8 @@ export function hold(
   }
 
   // The hand: on it, or still open and a little way off.
-  const on = Math.max(Math.min(1, Math.max(0, pose.hold)), smooth(carried / 0.03))
+  // Shut before it has gone three millimetres: nothing is lifted by a hand still on its way.
+  const on = Math.max(Math.min(1, Math.max(0, pose.hold)), smooth(carried / 0.009))
   const off = 1 - smooth(on / 0.6)
   const shut = smooth((on - 0.45) / 0.55)
   const { shy, round } = COMES[kind]

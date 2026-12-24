@@ -2,7 +2,6 @@
 
 import type { Card } from '@river/engine'
 import { type CSSProperties, type ReactNode, useState } from 'react'
-import { ACTION_ICON } from '@/components/room-table/icons'
 import { formatAmount, rankLabel } from '@/lib/presentation'
 import './table-pieces.css'
 
@@ -117,23 +116,6 @@ export const PIN_ICON: Record<SeatActionFlag['label'], ReactNode> = {
   'ALL IN': <path d="M12 21V9M7 13.5l5-5 5 5M6 4h12" />,
 }
 
-/** The same things as on the dial, so that one is learnt from the other. */
-const PINNED = {
-  CALL: 'call',
-  RAISE: 'raise',
-  CHECK: 'check',
-  FOLD: 'fold',
-  'ALL IN': 'allIn',
-} as const satisfies Record<SeatActionFlag['label'], keyof typeof ACTION_ICON>
-/** What is said where there is no figure to say it. */
-const SAID: Record<SeatActionFlag['label'], string> = {
-  CALL: 'Call',
-  RAISE: 'Raise',
-  CHECK: 'Check',
-  FOLD: 'Fold',
-  'ALL IN': 'All in',
-}
-
 /** How an action reads as a class name: `all-in` rather than `ALL IN`. */
 export function actionKind(flag: SeatActionFlag): string {
   return flag.label === 'ALL IN' ? 'all-in' : flag.label.toLowerCase()
@@ -167,12 +149,13 @@ export function ActionPin({
         shown === null ? flag.label : `${flag.label} ${formatAmount(shown, false, bigBlind)}`
       }
     >
-      <svg viewBox="0 0 28 28" aria-hidden="true">
-        {ACTION_ICON[PINNED[flag.label]]}
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        {PIN_ICON[flag.label]}
       </svg>
-      <b className="action-pin-amount">
-        {shown === null ? SAID[flag.label] : formatAmount(shown, true, bigBlind)}
-      </b>
+      {/* The mark says what was done. Only a figure needs lettering. */}
+      {shown === null ? null : (
+        <b className="action-pin-amount">{formatAmount(shown, true, bigBlind)}</b>
+      )}
     </div>
   )
 }

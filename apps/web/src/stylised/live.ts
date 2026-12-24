@@ -36,7 +36,9 @@ const PLACES = HERO + 1
 const LOOKED = 2.1
 const GATHER = 0.9
 /** How long a check and a fold take to be understood, before anybody may answer them. */
-const SAID = { check: 0.55, fold: 0.6 }
+const SAID = { check: 0.75, fold: 0.7 }
+/** And how long the last act of a street stands, with every bet still out, before the dealer takes it all in. */
+const STANDS = 0.7
 const BIG = 0.3
 /** The share of a stack that is pushed in with the shoulder behind it. */
 const WEIGHTY = 0.25
@@ -112,7 +114,10 @@ export class LiveTable {
     const before = [...this.state.past, ...this.state.hand]
     // The dealer's waiting is counted from the last pot, however long ago that was.
     const won = before.findLast((act) => act.kind === 'win' && act.at <= now)?.at ?? now
-    const past = before.filter((act) => act.at > won - 14 && act.at <= now && act.kind !== 'deal')
+    // Nothing from the hand before that one, once this one has been won: deals are not kept, so they would run together.
+    const over = this.state.hand.some((act) => act.kind === 'win' && act.at <= now)
+    const from = Math.max(won - 14, over ? (this.state.hand[0]?.at ?? 0) : 0)
+    const past = before.filter((act) => act.at > from && act.at <= now && act.kind !== 'deal')
     this.state = {
       past,
       // Closed by the moment it was dealt over, which stays put if the new hand turns out to start later.
@@ -301,7 +306,7 @@ export class LiveTable {
 
   /** The bets go to the middle, once the last of them has been let go of. */
   sweep(now: number): void {
-    const at = Math.max(now, this.landed + 0.05, this.seen)
+    const at = Math.max(now, this.landed + 0.05, this.seen + STANDS)
     this.clear = at + GATHER
     this.landed = this.clear
     this.put({ at, kind: 'gather' })

@@ -35,6 +35,18 @@ describe('who acts when', () => {
     expect(board?.at).toBeGreaterThan(16.5)
   })
 
+  it('lets the last act of a street stand before the bets are taken in', () => {
+    const table = new LiveTable()
+    table.begin(10, seats, stacks)
+    table.commit(16, 3, 400)
+    table.commit(16, 4, 400)
+    table.sweep(16.05)
+    const last = table.state.hand.findLast((act) => act.kind === 'bet')
+    const swept = table.state.hand.find((act) => act.kind === 'gather')
+    if (last?.kind !== 'bet' || swept === undefined) throw new Error('nothing was done')
+    expect(swept.at - contact(last).release).toBeGreaterThan(0.6)
+  })
+
   it('answers the viewer at once', () => {
     const table = new LiveTable()
     table.begin(10, [...seats, 8], [...stacks, 0, 0, 0, 10_000])

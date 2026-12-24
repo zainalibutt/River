@@ -103,7 +103,7 @@ export function RoomSeat({
       />
       {marker}
       {active && timer !== null && seat.playerId === 'bot:midas' ? (
-        <span className="seat-thinking" role="status">
+        <span className="visually-hidden" role="status">
           Thinking…
         </span>
       ) : null}
