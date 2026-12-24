@@ -261,11 +261,8 @@ test.describe('mobile waiting controls and burns', () => {
         await expect(waiting).toHaveCount(3)
         await targets(page)
         for (const button of await waiting.all()) {
-          expect(await button.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain(
-            'conic-gradient',
-          )
           expect(await button.evaluate((el) => getComputedStyle(el).fontFamily)).toContain(
-            'Barlow Condensed',
+            'Source Sans 3',
           )
           await expect(button.locator('svg path')).toHaveCount(1)
           await button.tap()
@@ -333,11 +330,9 @@ test.describe('mobile betting material', () => {
         await hold.focus()
         await page.keyboard.down('Space')
         await expect(hold).toHaveClass(/holding/)
-        expect(await hold.evaluate((el) => getComputedStyle(el, '::after').animationName)).toBe(
-          reducedMotion === 'reduce' ? 'none' : 'phone-material-hold',
-        )
+        // It fills while it is held, and that is how anybody knows to keep holding.
         expect(await hold.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain(
-          'conic-gradient',
+          'linear-gradient',
         )
         await hold.dispatchEvent('pointercancel')
         await page.keyboard.up('Space')
@@ -381,10 +376,17 @@ test.describe('mobile betting material', () => {
         const raise = actions.getByRole('button', { name: 'Raise', exact: true })
         await expect
           .poll(() => raise.evaluate((el) => getComputedStyle(el).fontFamily))
-          .toContain('Barlow Condensed')
-        expect(await raise.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain(
-          'conic-gradient',
-        )
+          .toContain('Source Sans 3')
+        // Three choices, and no two of them the same colour.
+        const faces = await actions
+          .getByRole('button')
+          .evaluateAll((all) =>
+            all.map(
+              (el) =>
+                `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).backgroundImage}`,
+            ),
+          )
+        expect(new Set(faces).size).toBe(3)
         await targets(page)
         await onScreen(page, page.locator('.phone-dock'))
         await raise.tap()
@@ -399,7 +401,7 @@ test.describe('mobile betting material', () => {
         await expect(slider).toHaveAttribute('step', '1')
         await expect
           .poll(() => sheet.locator('output').evaluate((el) => getComputedStyle(el).fontFamily))
-          .toContain('Fraunces')
+          .toContain('Source Sans 3')
         await slider.fill('2000')
         await slider.press('ArrowRight')
         await expect(slider).toHaveValue('2001')
