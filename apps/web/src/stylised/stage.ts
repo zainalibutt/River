@@ -380,13 +380,13 @@ export function contact(act: Act): { grip: number; release: number } {
 /** When the cards on the table are drawn in after a hand, or null while nobody has won it. */
 export function drawnInAt(hand: readonly Act[]): number | null {
   const deal = hand.findLast((act) => act.kind === 'deal')
-  const wins = hand.filter(
-    (act) => act.kind === 'win' && act.at >= (deal?.at ?? Number.NEGATIVE_INFINITY),
-  )
+  const dealt = deal?.at ?? Number.NEGATIVE_INFINITY
+  const wins = hand.filter((act) => act.kind === 'win' && act.at >= dealt)
   const first = wins[0]
   if (first === undefined) return null
   // Not before the pot is where it is going; and if cards were shown, not before they have been read.
-  const read = hand.some((act) => act.kind === 'reveal' && act.at <= first.at) ? 2.6 : 1.5
+  const shown = (act: Act) => act.kind === 'reveal' && act.at >= dealt && act.at <= first.at
+  const read = hand.some(shown) ? 2.6 : 1.5
   return Math.max(first.at + read, ...wins.map((act) => contact(act).release + 0.25))
 }
 
