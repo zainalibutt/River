@@ -277,7 +277,7 @@ export class LiveTable {
     this.put({ at: waited ? now : Math.max(now, this.clear, this.seen), kind: 'turn', seat })
   }
 
-  commit(now: number, seat: number, amount: number, shove = false): void {
+  commit(now: number, seat: number, amount: number, shove = false, known = true): void {
     const put = this.state.hand.reduce(
       (total, act) =>
         (act.kind === 'bet' || act.kind === 'allin') && act.seat === seat
@@ -289,7 +289,8 @@ export class LiveTable {
     const paid = Math.min(amount, behind)
     if (paid <= 0) return
     // The game calls it all in only when somebody raises. A call for the last chip is one as well.
-    const last = shove || paid === behind
+    // Only where it is known what they have: of somebody who has just sat down it may not be yet.
+    const last = shove || (known && paid === behind)
     const posts = this.posting(now, seat)
     const act = {
       at: posts ?? this.ready(now, seat),

@@ -135,14 +135,12 @@ describe('the wardrobe', () => {
     }
     for (let n = 0; n < 400; n++) {
       const worn = anybody(luck)
-      for (const upright of [false, true]) {
-        const on = [...pieces(worn, upright)]
-        for (const kind of ['cut:', 'outfit:'])
-          expect(on.filter((piece) => piece.startsWith(kind))).toHaveLength(1)
-        // A gown brings its own arms; without one there is a pair of hands.
-        expect(on.includes('hands')).toBe(worn.outfit !== 'gown')
-        expect(on.includes('legs')).toBe(worn.outfit !== 'gown' || !upright)
-      }
+      const on = [...pieces(worn)]
+      for (const kind of ['cut:', 'outfit:'])
+        expect(on.filter((piece) => piece.startsWith(kind))).toHaveLength(1)
+      // A gown brings its own arms and a skirt; without one there is a pair of hands, and trousers.
+      expect(on.includes('hands')).toBe(worn.outfit !== 'gown')
+      expect(on.includes('legs')).toBe(worn.outfit !== 'gown')
       expect(readLook(JSON.parse(JSON.stringify(worn)))).toEqual(worn)
     }
   })

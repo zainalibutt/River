@@ -9,7 +9,11 @@ export const TALLEST = 20
 /** How many small ones make a big one. */
 export const CHANGE_FOR = 10
 /** At most this many big ones would stand for every chip at the table. */
-const MOST = 80
+const MOST = 40
+/** The values a small one may have, up from one: 1, 2, 5, 10, 20, 50 and so on. */
+const STEPS = [2, 2.5, 2] as const
+/** A stack of up to this many small ones is all small ones; and the most that the chips over that ever add. */
+const [PLAIN, DEEP] = [24, 50] as const
 
 export interface Worth {
   small: number
@@ -21,7 +25,7 @@ export interface Worth {
  */
 export function worthAt(inPlay: number): Worth {
   let small = 1
-  for (let step = 5; small * CHANGE_FOR * MOST < inPlay; step = step === 5 ? 2 : 5) small *= step
+  for (let i = 0; small * CHANGE_FOR * MOST < inPlay; i++) small *= STEPS[i % 3] ?? 2
   return { small, big: small * CHANGE_FOR }
 }
 
@@ -35,23 +39,20 @@ export const kindOf = (value: number, { big, small }: Worth): keyof typeof CHIPS
   value === big ? 'big' : value === small ? 'small' : 'odd'
 
 /**
- * An amount as the chips somebody would really have in front of them: big ones, change for up to a third of
- * those, so that a stack looks played with, and a single odd chip for exactly whatever is left over. What is drawn
- * is always worth what is owed, whatever the amount.
+ * An amount as the chips somebody would really have in front of them, so that who has more can be seen
+ * across the table. A short stack is a few small ones and nothing else. A deeper one is taller, and
+ * changes some up for big ones; the deepest is a wall of them. A single odd chip is for exactly whatever
+ * is left over. What is drawn is always worth what is owed, whatever the amount.
  */
 export function handful(amount: number, inPlay = amount): Column[] {
   const whole = Math.max(0, Math.floor(amount))
   const { big, small } = worthAt(Math.max(whole, inPlay))
-  let bigs = Math.floor(whole / big)
-  let smalls = Math.floor((whole - bigs * big) / small)
-  const odd = whole - bigs * big - smalls * small
-  // Somebody with the whole table's money looks it.
-  const want = 24 + 50 * (whole / Math.max(1, whole, inPlay))
-  for (let spare = Math.floor(bigs / 3); spare > 0; spare--) {
-    if (bigs + smalls + CHANGE_FOR - 1 > want) break
-    bigs--
-    smalls += CHANGE_FOR
-  }
+  const all = Math.floor(whole / small)
+  const odd = whole - all * small
+  const over = Math.max(0, all - PLAIN)
+  const shows = PLAIN + DEEP * (1 - Math.exp(-over / 130))
+  const bigs = Math.min(Math.floor(all / CHANGE_FOR), Math.ceil(Math.max(0, all - shows) / (CHANGE_FOR - 1))) // biome-ignore format: one sum
+  const smalls = all - bigs * CHANGE_FOR
   const columns: Column[] = []
   for (const [value, count] of [[big, bigs], [small, smalls]] as const) // biome-ignore format: a pair
     for (let left = count; left > 0; left -= TALLEST)

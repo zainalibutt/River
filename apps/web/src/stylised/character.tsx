@@ -18,6 +18,7 @@ import { overHead } from './heads'
 import { hold, holding, LIES } from './held'
 import { partFingers } from './held-hand'
 import { houseSurface, isHouse, shimmer } from './house'
+import { overLap } from './lap'
 import { FACE, FACE_LIGHT, LAMP } from './light'
 import { type Beat, dry, type Look, type Manner, type Pose, poseAt, type Stand } from './motion'
 import {
@@ -32,7 +33,7 @@ import {
   settle,
 } from './props'
 import { applyPose, brace, createRig, FELT, type Push, palmOf, RAIL } from './rig'
-import { dress, shown, type Wardrobe } from './wardrobe'
+import { dress, GOWNS, inFile, shown, type Wardrobe } from './wardrobe'
 
 /** The numbers on a body that can be dressed. */
 const DRESSED = 'uv1'
@@ -371,7 +372,18 @@ export function Character({
     if (worn === undefined) return
     if (!upright) {
       dress(body, worn)
-      return
+      const cloth = GOWNS.includes(inFile(body, worn).outfit)
+        ? overLap(body, rig.seat, worn, castSurface())
+        : null
+      if (cloth === null) return
+      cloth.castShadow = true
+      cloth.receiveShadow = true
+      cloth.frustumCulled = false
+      rig.root.add(cloth)
+      return () => {
+        cloth.removeFromParent()
+        cloth.geometry.dispose()
+      }
     }
     const hip = rig.seat
     dress(body, worn, hip.y + HEM)

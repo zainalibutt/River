@@ -189,8 +189,8 @@ export const shown = (worn: Wardrobe) => ({
 /** The cuts with trousers of their own. */
 const CUT_LEGS: readonly string[] = ['luggage', 'commuter', 'dining', 'chairman', 'lastword']
 
-/** The pieces that are on, by the names the file gives them. On their feet, nobody's legs show in a gown. */
-export function pieces(worn: Wardrobe, upright = false): Set<string> {
+/** The pieces that are on, by the names the file gives them. Nobody's trousers show in a gown. */
+export function pieces(worn: Wardrobe): Set<string> {
   const { ears, pin, pocket } = shown(worn)
   const on = new Set([`cut:${worn.cut}`, `outfit:${worn.outfit}`])
   // Dark glasses are the round frames with something in them.
@@ -199,7 +199,7 @@ export function pieces(worn: Wardrobe, upright = false): Set<string> {
   // A gown has its own arms, bare to the fingertips; everything else has hands in its sleeves.
   const gown = GOWNS.includes(worn.outfit)
   if (!gown) on.add('hands')
-  if (!gown || !upright) on.add(CUT_LEGS.includes(worn.outfit) ? `legs:${worn.outfit}` : 'legs')
+  if (!gown) on.add(CUT_LEGS.includes(worn.outfit) ? `legs:${worn.outfit}` : 'legs')
   if (worn.wrist === 'plain') on.add('wrist:plain')
   if (pocket !== 'none') on.add(`pin:${pocket}`)
   if (worn.cut !== 'scarf') on.add(`pin:${pin}`)
@@ -259,7 +259,7 @@ export function dress(
   takeOff(body)
   const worn = inFile(body, asked)
   const by = tints(worn)
-  const on = pieces(worn, above > 0)
+  const on = pieces(worn)
   let named: Record<string, number> = {}
   const numbered: THREE.SkinnedMesh[] = []
   body.traverse((node) => {

@@ -93,7 +93,9 @@ export class TableFeed {
       this.moment = moment.serial
       for (const { seat, amount, path } of moment.commits) {
         const at = place(seat)
-        if (at !== null) live.commit(now, at, amount, path === 'shove')
+        if (at === null) continue
+        const known = news.stacks.some((one) => one.seat === seat)
+        live.commit(now, at, amount, path === 'shove', known)
       }
       if (moment.sweep) {
         live.sweep(now)

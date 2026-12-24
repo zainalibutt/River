@@ -129,4 +129,21 @@ describe('the two chips', () => {
     }
     expect(CHIPS.small.wide).toBeLessThan(0.75 * CHIPS.big.wide)
   })
+
+  it('show who has more: a deeper stack is a bigger one, and a short one has no big chips', () => {
+    for (const inPlay of [250_000, 900_000, 1_700_000]) {
+      const room = (share: number) =>
+        handful(inPlay * share, inPlay).reduce(
+          (sum, { value, count }) =>
+            sum + count * (kindOf(value, worthAt(inPlay)) === 'big' ? 2.2 : 1),
+          0,
+        )
+      const sizes = [0.02, 0.05, 0.11, 0.22, 0.45, 0.9].map(room)
+      for (const [i, size] of sizes.entries())
+        if (i > 0) expect(size, `${inPlay} ${i}`).toBeGreaterThan(1.12 * (sizes[i - 1] ?? 0))
+      expect(
+        handful(inPlay * 0.02, inPlay).some(({ value }) => value === worthAt(inPlay).big),
+      ).toBe(false)
+    }
+  })
 })

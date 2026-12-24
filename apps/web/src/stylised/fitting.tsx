@@ -604,6 +604,9 @@ export function Fitting({
           shadows="percentage"
           dpr={[1, 1.5]}
           gl={{ antialias: true, powerPreference: 'high-performance', ...PRINTED }}
+          onCreated={(state) => {
+            if (process.env.NODE_ENV !== 'production') Object.assign(window, { riverScene: state })
+          }}
         >
           <Suspense fallback={null}>
             <FittingRoom

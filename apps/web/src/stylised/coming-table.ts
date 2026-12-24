@@ -84,7 +84,7 @@ export function useCompany(
     if (watched && came.length + went.length > 0)
       setTold([
         ...told.filter((one) => one.at > at - OVER * 2),
-        ...went.map((place) => ({ place, at, kind: 'out' as const })),
+        ...went.map((place) => ({ place, at: leavesAt(state.hand, at), kind: 'out' as const })),
         ...came.map((place) => ({
           place,
           at: bodies.has(place) ? at : LATER,
@@ -134,6 +134,22 @@ export function useCompany(
     [occupied, watched, made, going, fading],
   )
   return { walks, present, fading, state: shown, onBody }
+}
+
+/** Nobody walks out on a pot that has still to be won: they see it pushed first, and take a moment. */
+export function leavesAt(hand: readonly Act[], now: number): number {
+  const won = hand.findLast((act) => act.kind === 'win')
+  return won === undefined ? now : Math.max(now, won.at + 1.4)
+}
+
+/** When somebody is on their feet, from their own comings and goings. */
+export function standsOf(own: readonly Walk[]): readonly Stand[] {
+  return own.map(({ way, sets, done }) => {
+    if (way.kind === 'in') return { up: always, down: done }
+    // Gone for good, unless they come back to the same chair and sit down in it.
+    const back = own.find((walk) => walk.way.kind === 'in' && walk.done > done)
+    return { up: sets - RISES, down: back?.done ?? Number.POSITIVE_INFINITY }
+  })
 }
 
 const metresTo = (place: number) => (SEATS[place] === undefined ? 99 : wayOf(place, 'in').metres)
@@ -191,11 +207,7 @@ export function useManners(
           return { ...beat, keys: cutShort(GESTURES.peek, (next - beat.at) * tempo(place)) }
         }),
       acts: own.length === 0 ? acts : theirs(acts, walks, place),
-      stands: own.map(({ way, sets, done }) =>
-        way.kind === 'in'
-          ? { up: always, down: done }
-          : { up: sets - RISES, down: Number.POSITIVE_INFINITY },
-      ),
+      stands: standsOf(own),
       greets: near
         .map((walk) => walk.done + 0.35 + 0.25 * (walk.place > place ? 1 : 0))
         .filter((at) => !acts.some((act) => 'seat' in act && act.seat === place && act.at > at - 2.5 && act.at <= at)) // biome-ignore format: one question

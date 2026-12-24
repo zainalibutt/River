@@ -39,11 +39,16 @@ const CUTS: Partial<Record<Wardrobe['outfit'], Cut>> = {
 }
 /** Where the seated cut is taken off, from the hip joint. What hangs is fastened a little above it. */
 export const HEM = 0.045
-const TOP = 0.085
+export const TOP = 0.085
 
 const ROUND = 48
 /** How far out from the middle the body comes in each direction, between two heights over the hips. */
-function girth(body: THREE.Object3D, hip: THREE.Vector3Like, from: number, to: number): number[] {
+export function girth(
+  body: THREE.Object3D,
+  hip: THREE.Vector3Like,
+  from: number,
+  to: number,
+): number[] {
   const found = new Array<number>(ROUND).fill(0)
   const at = new THREE.Vector3()
   body.traverse((node) => {
