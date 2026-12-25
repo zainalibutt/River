@@ -167,7 +167,7 @@ function Plates({
 
 /** The four corners of where the five cards lie, dealt or not, and the name of the train under them. */
 const BOARD_ENDS = [-1, 1].flatMap((side) =>
-  [-0.07, 0.125].map((z) => [side * (2 * BOARD_PITCH + 0.05), 0.02 + z] as const),
+  [-0.07, 0.185].map((z) => [side * (2 * BOARD_PITCH + 0.05), 0.02 + z] as const),
 )
 
 /** Keeps a room nobody can see going, a few times a second: the hand is played on, and can be heard. */

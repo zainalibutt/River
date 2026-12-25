@@ -107,7 +107,11 @@ export function TableCluster({
       {readout === null || hero?.folded ? null : <p className="cluster-readout">{readout.full}</p>}
       {hero === undefined ? null : (
         <div className="cluster-you">
-          <Portrait name={hero.name} busy={view.phase === 'hand'} />
+          {/* An all-in is over for the server well before the table has told it: your cards are still there. */}
+          <Portrait
+            name={hero.name}
+            busy={view.phase === 'hand' || (hero.hasHole && dealt) || visibleBoard.length > 0}
+          />
           <span className="cluster-name">{hero.name}</span>
           <p className="cluster-chips">
             {compact ? <i aria-hidden="true" /> : null}
