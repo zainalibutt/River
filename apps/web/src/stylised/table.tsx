@@ -44,6 +44,7 @@ import {
 } from './stage'
 import { Memory } from './told'
 import { type Mood, Train } from './train'
+import { deadMans, omenAt } from './tunnel'
 import { Tunnel } from './tunnel-shown'
 import { warmthOf } from './turn-light'
 import { onWear, PLAIN, wardrobe } from './wardrobe'
@@ -135,7 +136,12 @@ function Player({
     leaving,
   }
   if (place !== HERO) {
-    const usual = <Character id={seat.id} {...about} drinkAt={seat.drink} />
+    // Somebody new may have to be fetched, and nobody else at the table waits for them.
+    const usual = (
+      <Suspense fallback={null}>
+        <Character id={seat.id} {...about} drinkAt={seat.drink} />
+      </Suspense>
+    )
     if (theirs === undefined) return usual
     // Until they can be drawn as themselves, whoever usually has the chair keeps it.
     return (
@@ -267,6 +273,17 @@ export const NightTable = memo(function NightTable({
     watched && still,
   )
   const say = useCallback((place: number) => void onSeated?.(place), [onSeated])
+  // Only what the whole table has been shown brings it on, and only once it has been.
+  const [omen, setOmen] = useState<number | null>(null)
+  useEffect(() => {
+    const shown = state.hand.find(
+      (act) => act.kind === 'reveal' && deadMans(state.faces.shown[act.seat] ?? []),
+    )
+    // After the pot has gone, when the viewer is back in their own chair to see it.
+    const won = state.hand.find((act) => act.kind === 'win')
+    const at = shown === undefined || won === undefined ? null : omenAt(won.at)
+    if (at !== null && at > clock.current.now) setOmen(at)
+  }, [state.hand, state.faces, clock])
   const calm = useMemo(() => deciding([...state.past, ...state.hand]), [state.past, state.hand])
   const acts = useMemo(() => [...state.past, ...state.hand], [state.past, state.hand])
   /** How far each chair has been pushed back by somebody getting out of it. */
@@ -302,7 +319,7 @@ export const NightTable = memo(function NightTable({
         />
       </group>
       <Cat acts={acts} now={clock} passing={secret === null ? null : secret + SEEN_AFTER} />
-      <Tunnel clock={clock} mood={mood} calm={calm} called={tunnel} quiet={secret} />
+      <Tunnel clock={clock} mood={mood} calm={calm} called={tunnel ?? omen} quiet={secret} />
       <Secret clock={clock} mood={mood} start={secret} calm={calm} onCall={setSecret} />
       <TableManners clock={clock} acts={acts} places={present}>
         {present.map((place) =>

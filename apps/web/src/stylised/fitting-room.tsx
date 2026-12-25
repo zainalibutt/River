@@ -18,6 +18,7 @@ import { ready } from './fitting-ready'
 import { FACE, LAMP } from './light'
 import type { Look as Glance, Manner, Pose, Stand } from './motion'
 import { carpetTexture, countryMaterial, haloTexture, woodTexture } from './surfaces'
+import { Visitor } from './visitor'
 import { BUILDS, GOWNS, JACKETS, type Wardrobe } from './wardrobe'
 
 /**
@@ -223,7 +224,7 @@ const BULBS: THREE.Vector3[] = LEAVES.flatMap(({ x, z, turn, w }, i) => {
 })
 
 /** The three leaves of the glass. None of them shows another, or each would draw the room again in each. */
-function useGlass() {
+function useGlass(visitor: RefObject<((seen: boolean) => void) | null>) {
   const glass = useMemo(
     () =>
       LEAVES.map(({ x, z, turn, w }) => {
@@ -244,10 +245,12 @@ function useGlass() {
     for (const leaf of glass) {
       const show = leaf.onBeforeRender
       leaf.onBeforeRender = (...given) => {
+        visitor.current?.(true)
         const others = glass.filter((other) => other !== leaf && other.visible)
         for (const other of others) other.visible = false
         show.apply(leaf, given)
         for (const other of others) other.visible = true
+        visitor.current?.(false)
       }
     }
     return () => {
@@ -256,7 +259,7 @@ function useGlass() {
         leaf.geometry.dispose()
       }
     }
-  }, [glass])
+  }, [glass, visitor])
   return glass
 }
 
@@ -469,7 +472,9 @@ export function FittingRoom({
     },
     [made],
   )
-  const glass = useGlass()
+  /** Brings whoever is only in the glass into the room for as long as the glass is drawn. */
+  const visitor = useRef<((seen: boolean) => void) | null>(null)
+  const glass = useGlass(visitor)
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const figure = useRef<THREE.Group>(null)
   const seen = useRef({ at: SHOTS.whole.at.clone(), aim: SHOTS.whole.aim.clone(), fov: 30, turn: turn.current, round: 0, back: false }) // biome-ignore format: one thing
@@ -519,6 +524,7 @@ export function FittingRoom({
   }, -1)
   return (
     <>
+      <Visitor clock={clock} shows={visitor} />
       <Opening glass={glass} onReady={onReady} />
       <color attach="background" args={['#0b0708']} />
       <Environment frames={1} resolution={128}>

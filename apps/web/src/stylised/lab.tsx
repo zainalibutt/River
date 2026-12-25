@@ -188,6 +188,11 @@ const DEMO: TableState = {
   pot: 0,
   faces: { board: DEMO_BOARD, shown: DEMO_SHOWN, own: DEMO_OWN },
 }
+/** ?dead=1 : the same, but the first hand shown is the one the stranger comes for. */
+const DEAD: TableState = {
+  ...DEMO,
+  faces: { ...DEMO.faces, shown: { ...DEMO.faces.shown, 3: ['As', '8s'] } },
+}
 
 /** Hands nobody wrote: the engine plays, and the scene is told as it happens. */
 function EngineRoom({
@@ -386,7 +391,7 @@ export function StylisedLab() {
             />
           ) : (
             <NightTable
-              state={DEMO}
+              state={query.get('dead') === '1' ? DEAD : DEMO}
               clock={clock}
               mood={MOOD}
               secret={secret}

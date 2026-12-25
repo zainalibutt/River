@@ -93,7 +93,7 @@ const PRINT_FRAGMENT = /* glsl */ `
   }`
 
 /** What the dead are drawn in: the dark, with cold light along every edge of them. */
-function spirit(): THREE.MeshLambertMaterial {
+export function spirit(): THREE.MeshLambertMaterial {
   const made = new THREE.MeshLambertMaterial({ color: '#02060a', flatShading: false })
   made.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -109,7 +109,7 @@ function spirit(): THREE.MeshLambertMaterial {
 }
 
 /** Somebody in a long coat and a tall hat, with nothing of a face but where the eyes would be. */
-function strangerOf(dark: THREE.Material) {
+export function strangerOf(dark: THREE.Material) {
   const lathe = (points: readonly (readonly [number, number])[], round: number) =>
     new THREE.LatheGeometry(
       points.map(([x, y]) => new THREE.Vector2(x, y)),
@@ -142,7 +142,7 @@ function strangerOf(dark: THREE.Material) {
   root.visible = false
   return {
     root,
-    pose({ stranger, hat: lifted, since }: Under) {
+    pose({ stranger, hat: lifted, since }: Pick<Under, 'stranger' | 'hat' | 'since'>) {
       // He comes up out of the dark behind the chair, and leans in.
       root.position.set(
         HERO_AT.x + 0.44,

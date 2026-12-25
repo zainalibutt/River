@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { clearOfHalts, HALF_LONG, printAt, TUNNEL, tunnelAt, tunnelsBegin } from './tunnel'
+import {
+  clearOfHalts,
+  deadMans,
+  HALF_LONG,
+  omenAt,
+  printAt,
+  TUNNEL,
+  tunnelAt,
+  tunnelFrom,
+  tunnelsBegin,
+  visitAt,
+} from './tunnel'
 
 const [first = 0, second = 0] = tunnelsBegin(2)
 
@@ -65,5 +76,33 @@ describe('the tunnel', () => {
   it('can be had at any time by a bench', () => {
     expect(tunnelAt(20, 18)?.since).toBe(2)
     expect(printAt(18 + TUNNEL, 18)).toBe(1)
+  })
+})
+
+describe('the stranger', () => {
+  it('comes for an ace and an eight, and for nothing else', () => {
+    expect(deadMans(['As', '8c'])).toBe(true)
+    expect(deadMans(['8h', 'Ad'])).toBe(true)
+    for (const hand of [['As', 'Ac'], ['8s', '8c'], ['As', 'Kc'], ['As'], []])
+      expect(deadMans(hand)).toBe(false)
+  })
+  it('never brings a tunnel on top of one of the line’s own', () => {
+    for (let at = 0; at < 1500; at += 1) {
+      const t = omenAt(at)
+      if (t === null) continue
+      expect(t).toBeGreaterThan(at)
+      for (let s = 0; s < 17; s++) expect(tunnelFrom(t + s)).toBeNull()
+    }
+  })
+  it('is in the dressing room’s glass now and then, and comes and goes without a jump', () => {
+    let [last, seen] = [0, 0]
+    for (let t = 0; t < 180; t += 1 / 30) {
+      const much = visitAt(t)?.stranger ?? 0
+      expect(Math.abs(much - last)).toBeLessThan(0.05)
+      if (much > 0.9) seen += 1 / 30
+      last = much
+    }
+    expect(seen).toBeGreaterThan(8)
+    expect(seen).toBeLessThan(40)
   })
 })

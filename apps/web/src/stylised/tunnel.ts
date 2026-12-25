@@ -96,3 +96,30 @@ export const clearOfHalts = (t: number): boolean =>
 /** The first few of them, for the tests and the bench. */
 export const tunnelsBegin = (many: number): number[] =>
   Array.from({ length: many }, (_, n) => FIRST + n * EVERY)
+
+/** When somebody first turns up in the dressing room's glass, how often after that, and for how long. */
+const [CALLS, AGAIN, STANDS] = [16, 55, 8.5]
+/** Whoever is in the dressing room's glass and not in the room: how much of them, and how far the hat is lifted. */
+export function visitAt(t: number): { since: number; stranger: number; hat: number } | null {
+  if (t < CALLS) return null
+  const since = (t - CALLS) % AGAIN
+  if (since >= STANDS) return null
+  return {
+    since,
+    stranger: ease(since / 1.8) * (1 - ease((since - STANDS + 1.4) / 1.4)),
+    hat: ease((since - 3.4) / 0.7) * (1 - ease((since - 5.4) / 0.8)),
+  }
+}
+
+/** An ace and an eight: the hand somebody was once shot over, and the one thing the stranger comes for. */
+export const deadMans = (hand: readonly string[]): boolean =>
+  hand.length === 2 && ['A', '8'].every((rank) => hand.some((card) => card.startsWith(rank)))
+
+/** How long after such a hand is turned up the train goes under. */
+const HEEDED = 3.4
+/** When a tunnel comes for a hand shown at `at`, or null if the line has one of its own about then. */
+export function omenAt(at: number): number | null {
+  const t = at + HEEDED
+  const free = [-FADES, 0, TUNNEL].every((by) => tunnelFrom(t + by) === null)
+  return free && clearOfHalts(t) ? t : null
+}
