@@ -215,7 +215,6 @@ const RECONNECT_CEILING_MS = 10_000
 /** How long the table takes to come up from black when it first appears. */
 /** The longest your turn waits for the room to catch up. */
 /** Where the pot's figure is kept among the plates that the room puts in place. */
-const POT_LABEL = 'pot'
 const TURN_WAITS_MS = 4_000
 /** How long the room has to say that it has not shown something yet. */
 const ROOM_ANSWERS_MS = 180
@@ -576,6 +575,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   const nameRef = useRef('Guest')
   const seatRefs = useRef(new Map<string, HTMLElement>())
   const reconnectRef = useRef<number | null>(null)
+  const connectRef = useRef<(() => void) | null>(null)
   const inviteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(
@@ -999,8 +999,10 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
         }
       }
     }
+    connectRef.current = () => reconnect(0)
     void connect()
     return () => {
+      connectRef.current = null
       disposed = true
       if (reconnectRef.current !== null) window.clearTimeout(reconnectRef.current)
       unsubscribeAuth?.()
@@ -1518,6 +1520,14 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
       timers.clear()
     }
   }, [])
+  /** Back to the table by hand. If this tab's line was cut, for one, it is put through again first. */
+  const rejoin = () => {
+    kickRef.current = null
+    setKick(null)
+    if (socketRef.current?.open)
+      socketRef.current.enter(roomId, nameRef.current, joinCode || undefined)
+    else connectRef.current?.()
+  }
   const stoodUp = useRef(false)
   const lastSitAt = useRef(0)
   useEffect(() => {
@@ -1702,11 +1712,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 remainingMs={turnRemaining}
                 budgetMs={view.turnBudgetMs}
                 turnKey={`${view.handNumber}:${view.street}:${view.currentActor?.playerId ?? ''}:${view.turnDeadlineMs ?? ''}`}
-                onRejoin={() => {
-                  kickRef.current = null
-                  setKick(null)
-                  socketRef.current?.enter(roomId, nameRef.current, joinCode || undefined)
-                }}
+                onRejoin={rejoin}
                 bigBlind={bigBlind}
               />
             </>
@@ -2361,6 +2367,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 activeGraphicsMode === 'two' ? presentation.boardShown : (felt?.board ?? null)
               }
               showing={heroShowing}
+              pot={activeGraphicsMode === 'three' ? shownView.pot : 0}
               bigBlind={bigBlind}
             />
             {/* `populated` is what paints the glass, so it has to follow the
@@ -2378,19 +2385,6 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 </div>
               )
             })()}
-            {activeGraphicsMode === 'three' && shownView.pot > 0 ? (
-              <p
-                className="pot-label"
-                role="status"
-                aria-label={`Pot ${formatAmount(shownView.pot, false, bigBlind)}`}
-                ref={(element) => {
-                  if (element === null) seatRefs.current.delete(POT_LABEL)
-                  else seatRefs.current.set(POT_LABEL, element)
-                }}
-              >
-                Pot <RollingAmount value={shownView.pot} abbreviated={false} bigBlind={bigBlind} />
-              </p>
-            ) : null}
             {/* The 2D table draws its own placards; the ring of pins is the 3D room's. */}
             <div
               hidden={activeGraphicsMode === 'two'}
@@ -2498,11 +2492,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
               remainingMs={turnRemaining}
               budgetMs={view.turnBudgetMs}
               turnKey={`${view.handNumber}:${view.street}:${view.currentActor?.playerId ?? ''}:${view.turnDeadlineMs ?? ''}`}
-              onRejoin={() => {
-                kickRef.current = null
-                setKick(null)
-                socketRef.current?.enter(roomId, nameRef.current, joinCode || undefined)
-              }}
+              onRejoin={rejoin}
               bigBlind={bigBlind}
             />
             {upgradeState !== 'idle' ? (

@@ -120,6 +120,11 @@ export class RiverSocket {
     })
   }
 
+  /** Whether anything can be sent now. A session taken over by another tab has had its line cut. */
+  get open(): boolean {
+    return this.socket !== null && this.socket.readyState === WebSocket.OPEN
+  }
+
   /**
    * Hand the server the token the auth client has just refreshed, so the
    * connection outlives the one it signed in with. Without it the server
