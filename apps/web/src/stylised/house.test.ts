@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { describe, expect, it } from 'vitest'
 import { CAST_IDS, HOUSE_IDS, STYLISED_CAST } from './cast'
 import { hold, holding, lipsOf } from './held'
-import { HOUSE_LIGHT, houseOf, rareIn } from './house'
+import { HOUSE_LIGHT, houseOf, newcomer, rareIn } from './house'
 import { FACE_LIGHT } from './light'
 import { GESTURES, poseAt } from './motion'
 import { HOLD } from './props'
@@ -71,5 +71,17 @@ describe('the two players of the house', () => {
       const { lip, rim } = HOLD[drink]
       expect(Math.hypot(Math.hypot(lips.x, lips.z) - lip, lips.y - rim), id).toBeLessThan(0.012)
     }
+  })
+})
+
+describe('whoever takes a chair that has been left', () => {
+  it('is somebody else, and nobody who is at the table', () => {
+    const here = CAST_IDS.slice(0, 9)
+    for (let turn = 0; turn < 40; turn++) {
+      const id = newcomer(CAST_IDS, here, here[2], turn)
+      expect(id).not.toBeNull()
+      expect(here).not.toContain(id)
+    }
+    expect(newcomer(CAST_IDS, CAST_IDS, 'sato', 3)).toBeNull()
   })
 })

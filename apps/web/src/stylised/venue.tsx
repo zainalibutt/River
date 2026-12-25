@@ -17,14 +17,14 @@ import type { HoleSeat, SeatChips } from '@/components/river-venue-scene'
 import type { AnimationCue } from '@/lib/animation'
 import type { ChipMoment } from '@/lib/chip-flow'
 import { ArrivalShot, firstArrival } from './arriving'
-import { HOUSE_IDS } from './cast'
+import { HOUSE_IDS, type StylisedId } from './cast'
 import { type Clock, fetchCast } from './character'
 import { boardUp } from './dealing'
 import { Dressing } from './dressing'
 import { TableFeed } from './feed'
 import { Frames } from './frames'
 import { heads } from './heads'
-import { type HouseId, houseOf, rareIn, spin } from './house'
+import { houseOf, newcomer, rareIn, spin } from './house'
 import { Filming, type View } from './lens'
 import { PRINTED } from './light'
 import { acting, placeOf, unseen } from './live'
@@ -33,7 +33,7 @@ import { Warming } from './loading-room'
 import { CONDUCTOR } from './pieces'
 import { FELT } from './rig'
 import { Soundtrack } from './soundtrack'
-import { arrange, BOARD_PITCH, companyOf, HERO, HERO_AT, SEATS } from './stage'
+import { arrange, companyOf, HERO, HERO_AT, SEATS } from './stage'
 import { NightTable } from './table'
 import type { Mood } from './train'
 import { useTrainParts } from './train-outside'
@@ -114,20 +114,6 @@ function Plates({
   // written over a head is in the same picture as the head.
   useFrame(({ size }) => {
     camera.updateMatrixWorld()
-    const pot = seatRefs.current.get('pot')
-    if (pot !== undefined) {
-      // Under the lowest corner that the five cards have in the picture, so that it is never on them.
-      let [low, across, seen] = [1, 0, true]
-      for (const [x, z] of BOARD_ENDS) {
-        point.set(x, FELT, z).project(camera)
-        low = Math.min(low, point.y)
-        across += point.x / BOARD_ENDS.length
-        seen &&= point.z < 1
-      }
-      pot.style.visibility = seen && Math.abs(across) < 0.95 ? 'visible' : 'hidden'
-      pot.style.setProperty('--seat-x', `${(across + 1) * 50}%`)
-      pot.style.setProperty('--seat-y', `calc(${(1 - low) * 50}% + 10px)`)
-    }
     seatIds.forEach((id, seat) => {
       const element = seatRefs.current.get(id)
       if (element === undefined) return
@@ -164,11 +150,6 @@ function Plates({
   }, 0.5)
   return null
 }
-
-/** The four corners of where the five cards lie, dealt or not, and the name of the train under them. */
-const BOARD_ENDS = [-1, 1].flatMap((side) =>
-  [-0.07, 0.185].map((z) => [side * (2 * BOARD_PITCH + 0.05), 0.02 + z] as const),
-)
 
 /** Keeps a room nobody can see going, a few times a second: the hand is played on, and can be heard. */
 function Ticking() {
@@ -425,20 +406,35 @@ export const NightTrainVenue = memo(function NightTrainVenue(props: Props) {
   const room = props.room ?? ''
   const hero = props.heroSeat ?? null
   // Whoever has left is who they were until somebody else sits down: they have still to walk out.
-  const known = useRef<{ room: string; seats: Map<number, HouseId | null> }>({
+  const known = useRef<{
+    room: string
+    seats: Map<number, { playerId: string; id: StylisedId | null }>
+    come: number
+  }>({
     room,
     seats: new Map(),
+    come: 0,
   })
-  if (known.current.room !== room) known.current = { room, seats: new Map() }
+  if (known.current.room !== room) known.current = { room, seats: new Map(), come: 0 }
   for (const { seat, playerId } of props.players ?? [])
-    if (playerId !== null) known.current.seats.set(seat, houseOf(playerId))
+    if (playerId !== null && known.current.seats.get(seat)?.playerId !== playerId) {
+      const { seats } = known.current
+      const last = seats.get(seat)
+      const company = companyOf(room)
+      const sits = (at: number) => seats.get(at)?.id ?? company[at] ?? 'sato'
+      const here = Array.from({ length: others + 1 }, (_, at) => sits(at))
+      const id =
+        houseOf(playerId) ??
+        (last === undefined ? null : newcomer(company, here, sits(seat), known.current.come++))
+      seats.set(seat, { playerId, id })
+    }
   const house = [...known.current.seats]
-    .flatMap(([seat, id]) => (id === null ? [] : [`${seat}:${id}`]))
-    .join()
+    // biome-ignore format: one line
+    .flatMap(([seat, { id }]) => (id === null ? [] : [`${seat}:${id}`])).join()
   spin(rareIn(room))
   const who = useMemo(() => {
     const [company, seats] = [companyOf(room), others + 1]
-    const own = new Map(house.split(',').map((said) => said.split(':') as [string, HouseId]))
+    const own = new Map(house.split(',').map((said) => said.split(':') as [string, StylisedId]))
     // The people are the seats', and the chairs count from the viewer's own.
     return Array.from({ length: others }, (_, place) => {
       const seat = hero === null ? place : (hero + 1 + place) % seats
@@ -448,6 +444,10 @@ export const NightTrainVenue = memo(function NightTrainVenue(props: Props) {
   arrange(others, who)
   // The players of the house may sit down at any moment, and are not fetched while everybody waits.
   useEffect(() => fetchCast([...who, ...HOUSE_IDS]), [who])
+  // Nor is whoever might take a chair that somebody leaves, once the way in is over.
+  useEffect(() => {
+    if (!owed) fetchCast(companyOf(room).filter((id) => !who.includes(id)).slice(0, 4)) // biome-ignore format: one line
+  }, [who, room, owed])
   useEffect(() => {
     const query = window.matchMedia('(prefers-reduced-motion: reduce)')
     const read = () => setStill(query.matches)

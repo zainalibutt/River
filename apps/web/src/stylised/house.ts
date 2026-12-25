@@ -7,7 +7,7 @@
  */
 
 import type * as THREE from 'three'
-import { HOUSE_IDS } from './cast'
+import { HOUSE_IDS, type StylisedId } from './cast'
 import { FACE_LIGHT } from './light'
 
 export type HouseId = (typeof HOUSE_IDS)[number]
@@ -154,4 +154,18 @@ export function houseSurface(cast: () => THREE.MeshStandardMaterial): THREE.Mesh
   material.customProgramCacheKey = () => 'river-house'
   made = material
   return material
+}
+
+/**
+ * Who comes in when somebody new takes a chair that somebody else has left. Everybody at the table has a
+ * body of their own, and whoever has just gone does not walk straight back in under another name.
+ */
+export function newcomer(
+  company: readonly StylisedId[],
+  here: readonly StylisedId[],
+  gone: StylisedId | undefined,
+  turn: number,
+): StylisedId | null {
+  const free = company.filter((id) => id !== gone && !here.includes(id))
+  return free[turn % Math.max(1, free.length)] ?? null
 }
