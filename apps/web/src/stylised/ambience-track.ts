@@ -34,12 +34,15 @@ export const LOOPS: readonly Required<Piece>[] = [
   { name: 'last-orders', first: 0.25, in: 0.25, out: 0.25 + 36 * barAt(72), bar: barAt(72) },
 ]
 export const TENSION = { name: 'all-in', in: 1.402, out: 1.402 + 6 * barAt(88) }
+/** Four bars from the middle of the theme, which come round this many times more: it is worth staying for. */
 /** Its first bar line, which the piece that follows it is laid on: they share a tempo and a key. */
-const THEME = { name: 'arriving', line: 2.4, long: 28.7 }
+const AGAIN = { from: 2.4 + 2 * barAt(88), to: 2.4 + 6 * barAt(88), times: 2, blend: 0.03 }
+const MORE = AGAIN.times * (AGAIN.to - AGAIN.from)
+const THEME = { name: 'arriving', line: 2.4, long: 28.7 + MORE }
 /** Where its phrases end, two bars apart, and the last from which it can still be let down slowly. */
-const PHRASE = { first: 2.4 + barAt(88), each: 2 * barAt(88), last: 2.4 + 7 * barAt(88) }
+const PHRASE = { first: 2.4 + barAt(88), each: 2 * barAt(88), last: 2.4 + 7 * barAt(88) + MORE }
 /** It is theirs to sit down to: this much of it at least, once they are in their chair. */
-const SETTLES = 6
+const SETTLES = 28
 export const WIN = { name: 'big-win', long: 9.2 }
 
 /** How long each stays on before the next, and how one gives way: it goes, and the other comes up under it. */
@@ -104,6 +107,27 @@ export function underTheme(into: number, bar: number): number {
 export function phraseAfter(into: number): number {
   const count = Math.ceil((into + SETTLES - PHRASE.first) / PHRASE.each - 1e-6)
   return Math.min(PHRASE.last, PHRASE.first + Math.max(0, count) * PHRASE.each)
+}
+
+/** One channel of the theme with those bars in it again, each seam blended over a few hundredths of a second. */
+export function lengthened(sound: Float32Array, rate: number): Float32Array<ArrayBuffer> {
+  const [from, to, blend] = [AGAIN.from, AGAIN.to, AGAIN.blend].map((s) => Math.round(s * rate)) as [number, number, number] // biome-ignore format: three of a kind
+  const more = to - from
+  const made = new Float32Array(sound.length + AGAIN.times * more)
+  made.set(sound.subarray(0, to))
+  for (let pass = 1; pass <= AGAIN.times; pass++) {
+    const seam = to + (pass - 1) * more
+    made.set(pass < AGAIN.times ? sound.subarray(from, to) : sound.subarray(from), seam)
+    // Up to the seam, what went before it gives way to what came before those bars the first time.
+    for (let i = 0; i < blend; i++) {
+      const k = (i + 1) / blend
+      const at = seam - blend + i
+      made[at] =
+        (made[at] ?? 0) * Math.cos((k * Math.PI) / 2) +
+        (sound[from - blend + i] ?? 0) * Math.sin((k * Math.PI) / 2)
+    }
+  }
+  return made
 }
 
 /** The next bar line at or after `t`, for a piece that was at the start of a bar at `began`. */
@@ -238,21 +262,31 @@ export function startMusic(
     one.source.stop(context.currentTime + over * 6)
   }
 
+  const longer = (buffer: AudioBuffer): AudioBuffer => {
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) =>
+      lengthened(buffer.getChannelData(i), buffer.sampleRate),
+    )
+    const made = context.createBuffer(channels.length, channels[0]?.length ?? 1, buffer.sampleRate)
+    channels.forEach((channel, i) => {
+      made.copyToChannel(channel, i)
+    })
+    return made
+  }
   /** One that is kept once it has come, and asked for once. */
-  const keep = (name: string) => {
+  const keep = (name: string, made?: (buffer: AudioBuffer) => AudioBuffer) => {
     let asked = false
     let come: AudioBuffer | null = null
     return (): AudioBuffer | null => {
       if (!asked) {
         asked = true
         void loadRecording(context, name).then((buffer) => {
-          come = buffer
+          come = buffer !== null && made ? made(buffer) : buffer
         })
       }
       return come
     }
   }
-  const [tension, win, arriving] = [keep(TENSION.name), keep(WIN.name), keep(THEME.name)]
+  const [tension, win, arriving] = [keep(TENSION.name), keep(WIN.name), keep(THEME.name, longer)]
 
   // Only what is playing is kept open, and what is next: each is a good many megabytes once opened.
   let on: (Sounding & { turn: number }) | null = null

@@ -3,6 +3,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   LOOPS,
+  lengthened,
   lineAfter,
   phraseAfter,
   STAY,
@@ -95,8 +96,18 @@ describe('the pieces', () => {
     for (let into = 0; into < 20; into += 0.5) {
       const bars = (phraseAfter(into) - 2.4) / (240 / 88)
       expect(bars % 2).toBeCloseTo(1, 6)
-      expect(phraseAfter(into)).toBeLessThan(22)
+      expect(phraseAfter(into)).toBeLessThan(44)
     }
+  })
+  it('bring the middle of the theme round again, and lose nothing of either end', () => {
+    const rate = 1000
+    const sound = Float32Array.from({ length: 28.7 * rate }, (_, i) => Math.sin(i / 40) * 0.5)
+    const made = lengthened(sound, rate)
+    const more = (made.length - sound.length) / rate
+    expect(more).toBeCloseTo((8 * 240) / 88, 1)
+    expect(made.subarray(0, 10_000)).toEqual(sound.subarray(0, 10_000))
+    expect(made.subarray(-9000)).toEqual(sound.subarray(-9000))
+    expect(Math.max(...made)).toBeLessThan(0.75)
   })
   it('keep the bar', () => {
     expect(underTheme(2.4, 2)).toBe(0)
@@ -139,7 +150,8 @@ function pretend(
         ends.push([at, () => this.onended?.()])
       },
     }),
-    decodeAudioData: async () => ({}),
+    decodeAudioData: async () => ({ numberOfChannels: 1, sampleRate: 1000, getChannelData: () => new Float32Array(29_000) }), // biome-ignore format: one thing
+    createBuffer: () => ({ copyToChannel: () => {} }),
   }
   const ends: [number, () => void][] = []
   vi.stubGlobal('fetch', async (url: string) => {
@@ -211,7 +223,7 @@ describe('playing them', () => {
       await run(film - 1)
       Object.assign(want, { film: null, seated: true })
       const left = phraseAfter(film) - film
-      expect(left).toBeGreaterThanOrEqual(6)
+      expect(left).toBeGreaterThanOrEqual(25)
       await run(left - 1)
       expect(music.playing()).toEqual(['arriving'])
       await run(3)
@@ -287,7 +299,7 @@ describe('playing them', () => {
       expect(music.playing()).toContain('arriving')
       expect(loops?.gain.aim).toBe(0)
       Object.assign(want, { film: null, seated: true })
-      await run(26)
+      await run(60)
       expect(music.playing()).toEqual(['evening'])
     }
   })
