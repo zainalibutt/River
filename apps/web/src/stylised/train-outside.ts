@@ -170,10 +170,17 @@ const FRAGMENT = (lanterns: number) => /* glsl */ `
     vec3 turn = fwidth(n);
     rough = sqrt(clamp(rough * rough + 0.45 * dot(turn, turn), 0.0, 1.0));
     vec3 tint = vPaint.rgb;
+    // What would be painted red is ink, what would be gilt is old silver, and what would be ruby burns cold.
+    float grey = dot(tint, vec3(0.3, 0.59, 0.11));
+    if (glow > 0.2 && tint.g < tint.r * 0.4) tint = vec3(0.10, 0.50, 0.66) * tint.r * 1.15;
+    else if (glow < 0.2) {
+      float red = smoothstep(1.35, 2.4, tint.r / max(tint.g, 0.004)) * (1.0 - metal);
+      tint = mix(tint, vec3(0.62, 0.60, 0.92) * grey * 0.8, red);
+      tint = mix(tint, vec3(0.86, 0.95, 1.08) * grey * 0.78, metal * 0.82);
+      tint = mix(tint, vec3(0.80, 0.90, 1.10) * grey * 0.7, (1.0 - metal) * (1.0 - red) * 0.6);
+    }
     // A lamp seen through a pane is the colour of its flame, however bright.
-    if (glow > 0.2 && glow < 1.9 && tint.g > tint.r * 0.4) tint *= vec3(1.0, 0.63, 0.40);
-    // And ruby stays ruby, where a bright red would wash out to pink.
-    if (glow > 0.2 && tint.g < tint.r * 0.4) tint *= vec3(0.8, 0.35, 0.35);
+    if (glow > 0.2 && glow < 1.9 && tint.g > tint.r * 0.4) tint *= vec3(0.84, 0.25, 0.14);
     vec3 f0 = mix(vec3(0.05), max(tint * 1.5, vec3(0.10, 0.115, 0.14)), metal);
     float nv = max(dot(n, eye), 0.0);
     vec3 f = f0 + (max(vec3(1.0 - rough * 0.8), f0) - f0) * pow(1.0 - nv, 5.0);

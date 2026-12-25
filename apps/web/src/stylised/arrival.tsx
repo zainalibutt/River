@@ -25,7 +25,7 @@ type Way = readonly [t: number, at: readonly number[], aim: readonly number[], f
 const WAYS: readonly Way[] = [
   [0, [104, -7, 66], [31, 15, 0], 42],
   [2.6, [82, 0.8, 42], [35.5, 8.6, 0], 41],
-  // Low, and in front of it, as it comes: the lamp, and the red window under the lamp.
+  // Low, and in front of it, as it comes: the lamp, and the cold window under the lamp.
   [4.8, [59.5, 1.1, 12.6], [42, 3.1, 0.4], 40],
   [6.1, [51.6, 0.5, 7.7], [41.6, 2.7, 0.6], 50],
   // Then the wheels, close enough to feel them go by, and the man at the fire.
@@ -286,7 +286,7 @@ const SOLID_FRAGMENT = /* glsl */ `
     fall += vec3(1.0, 0.55, 0.22) * near * max(n.y, 0.0) * pane * smoothstep(26.0, 20.0, vWorld.x) * (0.55 + 1.5 * exp(-vWorld.x * vWorld.x * 0.09));
     // The window in the engine's face reddens the snow before it, and the lamp whitens it further on.
     vec2 ahead = vWorld.xz - vec2(${(ENGINE + 8.6).toFixed(1)}, 0.575);
-    fall += vec3(1.0, 0.10, 0.03) * 1.1 * exp(-dot(ahead * vec2(0.36, 0.42), ahead * vec2(0.36, 0.42))) * max(n.y, 0.12) * step(-3.0, vWorld.y);
+    fall += vec3(0.06, 0.42, 0.72) * 1.1 * exp(-dot(ahead * vec2(0.36, 0.42), ahead * vec2(0.36, 0.42))) * max(n.y, 0.12) * step(-3.0, vWorld.y);
     ahead.x -= 13.0;
     fall += vec3(1.0, 0.80, 0.52) * 0.8 * exp(-dot(ahead * vec2(0.10, 0.34), ahead * vec2(0.10, 0.34))) * max(n.y, 0.0) * step(-3.0, vWorld.y);
     vec3 half_ = normalize(MOON + eye);
@@ -596,17 +596,17 @@ const SPEED = 15
 /** The lamps along it that light whatever is beside them. */
 const LANTERNS: readonly Lantern[] = [
   // The fire behind the window in its face, on the beam and the ploughshare below.
-  { at: [ENGINE + 6.7, 1.7, MIDDLE], reach: 1.5, colour: '#ff3a14', much: 2.6 },
+  { at: [ENGINE + 6.7, 1.7, MIDDLE], reach: 1.5, colour: '#2fb4e8', much: 2.6 },
   ...[3.36, 0.58, -1.95].map(
     (x): Lantern => ({
       at: [ENGINE + x, 2.0, MIDDLE + 2.3],
       reach: 0.75,
-      colour: '#ff2418',
+      colour: '#38bdf0',
       much: 3,
     }),
   ),
-  { at: [ENGINE + 5.9, 0.4, MIDDLE + 1.5], reach: 0.7, colour: '#ff2418', much: 2.4 },
-  { at: [ENGINE - 11.1, 2.8, MIDDLE + 2.5], reach: 0.9, colour: '#ff2418', much: 2.6 },
+  { at: [ENGINE + 5.9, 0.4, MIDDLE + 1.5], reach: 0.7, colour: '#38bdf0', much: 2.4 },
+  { at: [ENGINE - 11.1, 2.8, MIDDLE + 2.5], reach: 0.9, colour: '#38bdf0', much: 2.6 },
   // Out of the cab, on the steps.
   { at: [ENGINE - 4.6, 0.7, MIDDLE + 2.5], reach: 1.1, colour: '#ff8a34', much: 1.6 },
 ]
@@ -614,11 +614,11 @@ const LANTERNS: readonly Lantern[] = [
 const HALOS: readonly (readonly [x: number, y: number, z: number, wide: number, colour: string])[] =
   [
     [LAMP.x + 0.15, LAMP.y, 0, 5.2, '#ffd394'],
-    [ENGINE + 6.0, 1.65, 0, 5.0, '#a8180a'],
-    ...[3.36, 0.58, -1.95].map((x) => [ENGINE + x, 2.15, 2.2, 1.15, '#d42414'] as const),
-    ...[1.32, -1.32].map((z) => [ENGINE + 5.7, 0.37, z, 0.9, '#d42414'] as const),
-    [ENGINE - 11, 2.85, 2.35, 1.4, '#d42414'],
-    ...[PITCH + 7, PITCH - 7, 7, -7, 7 - PITCH].map((x) => [x, 2.6, 2.7, 0.95, '#c42012'] as const),
+    [ENGINE + 6.0, 1.65, 0, 5.0, '#0e5f86'],
+    ...[3.36, 0.58, -1.95].map((x) => [ENGINE + x, 2.15, 2.2, 1.15, '#1c86b4'] as const),
+    ...[1.32, -1.32].map((z) => [ENGINE + 5.7, 0.37, z, 0.9, '#1c86b4'] as const),
+    [ENGINE - 11, 2.85, 2.35, 1.4, '#1c86b4'],
+    ...[PITCH + 7, PITCH - 7, 7, -7, 7 - PITCH].map((x) => [x, 2.6, 2.7, 0.95, '#1a7ca8'] as const),
   ]
 const HALO_VERTEX = /* glsl */ `
   attribute vec4 lies;
