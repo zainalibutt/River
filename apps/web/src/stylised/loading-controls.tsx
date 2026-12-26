@@ -6,6 +6,7 @@ import { ShowdownStage } from '@/components/room-table/showdown-stage'
 import { ActionPin, CardBack, PlayingCard, TurnWatch } from '@/components/table-pieces'
 import { coachLine } from '@/lib/first-hand'
 import type { ShowdownPlan } from '@/lib/showdown-plan'
+import { journey } from './loading'
 import styles from './loading.module.css'
 
 /**
@@ -50,19 +51,6 @@ const TOLD = [
   PLAN.show.awardAtMs,
 ]
 
-/** They come on as they do at the table, moving; and more than once, because each time catches them at other points of it. */
-const [AGAIN, TIMES] = [1300, 6]
-
-export function Controls() {
-  const [time, setTime] = useState(0)
-  useEffect(() => {
-    if (time >= TIMES) return
-    const wait = window.setTimeout(() => setTime(time + 1), AGAIN)
-    return () => window.clearTimeout(wait)
-  }, [time])
-  return <Once key={time} />
-}
-
 /** Each in a place of its own: what is off the page or behind something else is not painted. */
 function At({ x, y, children }: { x: number; y: number; children: ReactNode }) {
   return (
@@ -74,68 +62,110 @@ function At({ x, y, children }: { x: number; y: number; children: ReactNode }) {
 
 const PINS = ['CHECK', 'CALL', 'RAISE', 'ALL IN', 'FOLD'] as const
 
-function Once() {
+/** One of each, in the order they are painted. */
+export const PIECES: readonly ReactNode[] = [
+  <At key="backs" x={4} y={8}>
+    <div className="hero-cards">
+      <CardBack />
+      <CardBack />
+      <span className="hero-peek-hint">HOLD TO PEEK</span>
+    </div>
+  </At>,
+  <At key="faces" x={4} y={26}>
+    <div className="hero-cards">
+      {CARDS.slice(0, 2).map((card) => (
+        <PlayingCard key={card.suit} card={card} />
+      ))}
+    </div>
+  </At>,
+  <At key="board" x={24} y={8}>
+    <div className="cluster-board">
+      {CARDS.map((card, i) => (
+        <div
+          className="cluster-board-card"
+          key={card.suit}
+          style={{ animationDelay: `${i * 100}ms` }}
+        >
+          <PlayingCard card={card} />
+        </div>
+      ))}
+    </div>
+  </At>,
+  <At key="shown" x={30} y={34}>
+    <div className="seat-pin shown-hand">
+      {CARDS.slice(0, 2).map((card) => (
+        <PlayingCard key={card.suit} card={card} />
+      ))}
+    </div>
+    <span className="seat-dealer">D</span>
+  </At>,
+  ...[20_000, 3_000].map((left, i) => (
+    <At key={left} x={60 + i * 8} y={12}>
+      <TurnWatch remainingMs={left} budgetMs={20_000} />
+    </At>
+  )),
+  ...PINS.map((label, i) => (
+    <At key={label} x={52 + i * 7} y={34}>
+      <ActionPin flag={{ label, tone: 'quiet' }} amount={100} />
+    </At>
+  )),
+  <At key="checking" x={24} y={74}>
+    <Menu checking />
+  </At>,
+  <At key="calling" x={48} y={74}>
+    <Menu checking={false} />
+  </At>,
+  <At key="ghosted" x={72} y={74}>
+    <Menu checking={false} ghosted />
+  </At>,
+  ...TOLD.map((at, i) => (
+    <div key={`told ${at}`} className={styles.told} style={{ left: `${i * 24 - 36}%` }}>
+      <ShowdownStage plan={PLAN} atMs={at} seats={NOBODY} bigBlind={null} />
+    </div>
+  )),
+]
+
+/** The least each is given before the next one joins it, in milliseconds. */
+const EACH = 50
+
+/**
+ * They come on as they do at the table, moving, and stay. One at a time, because the page stands still
+ * for as long as it takes to paint whatever has come; and the room is not opened until all of them have.
+ */
+export function Controls({
+  held,
+}: {
+  /** The graphics card is busy with the room, and whatever was painted now would wait for all of that. */
+  held: boolean
+}) {
+  const [shown, setShown] = useState(1)
+  useEffect(() => {
+    journey.painted = false
+    return () => {
+      journey.painted = true
+    }
+  }, [])
+  useEffect(() => {
+    if (held) return
+    let frame = 0
+    const next = () => {
+      if (shown < PIECES.length) setShown(shown + 1)
+      else journey.painted = true
+    }
+    const wait = window.setTimeout(() => {
+      // Two frames, the first of which may be the one it is painted in.
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(next)
+      })
+    }, EACH)
+    return () => {
+      window.clearTimeout(wait)
+      cancelAnimationFrame(frame)
+    }
+  }, [shown, held])
   return (
     <div className={styles.controls} aria-hidden="true" inert>
-      <At x={4} y={8}>
-        <div className="hero-cards">
-          <CardBack />
-          <CardBack />
-          <span className="hero-peek-hint">HOLD TO PEEK</span>
-        </div>
-      </At>
-      <At x={4} y={26}>
-        <div className="hero-cards">
-          {CARDS.slice(0, 2).map((card) => (
-            <PlayingCard key={card.suit} card={card} />
-          ))}
-        </div>
-      </At>
-      <At x={24} y={8}>
-        <div className="cluster-board">
-          {CARDS.map((card, i) => (
-            <div
-              className="cluster-board-card"
-              key={card.suit}
-              style={{ animationDelay: `${i * 100}ms` }}
-            >
-              <PlayingCard card={card} />
-            </div>
-          ))}
-        </div>
-      </At>
-      <At x={30} y={34}>
-        <div className="seat-pin shown-hand">
-          {CARDS.slice(0, 2).map((card) => (
-            <PlayingCard key={card.suit} card={card} />
-          ))}
-        </div>
-        <span className="seat-dealer">D</span>
-      </At>
-      {[20_000, 3_000].map((left, i) => (
-        <At key={left} x={60 + i * 8} y={12}>
-          <TurnWatch remainingMs={left} budgetMs={20_000} />
-        </At>
-      ))}
-      {PINS.map((label, i) => (
-        <At key={label} x={52 + i * 7} y={34}>
-          <ActionPin flag={{ label, tone: 'quiet' }} amount={100} />
-        </At>
-      ))}
-      <At x={24} y={74}>
-        <Menu checking />
-      </At>
-      <At x={48} y={74}>
-        <Menu checking={false} />
-      </At>
-      <At x={72} y={74}>
-        <Menu checking={false} ghosted />
-      </At>
-      {TOLD.map((at, i) => (
-        <div key={at} className={styles.told} style={{ left: `${i * 24 - 36}%` }}>
-          <ShowdownStage plan={PLAN} atMs={at} seats={NOBODY} bigBlind={null} />
-        </div>
-      ))}
+      {PIECES.slice(0, shown)}
     </div>
   )
 }

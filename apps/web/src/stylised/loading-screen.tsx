@@ -173,7 +173,7 @@ export function LoadingScreen({
         <Night />
       </span>
       <span className={styles.snow} aria-hidden="true" />
-      {phase === 'loading' ? <Controls /> : null}
+      {phase === 'loading' ? <Controls held={step === 'light'} /> : null}
       <span className={styles.title}>
         <span className={styles.name}>The Night Train</span>
         <span className={styles.line2}>A private carriage. One seat left.</span>

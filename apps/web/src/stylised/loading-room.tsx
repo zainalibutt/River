@@ -78,6 +78,43 @@ function reveal(scene: THREE.Scene): () => void {
   }
 }
 
+/** A layer that nothing else is drawn on. */
+const SENT = 9
+/** How many surfaces are sent at once: looking through the room for them costs something each time. */
+const FEW = 6
+
+/** Has the shapes of some of them sent to the graphics card, which only drawing them does. */
+function send(
+  gl: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  eye: THREE.Camera,
+  some: THREE.Object3D[],
+) {
+  const put = reveal(scene)
+  const { mask } = eye.layers
+  const { sortObjects } = gl
+  const { autoUpdate } = gl.shadowMap
+  // Under the same lamps, or every surface would be built again for want of them.
+  const seen = [...some]
+  scene.traverse((node) => {
+    if ((node as THREE.Light).isLight) seen.push(node)
+  })
+  for (const node of seen) node.layers.enable(SENT)
+  eye.layers.set(SENT)
+  // Put in order, each would be measured as it lies now, and be taken for that size ever after.
+  gl.sortObjects = false
+  gl.shadowMap.autoUpdate = false
+  try {
+    gl.render(scene, eye)
+  } finally {
+    gl.sortObjects = sortObjects
+    gl.shadowMap.autoUpdate = autoUpdate
+    eye.layers.mask = mask
+    for (const node of seen) node.layers.disable(SENT)
+    put()
+  }
+}
+
 /** Which side of a surface the lamp's shadow is taken from. */
 const SHADOWED = {
   [THREE.FrontSide]: THREE.BackSide,
@@ -189,6 +226,7 @@ export function Warming({
         (gl.info.programs ?? []).filter((program) => (program as Built).isReady?.() === false)
           .length
       let given = 0
+      REHEARSED.ahead()
       const until = async (all: boolean) => {
         const left = waiting()
         journey.tell('light', Math.max(0, given - left), jobs.length)
@@ -227,6 +265,17 @@ export function Warming({
         if (left === 0) break
         if (left < least) [least, since] = [left, performance.now()]
       }
+      // A build is only finished with when it is first asked about, and the page waits for that. So each is
+      // asked now, a few to a frame, and not all of them by the first picture.
+      let from = performance.now()
+      for (const program of [...(gl.info.programs ?? [])]) {
+        if (over) break
+        if ((program as Built).isReady?.() === false) continue
+        program.getUniforms()
+        if (performance.now() - from < SLICE) continue
+        await frame()
+        from = performance.now()
+      }
       cup.removeFromParent()
       cup.geometry.dispose()
       cup.material.dispose()
@@ -239,6 +288,16 @@ export function Warming({
         while (i < paint.length && performance.now() - from < SLICE)
           gl.initTexture(paint[i++] as THREE.Texture)
         journey.tell('paint', i, paint.length)
+        await frame()
+      }
+      // And the shapes, or the first whole picture stops for all of them at once.
+      const shapes = surfaces.filter((surface) => surface !== cup)
+      for (let i = 0; i < shapes.length && !over; ) {
+        const from = performance.now()
+        while (i < shapes.length && performance.now() - from < SLICE) {
+          send(gl, scene, camera, shapes.slice(i, i + FEW))
+          i += FEW
+        }
         await frame()
       }
       journey.tell('paint', 1, 1)
@@ -255,6 +314,8 @@ export function Warming({
         journey.tell('first', i + 1, REHEARSALS)
         await frame()
       }
+      // On a page nobody is looking at nothing is painted, and that is not waited for.
+      while (!over && !journey.painted && document.visibilityState === 'visible') await frame()
       if (over) return
       over = true
       onWarm()

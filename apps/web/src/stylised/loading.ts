@@ -48,6 +48,8 @@ export class Journey {
   /** When each step was finished and each phase entered, for anybody measuring it. */
   readonly marks: { name: string; at: number }[] = []
   progress: Progress = START
+  /** Whether all that the table will put over the room has been painted once, or nobody is painting it. */
+  painted = true
 
   /** Back to the platform: the room is being built again from nothing. */
   begin(): void {

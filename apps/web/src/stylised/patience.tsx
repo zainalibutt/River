@@ -7,10 +7,19 @@
  */
 
 import { useFrame } from '@react-three/fiber'
-import { type RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type RefObject,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Character, type Clock, type Grip } from './character'
+import { coloured } from './instanced'
 import { type Beat, type Channel, chance, type Keys, type Look, type Manner } from './motion'
 import { OWN } from './wardrobe'
 
@@ -231,6 +240,7 @@ const ivory = new THREE.Color('#efe4c8')
 function Game({ clock, grip }: { clock: RefObject<Clock>; grip: Grip }) {
   const mesh = useRef<THREE.InstancedMesh>(null)
   const at = useMemo(() => new THREE.Object3D(), [])
+  useLayoutEffect(() => coloured(mesh.current), [])
   useFrame(() => {
     const cards = mesh.current
     if (cards === null) return

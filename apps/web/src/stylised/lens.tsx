@@ -28,8 +28,11 @@ export interface LensState {
   blur: number
 }
 
-/** Set by whoever is getting the room ready, for a picture through the lens that needs no lens. */
-export const REHEARSED = { through: false }
+/**
+ * Set by whoever is getting the room ready, for a picture through the lens that needs no lens; and what
+ * they ask of it first, which hands what finishes a picture to the graphics card with everything else.
+ */
+export const REHEARSED = { through: false, ahead: () => {} }
 
 /** Below this nothing is drawn through the lens. */
 const SHARP = 0.02
@@ -210,6 +213,20 @@ class Finish {
     gl.autoClear = clears
   }
 
+  /** Has all of it built, each for where it is drawn to, along with whatever else goes `over` the screen. */
+  ahead(gl: THREE.WebGLRenderer, over: THREE.Material) {
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry().deleteAttribute('normal'))
+    const [eye, target] = [new THREE.Camera(), gl.getRenderTarget()]
+    for (const material of [this.spilt, this.softened, this.laid, over]) {
+      const small = material === this.spilt || material === this.softened
+      gl.setRenderTarget(small ? (this.small[0] ?? null) : null)
+      sheet.material = material
+      gl.compile(sheet, eye)
+    }
+    gl.setRenderTarget(target)
+    sheet.geometry.dispose()
+  }
+
   dispose() {
     this.picture.dispose()
     for (const target of this.small) target.dispose()
@@ -249,6 +266,12 @@ export function Lens({ lens }: { lens: RefObject<LensState> }) {
   }, [gl, scene, camera])
   const finish = useMemo(() => new Finish(), [])
   useEffect(() => () => finish.dispose(), [finish])
+  useEffect(() => {
+    REHEARSED.ahead = () => finish.ahead(gl, chain.bokeh.materialBokeh)
+    return () => {
+      REHEARSED.ahead = () => {}
+    }
+  }, [gl, chain, finish])
   // A picture is several draws now: what is counted is all of them, not the last.
   useEffect(() => {
     const was = gl.info.autoReset
