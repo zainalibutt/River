@@ -128,6 +128,7 @@ import {
   shortTableLink,
 } from '@/lib/table-target'
 import { readTableView, writeTableView } from '@/lib/table-view'
+import { THREE_D, TRAIN_ROOM } from '@/lib/three-d'
 import { useInterfaceSound } from '@/lib/use-interface-sound'
 import { supports3DPlayerCount, venueOf, worldSeats } from '@/lib/venue'
 import {
@@ -158,28 +159,22 @@ const NOWHERE: readonly number[] = []
 const CHIP_HISTORY = 16
 
 /**
- * Whether the 3D room can be switched on. Off in every public build: the 2D table is the
- * game for now, and a developer turns the room on with NEXT_PUBLIC_RIVER_3D=on.
+ * The 3D room, reachable only where lib/three-d offers it. Everywhere else this is null, and
+ * the room's code - three.js, the scene, the venue files it preloads - is never fetched. The
+ * check on production stays beside the import, here and below, so that the bundler can drop it.
  */
-const THREE_D_SWITCH = process.env.NEXT_PUBLIC_RIVER_3D === 'on'
-/** The development carriage, which has a chair for every seat a table can have. The older room stops at eight. */
-const TRAIN_ROOM =
-  process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_RIVER_3D_ROOM === 'train'
-
-/**
- * The 3D room, reachable only through the switch. The variable is fixed when the app is
- * built, so without it this is null and the room's code - three.js, the scene, the venue
- * files it preloads - is never fetched, rather than fetched and left unused.
- */
-const RiverVenue = THREE_D_SWITCH
-  ? dynamic(() => import('@/components/river-venue').then((module) => module.RiverVenue), {
-      ssr: false,
-    })
-  : null
+const RiverVenue =
+  (process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_RIVER_3D_PUBLIC === 'on') &&
+  THREE_D
+    ? dynamic(() => import('@/components/river-venue').then((module) => module.RiverVenue), {
+        ssr: false,
+      })
+    : null
 
 /** What is over the carriage while it loads. Fetched with the table, so that it is there at once. */
 const carriageScreen =
-  process.env.NODE_ENV !== 'production' && THREE_D_SWITCH && TRAIN_ROOM
+  (process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_RIVER_3D_PUBLIC === 'on') &&
+  TRAIN_ROOM
     ? () => import('@/stylised/loading-screen').then((module) => module.LoadingScreen)
     : null
 /** Where chips buy clothes and keepsakes. It is part of the carriage, so it comes with it. */
@@ -356,7 +351,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   const supportsThree = TRAIN_ROOM
     ? view.seats.length >= 2 && view.seats.length <= 9
     : supports3DPlayerCount(view.seats.length)
-  const activeGraphicsMode = THREE_D_SWITCH && supportsThree ? graphicsMode : 'two'
+  const activeGraphicsMode = THREE_D && supportsThree ? graphicsMode : 'two'
   const [preset, setPreset] = useState<PresetKind | null>(null)
   const presetFiredFor = useRef<string | null>(null)
   const [presetNotice, setPresetNotice] = useState<string | null>(null)
@@ -1934,7 +1929,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                     ? 'Leaving after hand'
                     : 'Leaving'}
               </HoldAction>
-              {THREE_D_SWITCH ? (
+              {THREE_D ? (
                 <button
                   type="button"
                   className="view-toggle"

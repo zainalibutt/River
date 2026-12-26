@@ -43,6 +43,7 @@ import {
   TABLE_PATH,
 } from '@/lib/table-target'
 import { readTableView, TABLE_VIEW_CHOICE, type TableView, writeTableView } from '@/lib/table-view'
+import { THREE_D } from '@/lib/three-d'
 import { useInterfaceSound } from '@/lib/use-interface-sound'
 import { useVisibleViewport } from '@/lib/use-visible-viewport'
 import './club-menu.css'
@@ -71,11 +72,10 @@ const BOT_PRESET_LABELS: Readonly<Record<TableStrength, string>> = {
 }
 
 /**
- * The stylised room seats the viewer and six others, so a developer with the 3D switch on can
- * start a six-seat table to try it. Nobody else sees the choice: a production build drops it.
+ * The stylised room seats the viewer and six others, so a six-seat table can be started wherever
+ * the 3D table is offered. Nobody else sees the choice.
  */
-const SIX_SEAT_CHOICE =
-  process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_RIVER_3D === 'on'
+const SIX_SEAT_CHOICE = THREE_D
 
 interface Me {
   playerId: string

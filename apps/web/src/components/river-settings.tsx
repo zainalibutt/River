@@ -9,6 +9,7 @@ import {
   writePreferences,
 } from '@/lib/preferences'
 import { showEmotes, showsEmotes } from '@/lib/show-emotes'
+import { THREE_D } from '@/lib/three-d'
 
 /**
  * River's settings, the one list of them.
@@ -68,8 +69,6 @@ export function RiverSettings({
     </div>
   )
 }
-
-const THREE_D = process.env.NEXT_PUBLIC_RIVER_3D === 'on'
 
 /** In the 3D room only: the 2D table has nobody to do them. */
 function Emotes() {

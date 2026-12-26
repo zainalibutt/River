@@ -6,6 +6,7 @@ import type { RefObject } from 'react'
 import type { AnimationCue } from '@/lib/animation'
 import type { ChipMoment } from '@/lib/chip-flow'
 import type { Shown } from '@/lib/seat-marks'
+import { TRAIN_ROOM } from '@/lib/three-d'
 import type { VenueId } from '@/lib/venue'
 import type { HoleSeat, SeatChips } from './river-venue-scene'
 
@@ -17,13 +18,12 @@ const RiverScene = dynamic(
 )
 
 /**
- * The stylised room in place of the venues, for development only: it needs the 3D switch as
- * well. A production build drops it whatever the switches say, and does not carry its code.
+ * The stylised room in place of the venues, wherever lib/three-d offers it. The check on
+ * production stays beside the import, so that a build without the room does not carry its code.
  */
 const NightTrain =
-  process.env.NODE_ENV !== 'production' &&
-  process.env.NEXT_PUBLIC_RIVER_3D === 'on' &&
-  process.env.NEXT_PUBLIC_RIVER_3D_ROOM === 'train'
+  (process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_RIVER_3D_PUBLIC === 'on') &&
+  TRAIN_ROOM
     ? dynamic(() => import('@/stylised/venue').then((module) => module.NightTrainVenue), {
         ssr: false,
       })

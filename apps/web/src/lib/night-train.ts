@@ -1,3 +1,5 @@
+import { TRAIN_ROOM } from './three-d'
+
 /**
  * The files of the train itself, seen from outside only while somebody is on their way in. They are the
  * largest things in the room and are wanted first, so they are fetched while there is nothing else to
@@ -14,12 +16,7 @@ const SETTLED = 2500
 /** Has the browser keep them. Returns how to call it off. */
 export function fetchTrainAhead(): () => void {
   const off = () => {}
-  if (
-    process.env.NODE_ENV === 'production' ||
-    process.env.NEXT_PUBLIC_RIVER_3D !== 'on' ||
-    process.env.NEXT_PUBLIC_RIVER_3D_ROOM !== 'train'
-  )
-    return off
+  if (!TRAIN_ROOM) return off
   const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } }
   if (connection?.saveData || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
     return off

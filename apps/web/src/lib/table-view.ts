@@ -1,16 +1,16 @@
+import { THREE_D } from './three-d'
+
 /**
  * Which way a player likes to see the table: drawn flat, or sat at in the carriage.
  *
- * The front page asks and remembers; the table reads the answer as it opens. The room is still
- * being built, so the question is only put where a developer has switched it on, and everywhere
- * else the answer is always the flat table.
+ * The front page asks and remembers; the table reads the answer as it opens. The question is only
+ * put where the 3D table is offered, and everywhere else the answer is always the flat table.
  */
 export type TableView = 'two' | 'three'
 
 export const TABLE_VIEW_KEY = 'river:table-view'
 
-export const TABLE_VIEW_CHOICE =
-  process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_RIVER_3D === 'on'
+export const TABLE_VIEW_CHOICE = THREE_D
 
 interface ViewStorage {
   getItem(key: string): string | null
