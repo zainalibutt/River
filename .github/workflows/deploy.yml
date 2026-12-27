@@ -41,6 +41,10 @@ jobs:
       # build fails in front of the person who asked for the deploy rather
       # than halfway through replacing a running server.
       - run: npm run build
+        env:
+          NEXT_PUBLIC_RIVER_3D: ${{ vars.NEXT_PUBLIC_RIVER_3D || 'off' }}
+          NEXT_PUBLIC_RIVER_3D_ROOM: ${{ vars.NEXT_PUBLIC_RIVER_3D_ROOM || 'off' }}
+          NEXT_PUBLIC_RIVER_3D_PUBLIC: ${{ vars.NEXT_PUBLIC_RIVER_3D_PUBLIC || 'off' }}
 
   deploy:
     name: Railway
