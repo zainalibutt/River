@@ -181,10 +181,16 @@ third-party research are deliberately not included.
 No licence is granted at this time: the code and assets are published for
 reading and review, and all rights are reserved. Third-party material:
 
-- Character bodies, clothing and hair are built from MakeHuman asset packs
-  released under CC0.
-- Fonts (Fraunces, Inter, Barlow Condensed) are served through `next/font`
-  under the SIL Open Font Licence.
-- Sound effects are synthesised by River's own pipeline (`art/pipeline/audio.py`).
-- The intro and menu films are rendered in Blender from River's own scenes.
-- Music sources and licences are recorded in `apps/web/public/audio/manifest.json`.
+- The realistic character bodies, clothing and hair are built from MakeHuman asset
+  packs released under CC0.
+- The stylised characters and the train are built by River's own code
+  (`art/stylised`), without those packs.
+- Fonts (Fraunces, Inter, Barlow Condensed, Newsreader, Source Sans 3) are served
+  through `next/font` under the SIL Open Font Licence.
+- Sound effects at the table are synthesised by River's own pipeline
+  (`art/pipeline/audio.py`) or in the browser. Sixteen in the train carriage are
+  AI-generated; their source and terms are recorded in
+  `apps/web/public/audio/manifest.json`.
+- The intro film is rendered in Blender from River's own scenes. The menu film is
+  filmed in the browser from River's own 3D room.
+- Music is AI-generated too; its sources and licences are in the same manifest.
