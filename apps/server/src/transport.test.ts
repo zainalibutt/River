@@ -1,14 +1,18 @@
 import {
+  BOUTIQUE_CATALOGUE,
   type BotObservationV1,
   type BotPolicy,
   DEFAULT_OPPONENT_MODEL_TUNING,
   type EconomyConfig,
+  mulberry32,
   type OpponentModelStateV1,
+  OWN_LOOKS,
   parseCard,
   type TurnAction,
   updateOpponentModel,
 } from '@river/engine'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MemoryBanList } from './admin.js'
 import type { AuthenticatedPlayer } from './auth.js'
 import { LEARNING_FEATURES_V2 } from './bot-learning-data-v2.js'
 import { ACTION_LABELS, type ActionModelV1 } from './bot-learning-model.js'
@@ -20,6 +24,7 @@ import { type BotDecisionTrace, randomBotTable } from './bot-service.js'
 import type { BotRiverThinker, ThinkRequest } from './bot-thinker.js'
 import type { LedgerRow, SupabaseEconomy } from './economy-service.js'
 import type { Ledger, LedgerEntry, SeatDebit, Seating, SeatingStore } from './ledger.js'
+import { EMOTE_NAMES } from './protocol.js'
 import { defaultRoomConfig, Room, stakeForId, turnBudgetsForPreset } from './room.js'
 import type { ClientPeer, RoomHubOptions } from './transport.js'
 import { RoomHub } from './transport.js'
@@ -198,6 +203,7 @@ function setup(
   actionShadow?: ActionShadowPort,
   botRiverThinker?: BotRiverThinker,
   midas?: RoomHubOptions['midas'],
+  traffic?: () => number,
 ) {
   const players: Record<string, AuthenticatedPlayer> = {
     alice: { playerId: ALICE, anonymous: true, admin: false },
@@ -209,7 +215,8 @@ function setup(
     ledger,
     botSeats,
     // Fixed so a bot's choices are the same on every run.
-    botRng: () => 0.42,
+    botRng: traffic ?? (() => 0.42),
+    botTraffic: traffic !== undefined,
     ...(botPolicy === undefined ? {} : { botPolicy }),
     ...(botTrace === undefined ? {} : { botTrace }),
     ...(botOpponentStore === undefined ? {} : { botOpponentStore }),
@@ -1958,6 +1965,219 @@ describe('buy-ins a crash left behind', () => {
   })
 })
 
+describe('the boutique over the wire', () => {
+  const item = BOUTIQUE_CATALOGUE[0]
+  if (item === undefined) throw new Error('the boutique catalogue is empty')
+  const buy = { kind: 'buyBoutiqueItem', requestId: 'buy-1', itemId: item.id }
+  const wear = { kind: 'wearBoutiqueItem', requestId: 'wear-1', itemId: item.id }
+  const list = { kind: 'listBoutique', requestId: 'list-1' }
+  const auth = JSON.stringify({ kind: 'authenticate', accessToken: 'alice' })
+
+  function shop(enabled = true) {
+    const bans = new MemoryBanList()
+    const boutique = {
+      buy: vi.fn(async () => 90_000),
+      wear: vi.fn(async () => true),
+      rest: vi.fn(async () => true),
+      list: vi.fn(async () => [
+        { itemId: buy.itemId, equipped: true, acquiredAt: '2026-12-24T02:00:00Z' },
+      ]),
+    }
+    const hub = new RoomHub({
+      ledger: new MemoryLedger(),
+      verifyToken: async () => ({ playerId: ALICE, anonymous: false, admin: false }),
+      bans,
+      ...(enabled ? { boutique } : {}),
+    })
+    const peer = new TestPeer()
+    const connection = hub.connect(peer)
+    return {
+      bans,
+      boutique,
+      peer,
+      receive: (message: object) => connection.receive(JSON.stringify(message)),
+      login: () => connection.receive(auth),
+    }
+  }
+
+  it.each([list, buy, wear])(
+    'requires authentication and an enabled boutique for $kind',
+    async (message) => {
+      const { receive, login, peer } = shop(false)
+      await receive(message)
+      expect(peer.last('error')).toMatchObject({ code: 'unauthenticated' })
+      await login()
+      await receive(message)
+      expect(peer.last('error')).toMatchObject({
+        code: 'boutique_unavailable',
+        requestId: message.requestId,
+      })
+    },
+  )
+
+  it('uses the signed-in player and the catalogue before entering a room', async () => {
+    const { receive, login, peer, boutique } = shop()
+    await login()
+    await receive({ ...buy, playerId: BOB, price: 1, slot: 'other', p_keep: 0, seated: true })
+    expect(boutique.buy).toHaveBeenCalledWith(ALICE, item, buy.requestId, 50_000)
+    expect(peer.last('boutique')).toMatchObject({
+      requestId: buy.requestId,
+      outcome: { kind: 'purchased', itemId: buy.itemId, balance: 90_000 },
+    })
+    await receive({ ...wear, playerId: BOB })
+    expect(boutique.wear).toHaveBeenCalledWith(ALICE, wear.itemId)
+    expect(peer.last('boutique')).toMatchObject({ outcome: { kind: 'worn', itemId: wear.itemId } })
+    await receive({ ...list, playerId: BOB })
+    expect(boutique.list).toHaveBeenCalledWith(ALICE)
+    expect(peer.last('boutique')).toMatchObject({
+      requestId: list.requestId,
+      outcome: { kind: 'listed', owned: [{ itemId: buy.itemId, equipped: true }] },
+    })
+  })
+
+  it('takes a piece off when asked, in a room or out of one', async () => {
+    const { receive, login, peer, boutique } = shop()
+    await login()
+    await receive({ kind: 'restBoutiqueItem', requestId: 'rest-1', itemId: item.id })
+    expect(boutique.rest).toHaveBeenCalledWith(ALICE, item.id)
+    expect(peer.last('error')).toBeUndefined()
+    expect(peer.last('boutique')).toMatchObject({ requestId: 'rest-1' })
+  })
+
+  it('shows each of them what the other has on, and only what they own', async () => {
+    const names: Record<string, string> = { alice: ALICE, bob: BOB }
+    const list = vi.fn(async (id: string) =>
+      id === ALICE ? [{ itemId: 'suit-chairman', equipped: true, acquiredAt: '' }] : [],
+    )
+    const boutique = { list, buy: vi.fn(), wear: vi.fn(), rest: vi.fn() }
+    const hub = new RoomHub({
+      ledger: new MemoryLedger(),
+      verifyToken: async (token) => ({
+        playerId: names[token] ?? '',
+        anonymous: false,
+        admin: false,
+      }),
+      bans: new MemoryBanList(),
+      boutique,
+    })
+    const come = async (name: string) => {
+      const peer = new TestPeer()
+      const { receive } = hub.connect(peer)
+      const say = (message: object) => receive(JSON.stringify(message))
+      await say({ kind: 'authenticate', accessToken: name })
+      const seen = () =>
+        peer.messages.flatMap((message) =>
+          message.kind === 'social' && message.event.kind === 'look' ? [message.event] : [],
+        )
+      const look = (look: object) =>
+        say({ kind: 'social', requestId: 'look', command: { kind: 'look', look } })
+      return { say, seen, look, peer }
+    }
+    const enter = { kind: 'enter', requestId: 'enter', roomId: 'wardrobe', name: 'Somebody', inviteCode: 'river2' } // biome-ignore format: one message
+    const alice = await come('alice')
+    const early = await come('bob')
+    await early.look(OWN_LOOKS.quinn)
+    expect(early.peer.last('error')).toMatchObject({ code: 'not_in_room' })
+    await alice.say(enter)
+    const seated = alice.peer.last('snapshot')
+    if (seated?.kind !== 'snapshot') throw new Error('expected a snapshot')
+    const code = seated.view.inviteCode
+    await early.say({ ...enter, inviteCode: code })
+    const suit = { ...OWN_LOOKS.avery, outfit: 'chairman' }
+    await alice.look(suit)
+    expect(early.seen()).toEqual([{ kind: 'look', playerId: ALICE, look: suit }])
+    // Whoever says what they have on is told about everybody already there.
+    await early.look({ ...OWN_LOOKS.quinn, outfit: 'chairman', note: 'not a coat' })
+    const bobs = { kind: 'look', playerId: BOB, look: OWN_LOOKS.quinn }
+    expect(alice.seen().at(-1)).toEqual(bobs)
+    expect(early.seen().slice(1)).toEqual([bobs, { kind: 'look', playerId: ALICE, look: suit }])
+    // What cannot be looked up is not worn, and costs nobody anything.
+    list.mockRejectedValueOnce(new Error('offline'))
+    await alice.look(suit)
+    expect(early.seen().at(-1)?.look.outfit).toBe('dinner')
+    for (let i = 0; i < 20; i++) await alice.look(OWN_LOOKS.avery)
+    expect(alice.peer.last('error')).toMatchObject({ code: 'rate_limited' })
+  })
+
+  it('lets the whole purse be spent only by somebody with a seat in front of them', async () => {
+    const { receive, login, peer, boutique } = shop()
+    await login()
+    await receive({
+      kind: 'enter',
+      requestId: 'enter',
+      roomId: 'table',
+      name: 'Alice',
+      inviteCode: 'river2',
+    })
+    await receive({ ...buy, requestId: 'standing' })
+    expect(boutique.buy).toHaveBeenLastCalledWith(ALICE, item, 'standing', 50_000)
+    await receive({
+      kind: 'command',
+      requestId: 'sit',
+      command: { kind: 'sit', seat: 0, buyIn: 50_000 },
+    })
+    expect(peer.last('error')).toBeUndefined()
+    await receive({ ...buy, requestId: 'seated' })
+    expect(boutique.buy).toHaveBeenLastCalledWith(ALICE, item, 'seated', 0)
+  })
+
+  it('bounds item and request ids and ignores extra purchase fields', () => {
+    for (const itemId of ['', 1, null, 'a'.repeat(65)]) {
+      expect(parseClientMessage(JSON.stringify({ ...buy, itemId }))).toBeNull()
+      expect(parseClientMessage(JSON.stringify({ ...wear, itemId }))).toBeNull()
+    }
+    for (const requestId of [1, ['a'], '', ':', 'a'.repeat(65)]) {
+      expect(parseClientMessage(JSON.stringify({ ...list, requestId }))).toBeNull()
+    }
+    expect(parseClientMessage(JSON.stringify({ ...buy, price: 0, playerId: BOB }))).toEqual(buy)
+  })
+
+  it('hears a piece taken off, and every emote there is a name for', () => {
+    const rest = { kind: 'restBoutiqueItem', requestId: 'rest-1', itemId: item.id }
+    expect(parseClientMessage(JSON.stringify(rest))).toEqual(rest)
+    for (const emote of EMOTE_NAMES) {
+      const asked = { kind: 'social', requestId: 'emote-1', command: { kind: 'emote', emote } }
+      expect(parseClientMessage(JSON.stringify(asked))).toEqual(asked)
+    }
+  })
+
+  it('refuses banned players and fails closed when the ban check fails', async () => {
+    const { receive, login, bans, peer, boutique } = shop()
+    await login()
+    await bans.setBanned(ALICE, true)
+    for (const message of [list, wear, buy]) {
+      await receive(message)
+      expect(peer.last('error')).toMatchObject({
+        code: 'boutique_unavailable',
+        requestId: message.requestId,
+      })
+    }
+    vi.spyOn(bans, 'isBanned').mockRejectedValueOnce(new Error('offline'))
+    await receive(buy)
+    expect(peer.last('error')).toMatchObject({ code: 'boutique_failed' })
+    expect(boutique.list).not.toHaveBeenCalled()
+    expect(boutique.wear).not.toHaveBeenCalled()
+    expect(boutique.buy).not.toHaveBeenCalled()
+  })
+
+  it('limits requests per player and releases the limit after a failed purchase', async () => {
+    const { receive, login, boutique, peer } = shop()
+    await login()
+    const pending = Promise.withResolvers<number>()
+    boutique.buy.mockReturnValueOnce(pending.promise)
+    const first = receive(buy)
+    await receive({ ...buy, requestId: 'buy-2' })
+    expect(peer.last('error')).toMatchObject({ requestId: 'buy-2', code: 'grant_in_flight' })
+    pending.reject(new Error('private database error'))
+    await first
+    expect(peer.last('error')).toMatchObject({ requestId: buy.requestId, code: 'boutique_failed' })
+    expect(JSON.stringify(peer.messages)).not.toContain('private database error')
+    await receive(buy)
+    expect(boutique.buy).toHaveBeenCalledTimes(2)
+    expect(peer.last('boutique')).toMatchObject({ outcome: { kind: 'purchased' } })
+  })
+})
+
 describe('economy grants over the wire', () => {
   const CONFIG: EconomyConfig = {
     signupBankroll: 150_000,
@@ -2831,6 +3051,48 @@ describe('bots at the table', () => {
     const solo = await sitAndStart(quiet)
     expect(solo.peer.last('snapshot')).toMatchObject({ botSeats: 0 })
   })
+
+  it('lets the company come and go between hands, and keeps the champion', async () => {
+    vi.useFakeTimers()
+    const rng = mulberry32(11)
+    const none = undefined
+    const { hub } = setup(30_000, 0, none, none, none, 'random', none, none, none, none, none, none, none, none, rng) // biome-ignore format: a row of nothings
+    const { peer, connection } = await sitAndStart(hub)
+    const view = () => {
+      const snapshot = peer.last('snapshot')
+      if (snapshot?.kind !== 'snapshot') throw new Error('expected a snapshot')
+      return snapshot.view
+    }
+    const bots = () =>
+      view().seats.flatMap((seat) => (seat.playerId?.startsWith('bot:') ? [seat.playerId] : []))
+    const seen = new Set(bots())
+    const first = seen.size
+    let [left, before] = [0, new Set(bots())]
+    for (let step = 0; step < 1500 && view().handNumber < 14; step += 1) {
+      const current = view()
+      if (current.currentActor?.playerId === ALICE && current.legal !== null)
+        await connection.receive(
+          JSON.stringify({
+            kind: 'command',
+            requestId: `t-${step}`,
+            command: {
+              kind: 'act',
+              action: { kind: current.legal.check.enabled ? 'check' : 'fold' },
+            },
+          }),
+        )
+      else await vi.advanceTimersByTimeAsync(1_000)
+      const now = new Set(bots())
+      for (const id of before) if (!now.has(id)) left += 1
+      for (const id of now) seen.add(id)
+      before = now
+      expect(now.has('bot:nell')).toBe(true)
+      expect(now.size).toBeGreaterThanOrEqual(2)
+    }
+    expect(view().handNumber).toBeGreaterThanOrEqual(14)
+    expect(left).toBeGreaterThan(0)
+    expect(seen.size).toBeGreaterThan(first)
+  }, 20_000)
 
   it('deals the next hand instead of stopping after one', async () => {
     // River dealt exactly one hand and then sat there. The room had always

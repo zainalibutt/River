@@ -64,77 +64,6 @@
   opacity: 0.94;
 }
 
-/* Same lamp as the ring. These were flat glass with a hairline and nothing
-   else, which read fine in isolation and cheap beside a machined dial, so they
-   take the grain, the lit top edge and the occluded bottom one that everything
-   else in the HUD now carries. */
-.hud-corner > button,
-.hud-corner > .network-mark {
-  display: flex;
-  align-items: center;
-  height: 44px;
-  padding: 0 16px;
-  border: 1px solid var(--club-hairline);
-  border-radius: 3px;
-  background: var(--river-grain), linear-gradient(180deg, rgb(26 35 30 / 62%), var(--club-glass));
-  background-blend-mode: overlay, normal;
-  box-shadow: var(--river-lift-1);
-  color: var(--club-ivory-dim);
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 600;
-  gap: 10px;
-  letter-spacing: 0.2em;
-  backdrop-filter: blur(14px) saturate(0.9);
-  transition:
-    color var(--club-focus) var(--club-glide),
-    border-color var(--club-focus) var(--club-glide),
-    filter var(--club-focus) var(--club-glide);
-}
-
-.hud-corner > button:hover:not(:disabled) {
-  border-color: var(--club-hairline-strong);
-  color: var(--club-ivory);
-  filter: brightness(1.22);
-}
-
-.hud-corner > button:active:not(:disabled) {
-  box-shadow: inset 0 2px 6px rgb(0 0 0 / 58%);
-  filter: brightness(0.95);
-}
-
-/* An open panel is where the player's attention is: brass, like any focus. */
-button.lobby-toggle-button.open,
-button.settings-toggle.open,
-button.social-toggle.open {
-  border-color: var(--club-brass);
-  color: var(--club-brass);
-}
-
-.verify-pill strong {
-  color: var(--club-ivory);
-  font-variant-numeric: tabular-nums;
-}
-
-.verify-pill:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-/* The fairness lamp. The verify rules further down recolour it per state. */
-.verify-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--club-ivory-faint);
-}
-
-button.invite-chip.showing-code {
-  color: var(--club-brass);
-  letter-spacing: 0.22em;
-  font-variant-numeric: tabular-nums;
-}
-
 /* A hairline rule under the pot, lit in the middle and fading at both ends, so
    the figure sits on something without acquiring a panel. */
 
@@ -226,45 +155,6 @@ button.invite-chip.showing-code {
    that is the whole reason it exists - but it stops painting itself onto the
    felt. Preflop this was five lit rectangles lying across the table, which is
    the one place the reference never puts a persistent element. */
-
-.status-line {
-  /* "Waiting for next hand" belongs low and quiet. At 800x56 and 26px this ran
-     a lit bar straight across the felt, which is the one thing the reference
-     never does with a persistent element. */
-  /* Bottom right, beside the ring rather than above or through it. At 660x892
-     it collided with the betting dial by 150x22. Moving it above the ring was
-     worse: 420 of action surface leaves no clear band there, and it landed
-     across the community cards. The corner is the only place left that is
-     neither the felt, the ring, nor the hole cards. */
-  position: absolute;
-  top: 1000px;
-  left: 1230px;
-  display: grid;
-  width: 480px;
-  height: 34px;
-  place-items: center;
-  border-radius: 0;
-  color: var(--club-ivory-dim);
-  font-size: 15px;
-  font-weight: 400;
-  letter-spacing: 0.04em;
-}
-
-.status-line.populated,
-.status-line:has(.countdown) {
-  border: 1px solid var(--club-hairline);
-  /* A seat marker passing behind must not read through the text. The old rule
-     did it with 92 percent paint; glass at 74 percent plus the blur gets the
-     same legibility without a second material. */
-  background: var(--club-glass);
-  backdrop-filter: blur(14px) saturate(0.9);
-}
-
-.countdown {
-  color: var(--river-amber-bright);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.08em;
-}
 
 .seat-ring {
   position: absolute;
@@ -715,22 +605,6 @@ button.invite-chip.showing-code {
   letter-spacing: 0.08em;
 }
 
-.network-mark {
-  /* Dressed by the corner-row rule; it only reports, so no pointer. */
-  cursor: default;
-}
-
-.network-mark.connected {
-  color: var(--club-ivory-dim);
-}
-
-.network-mark.reconnecting,
-.network-mark.offline {
-  /* A link being restored is a thing in progress, which is brass's job. */
-  border-color: var(--club-brass);
-  color: var(--club-brass);
-}
-
 /*
  * An empty chair is a marker, not a card.
  *
@@ -864,7 +738,6 @@ button.invite-chip.showing-code {
 }
 
 .seat,
-.ram,
 .upgrade-panel,
 .inline-join {
   pointer-events: auto;
@@ -914,112 +787,6 @@ button.invite-chip.showing-code {
   }
 }
 
-.network-bar {
-  position: absolute;
-  bottom: 458px;
-  left: 50%;
-  z-index: 24;
-  min-width: 320px;
-  padding: 12px 24px;
-  border: 1px solid rgb(232 169 60 / 62%);
-  border-radius: 999px;
-  background: rgb(19 25 22 / 94%);
-  color: var(--river-amber-bright);
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: 0.09em;
-  text-align: center;
-  transform: translateX(-50%);
-}
-
-.ram {
-  position: absolute;
-  bottom: 96px;
-  left: 50%;
-  z-index: 22;
-  /* Positions the waiting, deal, rebuy and recovery pills. The action menu and
-     the raise layer carry their own placement. */
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  box-shadow: none;
-  transform: translateX(-50%);
-}
-
-.ram-waiting {
-  /* Not an action surface. There is nothing to aim at here, so it stops being
-     a dial and becomes a caption - the single largest element on screen used
-     to be this, in its dead state, sitting over the felt. */
-  display: grid;
-  width: 300px;
-  height: 46px;
-  border: 1px solid var(--river-brass-lo);
-  border-radius: 999px;
-  background: var(--river-grain), linear-gradient(180deg, rgb(31 41 35 / 88%), rgb(15 21 18 / 90%));
-  background-blend-mode: overlay, normal;
-  box-shadow: var(--river-lift-1);
-  place-items: center;
-}
-.ram-waiting span {
-  font-size: 13px;
-}
-
-.ram-waiting span {
-  color: var(--river-cream-dim);
-  font-weight: 800;
-  letter-spacing: 0.12em;
-}
-
-/* A single button in the ram's place - DEAL, RETURN TO TABLE - and nothing around it. These
-   used to sit inside .ram-waiting, whose own pill is a caption's background, so the button
-   drew a second, taller pill over a wider flat one: two outlines where there is one control. */
-.ram-solo {
-  display: grid;
-  place-items: center;
-}
-
-.ram-waiting button,
-.ram-solo > button {
-  min-width: 200px;
-  min-height: 86px;
-  border: 1px solid var(--river-brass);
-  border-radius: 999px;
-  background: var(--river-grain), linear-gradient(180deg, #33443a, #141c18);
-  background-blend-mode: overlay, normal;
-  box-shadow: var(--river-lift-2);
-  color: var(--river-amber-bright);
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-}
-
-.ram-waiting.recovery {
-  height: 112px;
-  padding: 12px 18px;
-}
-
-.recovery-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.ram-waiting .recovery-actions button {
-  min-width: 118px;
-  /* The contract floor for any target. These were 38px. */
-  min-height: 56px;
-  border-radius: 999px;
-  font-size: 11px;
-}
-
-/* A choice waiting for the gap between hands reads as pressed and brass. */
-.ram-waiting .recovery-actions .queued {
-  border-color: var(--river-brass-hi, var(--river-brass));
-  color: var(--river-cream, var(--river-amber-bright));
-  box-shadow:
-    var(--river-lift-1),
-    inset 0 0 0 1px var(--river-brass);
-}
-
 .hero-cards .hero-peek-hint {
   position: absolute;
   top: -16px;
@@ -1031,16 +798,6 @@ button.invite-chip.showing-code {
   text-shadow: 0 1px 6px rgb(0 0 0 / 85%);
   transform: translateX(-50%);
   white-space: nowrap;
-}
-
-.hud-corner > .leave-table {
-  position: relative;
-  overflow: hidden;
-}
-
-.hud-corner > .leave-table.armed {
-  border-color: var(--club-brass);
-  color: var(--club-brass);
 }
 
 .upgrade-panel,
@@ -1218,4 +975,10 @@ button.invite-chip.showing-code {
     animation-iteration-count: 1;
     transition-duration: 120ms;
   }
+}
+
+/* Something else has the whole stage for a moment: the way in, or the dressing compartment. */
+.river-stage:has([data-takeover]) .hud-layer {
+  opacity: 0;
+  pointer-events: none;
 }

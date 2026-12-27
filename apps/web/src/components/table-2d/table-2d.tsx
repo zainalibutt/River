@@ -127,7 +127,7 @@ const ALL_IN_MS = 1_400
 /** How far behind the first pile of a payout each trailing pile runs, in seconds. */
 const STREAM_TRAIL_SECONDS = [0.07, 0.14, 0.21] as const
 
-function initials(name: string | null): string {
+export function initials(name: string | null): string {
   const words = (name ?? '').trim().split(/\s+/).filter(Boolean)
   if (words.length === 0) return '?'
   if (words.length === 1) return (words[0] ?? '?').slice(0, 1).toUpperCase()

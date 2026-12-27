@@ -13,8 +13,11 @@ import type { ClientRoomCommand, ServerMessage } from '@river/server/wire'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import dynamic from 'next/dynamic'
 import {
+  Component,
   type CSSProperties,
   type FormEvent,
+  type ReactElement,
+  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -26,14 +29,21 @@ import { PhoneTable } from '@/components/phone-table'
 import { RiverHandHistory } from '@/components/river-hand-history'
 import { RiverLobby } from '@/components/river-lobby'
 import { RiverSettings, usePreferences } from '@/components/river-settings'
-import { RiverSoundControl } from '@/components/river-sound-control'
 import type { HoleSeat } from '@/components/river-venue-scene'
+import { RollingAmount } from '@/components/rolling-amount'
 import { ActionMenu } from '@/components/room-table/action-menu'
+import { HowItWent, ShowOrMuck, stillOffered } from '@/components/room-table/after-hand'
+import { ChatPanel, ChatToggle } from '@/components/room-table/chat-panel'
+import { SecondsLeft } from '@/components/room-table/dial'
+import { DressingHand } from '@/components/room-table/dressing-hand'
 import { HoldAction } from '@/components/room-table/hold-action'
+import { StripIcon } from '@/components/room-table/icons'
 import { focusFirstAction, setKeyboardDriven } from '@/components/room-table/keyboard-focus'
 import { RabbitHunt } from '@/components/room-table/rabbit-hunt'
 import { RoomSeat } from '@/components/room-table/room-seat'
+import { SaveTicket } from '@/components/room-table/save-ticket'
 import { ShowdownStage } from '@/components/room-table/showdown-stage'
+import { SoundMenu } from '@/components/room-table/sound-menu'
 import { TableCluster } from '@/components/room-table/table-cluster'
 import {
   actionFlagsAfter,
@@ -62,13 +72,15 @@ import { botAdmissionDestination } from '@/lib/bot-capabilities'
 import { affordableBuyIn } from '@/lib/buy-in'
 import { type ChipMoment, chipMomentFor } from '@/lib/chip-flow'
 import { markFirstHandPlayed } from '@/lib/first-hand'
-import { type SessionHand, withSettledHands } from '@/lib/history'
-import { phoneViewport } from '@/lib/phone-layout'
+import { type HandStory, offerOf, peopleOf, type ShowOffer, storyOf } from '@/lib/hand-story'
+import { type SessionHand, withCardsShown, withSettledHands } from '@/lib/history'
+import { phoneViewport, phoneWindow } from '@/lib/phone-layout'
 import { censorProfanity as maskProfanity } from '@/lib/preferences'
 import { formatAmount } from '@/lib/presentation'
 import { canArmPreset, type PresetKind, resolvePreset, shouldClearPreset } from '@/lib/preset'
 import { type RepFlash, repFlashFor, shouldShowRate } from '@/lib/rep-feedback'
 import { dismissSavePrompt, savePromptDue } from '@/lib/save-prompt'
+import { marksShown, type SeatMark, type Shown } from '@/lib/seat-marks'
 import {
   type PendingSeatRequest,
   requeueSeatRequest,
@@ -93,7 +105,6 @@ import {
   appendSocialEvent,
   applySpeaking,
   bubbleFor,
-  CHAT_MAX_LENGTH,
   normaliseChat,
   type SeatBubble,
   type SocialFeedEntry,
@@ -116,6 +127,8 @@ import {
   rememberTable,
   shortTableLink,
 } from '@/lib/table-target'
+import { readTableView, writeTableView } from '@/lib/table-view'
+import { THREE_D, TRAIN_ROOM } from '@/lib/three-d'
 import { useInterfaceSound } from '@/lib/use-interface-sound'
 import { supports3DPlayerCount, venueOf, worldSeats } from '@/lib/venue'
 import {
@@ -125,6 +138,7 @@ import {
   type VerifyResult,
   verifyHand,
 } from '@/lib/verify'
+import '@/app/styles/table-controls.css'
 
 /**
  * Bots carry an id the server gives nothing else - see botPlayerId there. The table uses it
@@ -139,25 +153,52 @@ const LOOK_INTERVAL_MS = 1_200
 /** A Tab released this soon is a tap: it moves to your actions instead of reading the table. */
 const TAB_TAP_MS = 250
 
+const NOWHERE: readonly number[] = []
+
 /** How many chip moments the running list keeps. The scene only reads the newest few. */
 const CHIP_HISTORY = 16
 
 /**
- * Whether the 3D room can be switched on. Off in every public build: the 2D table is the
- * game for now, and a developer turns the room on with NEXT_PUBLIC_RIVER_3D=on.
+ * The 3D room, reachable only where lib/three-d offers it. Everywhere else this is null, and
+ * the room's code - three.js, the scene, the venue files it preloads - is never fetched. The
+ * check on production stays beside the import, here and below, so that the bundler can drop it.
  */
-const THREE_D_SWITCH = process.env.NEXT_PUBLIC_RIVER_3D === 'on'
+const RiverVenue =
+  (process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_RIVER_3D_PUBLIC === 'on') &&
+  THREE_D
+    ? dynamic(() => import('@/components/river-venue').then((module) => module.RiverVenue), {
+        ssr: false,
+      })
+    : null
 
-/**
- * The 3D room, reachable only through the switch. The variable is fixed when the app is
- * built, so without it this is null and the room's code - three.js, the scene, the venue
- * files it preloads - is never fetched, rather than fetched and left unused.
- */
-const RiverVenue = THREE_D_SWITCH
-  ? dynamic(() => import('@/components/river-venue').then((module) => module.RiverVenue), {
-      ssr: false,
-    })
-  : null
+/** What is over the carriage while it loads. Fetched with the table, so that it is there at once. */
+const carriageScreen =
+  (process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_RIVER_3D_PUBLIC === 'on') &&
+  TRAIN_ROOM
+    ? () => import('@/stylised/loading-screen').then((module) => module.LoadingScreen)
+    : null
+/** Where chips buy clothes and keepsakes. It is part of the carriage, so it comes with it. */
+const Cloakroom =
+  carriageScreen === null
+    ? null
+    : dynamic(() => import('@/stylised/cloakroom').then((module) => module.Cloakroom), {
+        ssr: false,
+      })
+const CarriageScreen = carriageScreen === null ? null : dynamic(carriageScreen, { ssr: false })
+
+/** A 3D room that will not open is no reason to lose the table: whoever put it up shows the 2D one. */
+class VenueGuard extends Component<{ onFail: () => void; children: ReactNode }> {
+  override state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  override componentDidCatch() {
+    this.props.onFail()
+  }
+  override render() {
+    return this.state.failed ? null : this.props.children
+  }
+}
 
 /** How soon a dropped table tries again, and the longest it waits between tries. */
 /** How long somebody else's quick look holds their cards up: the length of a look. */
@@ -167,6 +208,11 @@ const AUTO_SIT_RETRY_MS = 2_500
 const RECONNECT_FIRST_MS = 900
 const RECONNECT_CEILING_MS = 10_000
 /** How long the table takes to come up from black when it first appears. */
+/** The longest your turn waits for the room to catch up. */
+/** Where the pot's figure is kept among the plates that the room puts in place. */
+const TURN_WAITS_MS = 4_000
+/** How long the room has to say that it has not shown something yet. */
+const ROOM_ANSWERS_MS = 180
 const TABLE_FADE_MS = 500
 type ConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'offline'
 
@@ -189,17 +235,29 @@ function browserFairnessSeed(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-function useTurnRemaining(deadline: number | null): number | null {
+/** `every` is null where whoever shows the time counts it: each count here draws every control again. */
+function useTurnRemaining(deadline: number | null, every: number | null): number | null {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    if (deadline === null) return
+    if (deadline === null || every === null) return
     const update = () => setNow(Date.now())
     update()
-    const interval = window.setInterval(update, 100)
+    const interval = window.setInterval(update, every)
     return () => window.clearInterval(interval)
-  }, [deadline])
-  return deadline === null ? null : Math.max(0, deadline - now)
+  }, [deadline, every])
+  return deadline === null ? null : Math.max(0, deadline - (every === null ? Date.now() : now))
 }
+
+/**
+ * The stage is drawn at one size and scaled to the window, so on a small laptop everything on
+ * it shrinks. The table can; what is read and pressed is given some of that back.
+ */
+export function hudScale(stageScale: number): number {
+  return Math.round(Math.min(1.24, Math.max(1, 0.88 / stageScale)) * 1000) / 1000
+}
+
+/** How long a hand somebody chose to turn over stays up over their head. */
+const SHOWN_FOR_MS = 4500
 
 /** A scripted table: a socket that replays recorded hands, and no account behind it. */
 export interface TableLab {
@@ -215,6 +273,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
       venueId: initialVenue,
       botSeats: requestedBotSeats,
       botPreset: requestedBotPreset,
+      maxSeats: requestedMaxSeats,
     },
   ] = useState(initialRoomTarget)
   const [view, setView] = useState<RoomView>(() => emptyView('pending', initialVenue))
@@ -247,6 +306,18 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   const [showdown, setShowdown] = useState<ShowdownPlan | null>(null)
   const [showdownAtMs, setShowdownAtMs] = useState(-1)
   const showdownSetAt = useRef<number | null>(null)
+  /** What the 3D room last said about its own dealing: null where a room says nothing. */
+  const [felt, setFelt] = useState<({ board: number; paysAt: number | null } & Shown) | null>(null)
+  const onFelt = useCallback((news: { board: number; paysInMs: number | null } & Shown) => {
+    setFelt({
+      pending: news.pending,
+      behind: news.behind,
+      fresh: news.fresh ?? false,
+      acting: news.acting ?? null,
+      board: news.board,
+      paysAt: news.paysInMs === null ? null : tableNow() + news.paysInMs,
+    })
+  }, [])
   // How far the felt has got through the hand, and what waits for the showdown to be told.
   const [presentation, setPresentation] = useState<TablePresentation>({
     boardShown: 0,
@@ -264,8 +335,25 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   // switch on, it still only takes tables its ring can seat.
   const [graphicsMode, setGraphicsMode] = useState<'two' | 'three'>('two')
   const [heroDealt, setHeroDealt] = useState(true)
-  const supportsThree = supports3DPlayerCount(view.seats.length)
-  const activeGraphicsMode = THREE_D_SWITCH && supportsThree ? graphicsMode : 'two'
+  useEffect(() => {
+    if (!phoneWindow()) void carriageScreen?.()
+    // The view asked for on the front page, or the one the player was last in.
+    setGraphicsMode(readTableView(window.localStorage))
+  }, [])
+  /** The carriage's curtain is up: opening the room stops the page, so it comes second. */
+  const [curtain, setCurtain] = useState(false)
+  const curtainUp = useCallback(() => setCurtain(true), [])
+  const flatAgain = useCallback(() => {
+    setGraphicsMode('two')
+    setCurtain(false)
+    setNotice('The 3D room would not open. The table goes on here.')
+  }, [])
+  const supportsThree = TRAIN_ROOM
+    ? view.seats.length >= 2 && view.seats.length <= 9
+    : supports3DPlayerCount(view.seats.length)
+  // The phone's table is always flat, whichever view was last asked for.
+  const phone = phoneViewport(viewport.width, viewport.height)
+  const activeGraphicsMode = THREE_D && supportsThree && !phone ? graphicsMode : 'two'
   const [preset, setPreset] = useState<PresetKind | null>(null)
   const presetFiredFor = useRef<string | null>(null)
   const [presetNotice, setPresetNotice] = useState<string | null>(null)
@@ -371,6 +459,13 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     setSaveDismissed(true)
   }
   const [hands, setHands] = useState<readonly SessionHand[]>([])
+  // What a player may still turn over once a hand is done, what others chose to, and how the last
+  // one that was lost was lost.
+  const [offer, setOffer] = useState<ShowOffer | null>(null)
+  const [turnedOver, setTurnedOver] = useState<readonly { seat: number; cards: readonly Card[] }[]>(
+    [],
+  )
+  const [lost, setLost] = useState<HandStory | null>(null)
   // The rabbit for the hand just ended early: offered once it is settled, its cards once
   // somebody asks, gone when the next hand is dealt.
   const [rabbit, setRabbit] = useState<{ handNumber: number; cards: Card[] | null } | null>(null)
@@ -470,11 +565,14 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     }
   }, [view])
   const socketRef = useRef<RiverSocket | null>(null)
+  /** The same, for what is drawn from it. */
+  const [line, setLine] = useState<RiverSocket | null>(null)
   const authRef = useRef<SupabaseClient | null>(null)
   const kickRef = useRef<KickState>(null)
   const nameRef = useRef('Guest')
   const seatRefs = useRef(new Map<string, HTMLElement>())
   const reconnectRef = useRef<number | null>(null)
+  const connectRef = useRef<(() => void) | null>(null)
   const inviteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(
@@ -565,6 +663,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           lab === undefined ? { url } : { url, createSocket: lab.createSocket },
         )
         socketRef.current = socket
+        setLine(socket)
         // Whatever moved while the socket was down moved without us; the first view after a
         // reconnect says where things are and moves nothing.
         chipView.current = null
@@ -816,7 +915,35 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           if (settled.length > 0) {
             // Newest first, so the panel reads the way a player thinks about
             // the night: the hand that just happened is the one at the top.
-            afterTheHand(() => setHands((previous) => withSettledHands(previous, settled)))
+            const [ends, before] = [message.view, viewRef.current]
+            const offered = offerOf(ends, message.events)
+            afterTheHand(() => {
+              setHands((previous) =>
+                withSettledHands(previous, settled, undefined, (record) =>
+                  peopleOf(record, ends, before),
+                ),
+              )
+              setOffer(offered)
+              const last = settled[settled.length - 1]
+              const own = last?.seats.find((seat) => seat.playerId === ends.selfId)?.seat
+              const result = last?.results.find((one) => one.seat === own)
+              const stayed = !last?.actions.some(
+                (one) => one.seat === own && one.action.kind === 'fold',
+              )
+              if (last !== undefined && result !== undefined && stayed && result.delta < 0)
+                setLost(storyOf(last, peopleOf(last, ends, before), ends.selfId))
+            })
+          }
+          for (const event of message.events) {
+            if (event.kind !== 'cardsShown') continue
+            const { seat } = event
+            setHands((previous) => withCardsShown(previous, event))
+            const cards = event.cards.filter((card) => card !== null)
+            setTurnedOver((now) => [...now.filter((one) => one.seat !== seat), { seat, cards }])
+            window.setTimeout(
+              () => setTurnedOver((now) => now.filter((one) => one.cards !== cards)),
+              SHOWN_FOR_MS,
+            )
           }
           const flash = repFlashFor(message.events, message.view.selfId)
           if (flash !== null) afterTheHand(() => setRepFlash(flash))
@@ -854,6 +981,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           initialVenue,
           requestedBotSeats,
           requestedBotPreset,
+          requestedMaxSeats,
         )
       } catch {
         if (!disposed && kickRef.current?.reason !== 'duplicate-session') {
@@ -868,8 +996,10 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
         }
       }
     }
+    connectRef.current = () => reconnect(0)
     void connect()
     return () => {
+      connectRef.current = null
       disposed = true
       if (reconnectRef.current !== null) window.clearTimeout(reconnectRef.current)
       unsubscribeAuth?.()
@@ -877,6 +1007,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
       unsubscribeState?.()
       socketRef.current?.close()
       socketRef.current = null
+      setLine(null)
     }
     // initialVenue is read once when a new table is opened. It comes from
     // useState's initialiser and never changes, but naming it keeps the rule
@@ -887,6 +1018,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     initialVenue,
     requestedBotSeats,
     requestedBotPreset,
+    requestedMaxSeats,
     flushSeatRequest,
     pushCues,
     lab,
@@ -1047,9 +1179,13 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   // The showdown is told from the moment the felt has finished the board - an all-in
   // run-out included - and not from the message that ended the hand. The engine produced the
   // schedule; this is the only place that turns it into elapsed time. Without the 2D felt
-  // (the developer's 3D room) it is told from the message, as before.
+  // (the developer's 3D room) it is told from the message, or so as to end when that room pays.
   const showdownStartsAt =
-    activeGraphicsMode === 'two' ? presentation.showdownStartsAt : showdownSetAt.current
+    activeGraphicsMode === 'two'
+      ? presentation.showdownStartsAt
+      : showdownSetAt.current === null || felt?.paysAt == null || showdown === null
+        ? showdownSetAt.current
+        : Math.max(showdownSetAt.current, felt.paysAt - showdown.show.awardAtMs)
   useEffect(() => {
     if (showdown === null || showdownStartsAt === null) return
     const finish = () => {
@@ -1059,16 +1195,19 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
       afterShowdown.current = []
       for (const apply of waiting) apply()
     }
-    const tick = window.setInterval(() => {
-      const elapsed = tableNow() - showdownStartsAt
-      if (elapsed >= showdown.show.totalMs) {
-        finish()
-        return
-      }
-      setShowdownAtMs(elapsed < 0 ? -1 : elapsed)
-    }, 50)
+    const tick = window.setInterval(
+      () => {
+        const elapsed = tableNow() - showdownStartsAt
+        if (elapsed >= showdown.show.totalMs) {
+          finish()
+          return
+        }
+        setShowdownAtMs(elapsed < 0 ? -1 : elapsed)
+      },
+      activeGraphicsMode === 'two' ? 50 : 100,
+    )
     return () => window.clearInterval(tick)
-  }, [showdown, showdownStartsAt])
+  }, [showdown, showdownStartsAt, activeGraphicsMode])
 
   // What the felt, your hand, the phone and the action menu show: until the showdown reaches its
   // award, the stacks as they were before the pot was paid, so a grown stack or a seat marked out
@@ -1154,6 +1293,12 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   const selfSeat = view.seats.find((seat) => seat.playerId === view.selfId) ?? null
   const seatedCount = view.seats.filter((seat) => seat.playerId !== null && seat.stack > 0).length
   const isHost = view.hostPlayerId === view.selfId
+  // This component is drawn ten times a second while anybody's clock runs, and twenty during a
+  // showdown. What the 3D room is given stays the same object until it is a different answer.
+  const occupiedSeats = useMemo(
+    () => seats.filter((seat) => seat.playerId !== null).map((seat) => seat.seat),
+    [seats],
+  )
   useEffect(() => {
     viewRef.current = view
   }, [view])
@@ -1165,6 +1310,43 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   }, [repFlash])
 
   const localTurn = view.currentActor?.playerId === view.selfId
+
+  const busted = view.seats.some((seat) => seat.playerId === view.selfId && seat.busted)
+  const dismissLost = useCallback(() => setLost(null), [])
+  // The end of a hand, one above the other, out of the way of the cards. Your turn clears it.
+  const afterHand = localTurn ? null : (
+    <>
+      <HowItWent
+        story={lost}
+        stays={busted}
+        onOpen={() => {
+          setLost(null)
+          setHistoryOpen(true)
+        }}
+        onDone={dismissLost}
+      />
+      <ShowOrMuck
+        offer={stillOffered(offer, view) ? offer : null}
+        onShow={(which) => socketRef.current?.command({ kind: 'showCards', which })}
+      />
+      <RabbitHunt
+        rabbit={rabbit}
+        onHunt={() => socketRef.current?.command({ kind: 'rabbitHunt' })}
+      />
+    </>
+  )
+
+  /** When the viewer's clock runs out, if nobody else at the table would be kept waiting by them. */
+  const ownClock =
+    localTurn &&
+    view.seats.every(
+      ({ playerId }) => playerId === null || playerId === view.selfId || isBotPlayerId(playerId),
+    )
+      ? view.turnDeadlineMs
+      : null
+
+  // Holding cards that are still in play: nothing but the hand asks for anything.
+  const inHand = view.phase === 'hand' && selfSeat?.hasHole === true && !selfSeat.folded
 
   // One panel at a time: opening History over Settings stacked two modals.
   const openPanel = (panel: 'history' | 'settings' | 'verify') => {
@@ -1184,10 +1366,75 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     setVerifyOpen(false)
   }, [myTurnKey])
 
+  // In the room it is not your turn until the player before you has been seen to finish, however
+  // soon the game knows; but nobody loses much of their clock to that.
+  const [readyKey, setReadyKey] = useState<string | null>(null)
+  const roomBehind = felt?.behind ?? false
+  useEffect(() => {
+    if (myTurnKey === null) return
+    if (!roomBehind) return setReadyKey(myTurnKey)
+    const timer = window.setTimeout(() => setReadyKey(myTurnKey), TURN_WAITS_MS)
+    return () => window.clearTimeout(timer)
+  }, [myTurnKey, roomBehind])
+  const actorSeat = view.seats.find((seat) => seat.playerId === view.currentActor?.playerId)?.seat
+  /** Who the game is waiting for, said once for each time that it asks. */
+  const asked =
+    actorSeat === undefined
+      ? null
+      : `${actorSeat}:${view.handNumber}:${view.street}:${view.turnDeadlineMs ?? ''}`
+  const turnShown = localTurn && (felt === null || readyKey === myTurnKey)
+
+  // What is over each head, which waits for the hands at the table in the same way.
+  // The game's news gets here a moment before the room has said whether it has shown it, and that
+  // moment is enough to give somebody away: nothing new is believed until the room has answered.
+  const told = useRef(new Map<number, { what: string; at: number }>())
+  const [roomAnswers, answer] = useState(0)
+  const marksBefore = useRef<ReadonlyMap<number, SeatMark>>(new Map())
+  const heard = useRef({ hand: 0, marks: new Map<number, SeatMark>() })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked again once the room has had its moment
+  const { marks, pending, unanswered } = useMemo(() => {
+    const known = new Map<number, SeatMark>()
+    for (const { seat, playerId, betStreet } of view.seats) {
+      const flag = playerId === null ? undefined : seatActions.get(playerId)
+      if (flag !== undefined) known.set(seat, { flag, amount: betStreet })
+    }
+    if (heard.current.hand !== view.handNumber) {
+      heard.current = { hand: view.handNumber, marks: new Map() }
+      marksBefore.current = new Map()
+      told.current.clear()
+    }
+    const now = performance.now()
+    const unanswered = view.seats.flatMap((seat) => {
+      const mark = known.get(seat.seat)
+      const what = `${view.street} ${mark?.flag.label} ${mark?.amount} ${seat.folded}`
+      const was = told.current.get(seat.seat)
+      if (was?.what !== what) told.current.set(seat.seat, { what, at: now })
+      const news = mark !== undefined || seat.folded
+      return news && now - (was?.what === what ? was.at : now) < ROOM_ANSWERS_MS ? [seat.seat] : []
+    })
+    const shown =
+      felt === null ? null : { ...felt, pending: [...new Set([...felt.pending, ...unanswered])] }
+    if (!felt?.behind && !felt?.fresh) heard.current.marks = new Map(known)
+    else for (const [seat, mark] of known) heard.current.marks.set(seat, mark)
+    return {
+      marks: marksShown(marksBefore.current, known, shown, heard.current.marks),
+      pending: shown?.pending ?? [],
+      unanswered: felt !== null && unanswered.length > 0,
+    }
+  }, [view.seats, view.handNumber, view.street, seatActions, felt, roomAnswers])
+  useEffect(() => {
+    if (!unanswered) return
+    const timer = window.setTimeout(() => answer((n) => n + 1), ROOM_ANSWERS_MS + 10)
+    return () => window.clearTimeout(timer)
+  })
+  useEffect(() => {
+    marksBefore.current = marks
+  }, [marks])
+
   useInterfaceSound()
   useEffect(() => {
-    if (localTurn) tableSound.play('turn_alert')
-  }, [localTurn])
+    if (turnShown) tableSound.play('turn_alert')
+  }, [turnShown])
 
   const handLive = view.phase === 'hand'
   const seatedHere = view.seats.some((seat) => seat.playerId === view.selfId && !seat.folded)
@@ -1227,16 +1474,28 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     const timer = window.setTimeout(() => setPresetNotice(null), 2600)
     return () => window.clearTimeout(timer)
   }, [presetNotice])
-  const turnRemaining = useTurnRemaining(view.turnDeadlineMs)
-  const _urgency =
-    localTurn &&
-    turnRemaining !== null &&
-    view.turnBudgetMs !== null &&
-    turnRemaining <= view.turnBudgetMs / 2
+  const turnRemaining = useTurnRemaining(
+    view.turnDeadlineMs,
+    activeGraphicsMode === 'two' ? 100 : null,
+  )
   const selected =
     selectedSeat === null ? null : view.seats.find((seat) => seat.seat === selectedSeat)
   const selectedPlayerId = selected?.playerId ?? null
   const entryBuyIn = affordableBuyIn(balance, DEFAULT_STAKE.minBuyIn, DEFAULT_STAKE.defaultBuyIn)
+  const watching = selfSeat === null && entryBuyIn !== null
+  const sittableSeats = useMemo(
+    () =>
+      watching
+        ? view.seats.filter((seat) => seat.playerId === null).map((seat) => seat.seat)
+        : NOWHERE,
+    [watching, view.seats],
+  )
+  const onSit = useCallback(
+    (seat: number) => {
+      if (entryBuyIn !== null) command({ kind: 'sit', seat, buyIn: entryBuyIn })
+    },
+    [entryBuyIn, command],
+  )
   /*
    * The table seats you.
    *
@@ -1258,6 +1517,14 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
       timers.clear()
     }
   }, [])
+  /** Back to the table by hand. If this tab's line was cut, for one, it is put through again first. */
+  const rejoin = () => {
+    kickRef.current = null
+    setKick(null)
+    if (socketRef.current?.open)
+      socketRef.current.enter(roomId, nameRef.current, joinCode || undefined)
+    else connectRef.current?.()
+  }
   const stoodUp = useRef(false)
   const lastSitAt = useRef(0)
   useEffect(() => {
@@ -1376,7 +1643,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     }
   }
 
-  if (phoneViewport(viewport.width, viewport.height)) {
+  if (phone) {
     return (
       <main className="river-app phone-app river-controls-2d">
         <PhoneTable
@@ -1412,10 +1679,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           }
           waitingActions={
             <>
-              <RabbitHunt
-                rabbit={rabbit}
-                onHunt={() => socketRef.current?.command({ kind: 'rabbitHunt' })}
-              />
+              {afterHand}
               <ActionMenu
                 view={shownView}
                 localTurn={false}
@@ -1445,11 +1709,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 remainingMs={turnRemaining}
                 budgetMs={view.turnBudgetMs}
                 turnKey={`${view.handNumber}:${view.street}:${view.currentActor?.playerId ?? ''}:${view.turnDeadlineMs ?? ''}`}
-                onRejoin={() => {
-                  kickRef.current = null
-                  setKick(null)
-                  socketRef.current?.enter(roomId, nameRef.current, joinCode || undefined)
-                }}
+                onRejoin={rejoin}
                 bigBlind={bigBlind}
               />
             </>
@@ -1548,6 +1808,30 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     )
   }
 
+  const carriage = (room: ReactElement) =>
+    Cloakroom === null ? (
+      room
+    ) : (
+      <Cloakroom
+        socket={line}
+        balance={balance}
+        setBalance={setBalance}
+        guest={guest}
+        stack={selfSeat?.stack ?? null}
+        hands={handsFinished}
+        inHand={inHand}
+        manners={{
+          room: roomId,
+          seatIds: sceneSeatIds,
+          heroSeat: selfSeat?.seat ?? null,
+          actorId: view.currentActor?.playerId ?? null,
+          turn: localTurn,
+        }}
+      >
+        {room}
+      </Cloakroom>
+    )
+
   return (
     <main className={`river-app${activeGraphicsMode === 'two' ? ' river-controls-2d' : ''}`}>
       <div className="stage-fit">
@@ -1557,32 +1841,36 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           style={{ transform: `scale(${stageScale})` }}
         >
           {activeGraphicsMode === 'three' && RiverVenue !== null ? (
-            <RiverVenue
-              cues={cues}
-              venueId={venueId}
-              occupiedSeats={seats
-                .filter((seat) => seat.playerId !== null)
-                .map((seat) => seat.seat)}
-              holeSeats={holeSeats}
-              handNumber={view.handNumber}
-              heldPeeks={heldPeeks}
-              chipMoments={chipMoments}
-              board={view.board}
-              seatChips={seatChips}
-              seatIds={sceneSeatIds}
-              seatRefs={seatRefs}
-              room={roomId}
-              heroSeat={selfSeat?.seat ?? null}
-              handSerial={handsFinished}
-              sittableSeats={
-                selfSeat !== null || entryBuyIn === null
-                  ? []
-                  : view.seats.filter((seat) => seat.playerId === null).map((seat) => seat.seat)
-              }
-              onSit={(seat) => {
-                if (entryBuyIn !== null) command({ kind: 'sit', seat, buyIn: entryBuyIn })
-              }}
-            />
+            <VenueGuard onFail={flatAgain}>
+              {CarriageScreen !== null && !curtain
+                ? null
+                : carriage(
+                    <RiverVenue
+                      cues={cues}
+                      venueId={venueId}
+                      occupiedSeats={occupiedSeats}
+                      holeSeats={holeSeats}
+                      handNumber={view.handNumber}
+                      heldPeeks={heldPeeks}
+                      chipMoments={chipMoments}
+                      board={view.board}
+                      seatChips={seatChips}
+                      seatIds={sceneSeatIds}
+                      seatRefs={seatRefs}
+                      room={roomId}
+                      players={view.seats}
+                      heroSeat={selfSeat?.seat ?? null}
+                      own={selfSeat?.hole ?? undefined}
+                      turn={localTurn}
+                      asked={asked}
+                      until={ownClock}
+                      onFelt={onFelt}
+                      handSerial={handsFinished}
+                      sittableSeats={sittableSeats}
+                      onSit={onSit}
+                    />,
+                  )}
+            </VenueGuard>
           ) : (
             <Table2D
               view={feltView}
@@ -1603,7 +1891,20 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
               bigBlind={bigBlind}
             />
           )}
-          <div className={`hud-layer${platesHeld ? ' plates-held' : ''}`}>
+          {activeGraphicsMode === 'three' && CarriageScreen !== null ? (
+            <VenueGuard onFail={flatAgain}>
+              <CarriageScreen
+                turn={localTurn}
+                until={ownClock}
+                onUp={curtainUp}
+                onStuck={flatAgain}
+              />
+            </VenueGuard>
+          ) : null}
+          <div
+            className={`hud-layer${platesHeld ? ' plates-held' : ''}`}
+            style={{ '--hud-up': hudScale(stageScale) } as CSSProperties}
+          >
             <nav className="hud-corner hud-corner-left" aria-label="Table menu">
               {/* Leaving hands the stack back and goes to the club. Held, because
                   it gives up the seat. During a hand it goes at once: the server
@@ -1612,34 +1913,64 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 duration={600}
                 className={`leave-table${leaveState === 'idle' ? '' : ' armed'}`}
                 disabled={leaveState === 'sent'}
+                ariaLabel={
+                  leaveState === 'idle'
+                    ? 'HOLD TO LEAVE'
+                    : leaveState === 'waiting'
+                      ? 'LEAVING AFTER HAND'
+                      : 'LEAVING'
+                }
                 onComplete={() => {
                   if (selfSeat === null) returnToClub()
                   else setSeatRequest((current) => toggleSeatRequest(current, { kind: 'leave' }))
                 }}
               >
                 {leaveState === 'idle'
-                  ? 'HOLD TO LEAVE'
+                  ? 'Hold to leave'
                   : leaveState === 'waiting'
-                    ? 'LEAVING AFTER HAND'
-                    : 'LEAVING'}
+                    ? 'Leaving after hand'
+                    : 'Leaving'}
               </HoldAction>
-              {THREE_D_SWITCH ? (
+              {THREE_D ? (
                 <button
                   type="button"
+                  className="view-toggle"
+                  aria-label={activeGraphicsMode === 'two' ? '2D' : '3D'}
                   disabled={!supportsThree}
                   title={
                     supportsThree
                       ? undefined
                       : 'The nine-player table is 2D until its 3D chairs are ready.'
                   }
-                  onClick={() => setGraphicsMode((mode) => (mode === 'two' ? 'three' : 'two'))}
+                  onClick={() => {
+                    // What the last room said about its dealing is not true of the next one.
+                    setFelt(null)
+                    setCurtain(false)
+                    const next = graphicsMode === 'two' ? 'three' : 'two'
+                    writeTableView(window.localStorage, next)
+                    setGraphicsMode(next)
+                  }}
                 >
-                  {activeGraphicsMode === 'two' ? '2D' : '3D'}
+                  <span className={activeGraphicsMode === 'two' ? 'on' : undefined}>2D</span>
+                  <span className={activeGraphicsMode === 'three' ? 'on' : undefined}>3D</span>
                 </button>
               ) : null}
-              <span className={`network-mark ${connection}`}>
-                {connection === 'connected' ? 'LIVE' : 'LINK'}
-              </span>
+              <SoundMenu />
+              {/* The menu's settings, over the table rather than instead of it:
+                  the hand plays on behind the panel. */}
+              <button
+                type="button"
+                className={`settings-toggle${settingsOpen ? ' open' : ''}`}
+                aria-label="SETTINGS"
+                title="Settings"
+                aria-haspopup="dialog"
+                aria-expanded={settingsOpen}
+                onClick={() => (settingsOpen ? setSettingsOpen(false) : openPanel('settings'))}
+              >
+                <StripIcon name="settings" />
+              </button>
+              {/* A shield, and its state: plain while the hand's seed is sealed, ticked once
+                  it has been checked. The figures are in the panel it opens. */}
               <button
                 type="button"
                 className={`verify-pill verify-pill-room verify-${verify.status}`}
@@ -1648,25 +1979,22 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 title={verifyStatusLabel(verify.status)}
                 onClick={() => openPanel('verify')}
               >
-                {/* The eight-character commit read as loose hexadecimal to
-                    anyone not already convinced. The full figure lives in the
-                    modal this button opens; up here a lamp says which state
-                    the hand is in and the label says where to ask. */}
-                <span>VERIFY</span>
-                <i className="verify-dot" aria-hidden="true" />
+                <StripIcon
+                  name={
+                    verify.status === 'match'
+                      ? 'shieldOk'
+                      : verify.status === 'mismatch'
+                        ? 'shieldBad'
+                        : 'shield'
+                  }
+                />
               </button>
-              <RiverSoundControl variant="icon" />
-              {/* The menu's settings, over the table rather than instead of it:
-                  the hand plays on behind the panel. */}
-              <button
-                type="button"
-                className={`settings-toggle${settingsOpen ? ' open' : ''}`}
-                aria-haspopup="dialog"
-                aria-expanded={settingsOpen}
-                onClick={() => (settingsOpen ? setSettingsOpen(false) : openPanel('settings'))}
-              >
-                SETTINGS
-              </button>
+              {/* Said only when something is wrong with it. */}
+              {connection === 'connected' || connection === 'connecting' ? null : (
+                <span className={`network-mark ${connection}`} role="status">
+                  {connection === 'offline' ? 'Offline' : 'Reconnecting'}
+                </span>
+              )}
             </nav>
             {historyOpen ? (
               <RiverHandHistory
@@ -1683,7 +2011,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 onClose={() => setVerifyOpen(false)}
               >
                 <button className="modal-close" type="button" onClick={() => setVerifyOpen(false)}>
-                  CLOSE
+                  <span className="cased">CLOSE</span>
                 </button>
                 <p className="eyebrow">FAIRNESS</p>
                 <h2 id="verify-title">{verifyHeadline(verify.status)}</h2>
@@ -1741,10 +2069,18 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                   type="button"
                   onClick={() => setSettingsOpen(false)}
                 >
-                  CLOSE
+                  <span className="cased">CLOSE</span>
                 </button>
                 <p className="eyebrow">THIS BROWSER</p>
                 <h2 id="settings-title">Settings</h2>
+                {guest ? (
+                  <SaveTicket
+                    onOpen={() => {
+                      setSettingsOpen(false)
+                      setUpgradeState('editing')
+                    }}
+                  />
+                ) : null}
                 <RiverSettings preferences={preferences} onChange={setPreferences} />
               </TableModal>
             ) : null}
@@ -1821,7 +2157,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                   }}
                 />
                 <button type="button" className="lobby-close" onClick={() => setLobbyOpen(false)}>
-                  CLOSE
+                  <span className="cased">CLOSE</span>
                 </button>
               </div>
             ) : null}
@@ -1936,7 +2272,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                   socketRef.current?.listTables()
                 }}
               >
-                TABLES
+                <span className="cased">TABLES</span>
               </button>
               <button
                 type="button"
@@ -1944,7 +2280,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 aria-label={`Hand history, ${hands.length} hands recorded`}
                 onClick={() => openPanel('history')}
               >
-                <span>HANDS</span>
+                <span className="cased">HANDS</span>
                 <strong>{hands.length}</strong>
               </button>
               {/* One control where a three-part strip stood. The code is not
@@ -1967,50 +2303,35 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                   inviteTimerRef.current = setTimeout(() => setInviteShown(false), 6000)
                 }}
               >
-                {inviteShown && view.inviteCode.length > 0 ? view.inviteCode : 'INVITE'}
+                <StripIcon name="invite" />
+                {inviteShown && view.inviteCode.length > 0 ? (
+                  view.inviteCode
+                ) : (
+                  <span className="visually-hidden">INVITE</span>
+                )}
               </button>
               {inviteShown ? friendInvites : null}
-              <button
-                type="button"
-                className={`social-toggle${socialOpen ? ' open' : ''}`}
-                aria-expanded={socialOpen}
-                onClick={() => {
+              <ChatToggle
+                open={socialOpen}
+                unread={unread}
+                onToggle={() => {
                   setSocialOpen((open) => !open)
                   setShopOpen(false)
                 }}
-                aria-label={unread > 0 ? `Chat, ${unread} unread` : 'Chat'}
-              >
-                CHAT
-                {unread > 0 && !socialOpen ? <i className="unread-dot" aria-hidden="true" /> : null}
-              </button>
+              />
             </div>
-            {/* Who you are sits in the corner rather than in the menu row: it is
-                not part of playing the hand, and a guest should be able to see
-                that their chips are not saved without a menu telling them. */}
-            <div className="hud-identity">
-              <span className="hud-identity-name">
-                {signedIn || upgradeState === 'complete' ? 'SIGNED IN' : 'GUEST'}
-              </span>
-              {askToSave ? (
-                <span className="hud-save">
-                  Save your progress: keep your chips on any device.
-                  <button type="button" className="hud-save-dismiss" onClick={notNowSave}>
-                    Not now
-                  </button>
-                </span>
-              ) : null}
-              {signedIn || upgradeState === 'complete' ? null : (
-                <button
-                  type="button"
-                  className={`hud-login${askToSave ? ' nudge' : ''}`}
-                  onClick={() =>
-                    setUpgradeState((state) => (state === 'editing' ? 'idle' : 'editing'))
-                  }
-                >
-                  LOG IN
+            {/* Signing in is offered once a hand is over, and not for long: it is in the settings too. */}
+            {askToSave && !inHand && upgradeState === 'idle' ? (
+              <aside className="save-offer" aria-label="Keep your chips">
+                <SaveTicket
+                  onOpen={() => setUpgradeState('editing')}
+                  onGone={() => setSaveDismissed(true)}
+                />
+                <button type="button" onClick={notNowSave}>
+                  Not now
                 </button>
-              )}
-            </div>
+              </aside>
+            ) : null}
             {showdown === null || showdownAtMs < 0 ? null : (
               <ShowdownStage
                 plan={showdown}
@@ -2019,6 +2340,17 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 bigBlind={bigBlind}
               />
             )}
+            {activeGraphicsMode === 'three' ? (
+              <DressingHand
+                view={shownView}
+                boardShown={felt?.board ?? null}
+                localTurn={localTurn}
+                remainingMs={turnRemaining}
+                budgetMs={view.turnBudgetMs}
+                bigBlind={bigBlind}
+                onAction={(action) => command({ kind: 'act', action })}
+              />
+            ) : null}
             <TableCluster
               view={shownView}
               peek={peek}
@@ -2028,8 +2360,11 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
               // the clock for the dealer, a turn can open before your cards have landed, and
               // nobody should act on a hand they cannot see.
               dealt={activeGraphicsMode !== 'two' || heroDealt || localTurn}
-              boardShown={activeGraphicsMode === 'two' ? presentation.boardShown : null}
+              boardShown={
+                activeGraphicsMode === 'two' ? presentation.boardShown : (felt?.board ?? null)
+              }
               showing={heroShowing}
+              pot={activeGraphicsMode === 'three' ? shownView.pot : 0}
               bigBlind={bigBlind}
             />
             {/* `populated` is what paints the glass, so it has to follow the
@@ -2057,19 +2392,24 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                   key={seat.seat}
                   seat={seat}
                   index={index}
-                  active={seat.playerId === view.currentActor?.playerId}
+                  active={
+                    felt === null
+                      ? seat.playerId === view.currentActor?.playerId
+                      : seat.seat === felt.acting
+                  }
                   local={seat.playerId === view.selfId}
                   timer={seat.playerId === view.currentActor?.playerId ? turnRemaining : null}
                   timerTotal={view.turnBudgetMs ?? 1}
                   turnKey={`${view.handNumber}:${view.street}:${view.currentActor?.playerId ?? ''}:${view.turnDeadlineMs ?? ''}`}
-                  actionFlag={
-                    seat.playerId === null ? null : (seatActions.get(seat.playerId) ?? null)
-                  }
+                  mark={marks.get(seat.seat) ?? null}
+                  waiting={pending.includes(seat.seat)}
                   shownCards={(() => {
                     const shown =
                       holeSeats.find((hole) => hole.seat === seat.seat && hole.shown !== null)
                         ?.shown ?? null
-                    if (shown === null || showdown === null) return shown
+                    if (shown === null)
+                      return turnedOver.find((one) => one.seat === seat.seat)?.cards ?? null
+                    if (showdown === null) return shown
                     const turned = cardsTurned(showdown, seat.seat, showdownAtMs)
                     return turned === 0 ? null : shown.slice(0, turned)
                   })()}
@@ -2097,70 +2437,31 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                   command({ kind: 'kick', targetPlayerId: selectedPlayerId, reason: 'host' })
                 }
               >
-                HOLD TO REMOVE {selected?.name}
+                Hold to remove {selected?.name}
               </HoldAction>
             ) : null}
             {connection !== 'connected' ? <div className="network-bar">Reconnecting…</div> : null}
             {socialOpen ? (
-              <aside className="social-panel" aria-label="Table chat">
-                <ol className="social-feed" aria-live="polite" aria-relevant="additions">
-                  {feed.map((entry) => (
-                    <li key={entry.id} className={`social-line ${entry.kind}`}>
-                      <span className={`social-name${entry.self ? ' self' : ''}`}>
-                        {entry.name}
-                        {speaking.has(entry.playerId) ? (
-                          <em className="speaking-mark">
-                            <span className="visually-hidden">speaking</span>
-                            <span aria-hidden="true">&bull;</span>
-                          </em>
-                        ) : null}
-                      </span>
-                      <span className="social-text">
-                        {preferences.censorProfanity ? maskProfanity(entry.text) : entry.text}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-
-                <form
-                  className="chat-entry"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    const text = normaliseChat(chatDraft)
-                    setChatDraft('')
-                    if (text === null) return
-                    socketRef.current?.social({ kind: 'chat', text })
-                  }}
-                >
-                  <label className="visually-hidden" htmlFor="chat-input">
-                    Message the table
-                  </label>
-                  <input
-                    id="chat-input"
-                    value={chatDraft}
-                    maxLength={CHAT_MAX_LENGTH}
-                    autoComplete="off"
-                    placeholder="Say something"
-                    onChange={(event) => setChatDraft(event.target.value)}
-                  />
-                  <button type="submit" disabled={connection !== 'connected'}>
-                    SEND
-                  </button>
-                </form>
-              </aside>
+              <ChatPanel
+                feed={feed}
+                speaking={speaking}
+                censor={(text) => (preferences.censorProfanity ? maskProfanity(text) : text)}
+                connected={connection === 'connected'}
+                draft={chatDraft}
+                onDraft={setChatDraft}
+                onSay={(text) => socketRef.current?.social({ kind: 'chat', text })}
+                onClose={() => setSocialOpen(false)}
+              />
             ) : null}
             {presetNotice === null ? null : (
               <div className="preset-notice" role="status">
                 {presetNotice}
               </div>
             )}
-            <RabbitHunt
-              rabbit={rabbit}
-              onHunt={() => socketRef.current?.command({ kind: 'rabbitHunt' })}
-            />
+            <div className="after-hand">{afterHand}</div>
             <ActionMenu
               view={shownView}
-              localTurn={localTurn}
+              localTurn={turnShown}
               raiseTo={raiseTo}
               onRaiseTo={setRaiseTo}
               onAction={(action) => command({ kind: 'act', action })}
@@ -2183,15 +2484,12 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
               rejoinLabel={kick?.reason === 'duplicate-session' ? 'PLAY HERE' : 'RETURN TO TABLE'}
               preset={preset}
               onPreset={setPreset}
-              presetArmable={presetArmable}
+              presetArmable={presetArmable || (localTurn && !turnShown)}
+              quiet={activeGraphicsMode === 'three'}
               remainingMs={turnRemaining}
               budgetMs={view.turnBudgetMs}
               turnKey={`${view.handNumber}:${view.street}:${view.currentActor?.playerId ?? ''}:${view.turnDeadlineMs ?? ''}`}
-              onRejoin={() => {
-                kickRef.current = null
-                setKick(null)
-                socketRef.current?.enter(roomId, nameRef.current, joinCode || undefined)
-              }}
+              onRejoin={rejoin}
               bigBlind={bigBlind}
             />
             {upgradeState !== 'idle' ? (
@@ -2206,14 +2504,18 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
             ) : null}
             {view.selfId === 'pending' ? (
               <form className="inline-join" onSubmit={submitJoinCode}>
-                <label htmlFor="invite-code">JOIN WITH CODE</label>
+                <label htmlFor="invite-code">
+                  <span className="cased">JOIN WITH CODE</span>
+                </label>
                 <input
                   id="invite-code"
                   value={joinCode}
                   onChange={(event) => setJoinCode(event.target.value)}
                   maxLength={6}
                 />
-                <button type="submit">RETRY</button>
+                <button type="submit">
+                  <span className="cased">RETRY</span>
+                </button>
               </form>
             ) : null}
           </div>
@@ -2232,7 +2534,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
               rotate on your turn ended in a timeout nobody saw coming. */}
           {localTurn && turnRemaining !== null ? (
             <p className="viewport-turn" role="status">
-              Your turn: {Math.max(0, Math.ceil(turnRemaining / 1000))} s left
+              Your turn: <SecondsLeft remainingMs={turnRemaining} /> s left
               {view.legal?.call.enabled
                 ? `, ${formatAmount(view.legal.call.amount, false, bigBlind)} to call`
                 : ''}

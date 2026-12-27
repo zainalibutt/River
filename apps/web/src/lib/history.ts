@@ -1,5 +1,6 @@
 import type { HandRecord, ReplayFrame, Street } from '@river/engine'
 import { summariseHand } from '@river/engine'
+import type { HandPerson } from './hand-story'
 import { formatAmount } from './presentation'
 
 export type HandOutcome = 'won' | 'lost' | 'even' | 'away'
@@ -30,6 +31,8 @@ export interface SessionHand {
   /** One for the first hand this session saw settle, then one more for each after it. */
   sessionNumber: number
   record: HandRecord
+  /** Who was in it, and the cards of theirs this player was shown. */
+  people?: readonly HandPerson[]
 }
 
 /** A history row with the name the panel gives it, and the hand it replays. */
@@ -37,6 +40,7 @@ export interface SessionRow extends HistoryRow {
   label: string
   sessionNumber: number
   record: HandRecord
+  people: readonly HandPerson[]
 }
 
 /** How many hands the panel keeps: the same number a table keeps for itself. */
@@ -61,10 +65,15 @@ export function withSettledHands(
   hands: readonly SessionHand[],
   settled: readonly HandRecord[],
   limit: number = SESSION_HAND_LIMIT,
+  peopleIn?: (record: HandRecord) => readonly HandPerson[],
 ): readonly SessionHand[] {
   if (settled.length === 0) return hands
   const highest = hands.reduce((top, hand) => Math.max(top, hand.sessionNumber), 0)
-  const numbered = settled.map((record, index) => ({ sessionNumber: highest + index + 1, record }))
+  const numbered = settled.map((record, index) => ({
+    sessionNumber: highest + index + 1,
+    record,
+    ...(peopleIn === undefined ? {} : { people: peopleIn(record) }),
+  }))
   return [...numbered.reverse(), ...hands].slice(0, limit)
 }
 
@@ -73,12 +82,31 @@ export function sessionRows(
   hands: readonly SessionHand[],
   playerId: string,
 ): readonly SessionRow[] {
-  return hands.map(({ sessionNumber, record }) => ({
+  return hands.map(({ sessionNumber, record, people }) => ({
     ...historyRow(record, playerId),
     label: `#${sessionNumber}`,
     sessionNumber,
     record,
+    people: people ?? [],
   }))
+}
+
+/** Cards somebody chose to turn over once a hand was done, added to what was seen of it. */
+export function withCardsShown(
+  hands: readonly SessionHand[],
+  shown: { handNumber: number; seat: number; cards: HandPerson['cards'] },
+): readonly SessionHand[] {
+  const at = hands.findIndex(({ record }) => record.handNumber === shown.handNumber)
+  return hands.map((hand, index) =>
+    index !== at || hand.people === undefined
+      ? hand
+      : {
+          ...hand,
+          people: hand.people.map((one) =>
+            one.seat === shown.seat && one.cards === null ? { ...one, cards: shown.cards } : one,
+          ),
+        },
+  )
 }
 
 /**

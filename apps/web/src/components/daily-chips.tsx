@@ -20,15 +20,18 @@ type Phase =
   | { kind: 'unavailable' }
 
 /** A wrapped present in the menu's brass line: the box, its lid, the ribbon and the bow. */
-function GiftMark() {
+/** The day's chip: brass and oxblood, eight marks round its edge. */
+function DayChip() {
   return (
-    <svg className="club-daily-gift" viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="3.5" y="10.5" width="17" height="10.5" rx="1.4" />
-      <g className="club-daily-gift-lid">
-        <rect x="2.5" y="7" width="19" height="3.5" rx="1" />
-        <path d="M12 7C10.2 3.6 6.6 3.4 6.9 5.5 7.1 6.9 10 7 12 7Zm0 0c1.8-3.4 5.4-3.6 5.1-1.5C16.9 6.9 14 7 12 7Z" />
-      </g>
-      <path d="M12 7v14" />
+    <svg className="club-daily-chip" viewBox="0 0 48 48" aria-hidden="true">
+      <circle className="edge" cx="24" cy="24" r="23" />
+      <circle className="marks" cx="24" cy="24" r="19.500" pathLength="80" />
+      <circle className="face" cx="24" cy="24" r="15.500" />
+      <circle className="ring" cx="24" cy="24" r="12.500" />
+      <path
+        className="spade"
+        d="M24 15.500c2.600 3.600 7 5.400 7 9.200a3.500 3.500 0 0 1-5.900 2.500c.1 1.900.8 3.300 2 4.300h-6.200c1.200-1 1.900-2.400 2-4.300a3.500 3.500 0 0 1-5.900-2.500c0-3.800 4.400-5.600 7-9.200Z"
+      />
     </svg>
   )
 }
@@ -141,7 +144,7 @@ export function DailyChips({
         </div>
       ) : status.daily.claimable ? (
         <div className="club-daily-line">
-          {/* The present now opens the day's spin: what it pays is the wheel's, not a sum. */}
+          {/* The chip opens the day's spin: what it pays is the wheel's, not a sum. */}
           <button
             type="button"
             className="club-daily-claim"
@@ -150,14 +153,14 @@ export function DailyChips({
             disabled={phase.kind === 'claiming'}
             onClick={() => setWheelOpen(true)}
           >
-            <GiftMark />
+            <DayChip />
           </button>
           <span className="club-capsule-sub">Free spin ready</span>
         </div>
       ) : (
         <div className="club-daily-line">
           <span className="club-daily-waiting">
-            <GiftMark />
+            <DayChip />
           </span>
           <span className="club-capsule-sub">Next in {untilText(status.daily.nextAtMs, now)}</span>
         </div>

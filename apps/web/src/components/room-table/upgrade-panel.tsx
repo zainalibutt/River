@@ -20,20 +20,20 @@ export function UpgradePanel({
   if (state === 'sent')
     return (
       <aside className="upgrade-panel" aria-live="polite">
-        <strong>CHECK YOUR EMAIL.</strong>
+        <strong>Check your email.</strong>
         <span>You can keep playing while River saves your progress.</span>
         <button type="button" onClick={onClose}>
-          DONE
+          <span className="cased">DONE</span>
         </button>
       </aside>
     )
   if (state === 'complete')
     return (
       <aside className="upgrade-panel positive" aria-live="polite">
-        <strong>PROGRESS SAVED.</strong>
+        <strong>Progress saved.</strong>
         <span>Your seat, stack and history stayed put.</span>
         <button type="button" onClick={onClose}>
-          DONE
+          <span className="cased">DONE</span>
         </button>
       </aside>
     )
@@ -42,18 +42,20 @@ export function UpgradePanel({
       <aside className="upgrade-panel" aria-live="polite">
         <strong>
           {state === 'expired'
-            ? 'THAT SIGN-IN LINK HAS EXPIRED.'
-            : 'RIVER COULD NOT SEND THAT LINK.'}
+            ? 'That sign-in link has expired.'
+            : 'River could not send that link.'}
         </strong>
         <span>You are still playing as a guest. Your chips are safe.</span>
         <button type="button" onClick={onRetry}>
-          SEND A FRESH LINK
+          <span className="cased">SEND A FRESH LINK</span>
         </button>
       </aside>
     )
   return (
     <form className="upgrade-panel" onSubmit={onSubmit}>
-      <label htmlFor="save-email">SAVE YOUR PROGRESS</label>
+      <label htmlFor="save-email">
+        <span className="cased">SAVE YOUR PROGRESS</span>
+      </label>
       <input
         id="save-email"
         type="email"
@@ -62,9 +64,11 @@ export function UpgradePanel({
         placeholder="you@email.com"
         required
       />
-      <button type="submit">SEND MAGIC LINK</button>
+      <button type="submit">
+        <span className="cased">SEND MAGIC LINK</span>
+      </button>
       <button type="button" onClick={onClose}>
-        NOT NOW
+        <span className="cased">NOT NOW</span>
       </button>
       {/* A new tab, so reading it never costs the seat. */}
       <a className="upgrade-privacy" href="/privacy" target="_blank" rel="noopener">

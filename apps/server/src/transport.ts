@@ -6,12 +6,16 @@ import {
   type BotPolicy,
   type BotTablePreset,
   type BotTiltState,
+  boughtIn,
+  championPersonality,
   DEFAULT_OPPONENT_MODEL_TUNING,
   DEFAULT_OPPONENT_STATS_TUNING,
+  lookOf,
   nextUtterance,
   type OpponentModelStateV1,
   type OpponentStatsStateV2,
   opponentEvidenceFromHand,
+  type PlayerLook,
   publicEvidenceFromHand,
   type SpeechCandidate,
   scheduleTableSpeech,
@@ -49,6 +53,8 @@ import {
   thinkingMs,
 } from './bot-service.js'
 import type { BotRiverThinker } from './bot-thinker.js'
+import { chairsFilled, type Visit, visitFor, whoLeaves, whoShows } from './bot-traffic.js'
+import { type BoutiqueRequest, type BoutiqueStore, boutiqueFor } from './boutique-service.js'
 import { readServerResourceConfig } from './config.js'
 import {
   buyCosmetic,
@@ -155,6 +161,9 @@ interface RoomState {
   socialActions: Map<string, number[]>
   speakingPlayers: Set<string>
   activeEmotes: Set<string>
+  /** What each person has on, for as long as they are at the table; and when they last changed. */
+  looks: Map<string, PlayerLook>
+  lookedAtMs: Map<string, number[]>
   botTimer: ReturnType<typeof setTimeout> | null
   /** Which character is in which bot seat, so a table keeps its cast. */
   botCast: Map<string, BotPersonality>
@@ -166,6 +175,12 @@ interface RoomState {
    * Null fills them in seat order.
    */
   botSeatOrder: readonly number[] | null
+  /** How long each of them means to stay, and who has only just gone. Empty where nobody comes or goes. */
+  botVisits: Map<string, Visit>
+  botGone: string[]
+  trafficTimer: ReturnType<typeof setTimeout> | null
+  /** Somebody who is about to turn over a hand they did not have to. */
+  showingTimer: ReturnType<typeof setTimeout> | null
   /** Each named bot owns a separate read of each human opponent. */
   botMemories: Map<string, Map<string, OpponentModelStateV1>>
   /** Each bot's public statistics on each person, including what they showed after river bets. */
@@ -288,6 +303,9 @@ export interface RoomHubOptions {
    * draw its own number and chairs from its room id.
    */
   botSeats?: number | 'random'
+  /** Whether the bots at a table that left them to chance come and go between hands. */
+  botTraffic?: boolean
+  boutique?: BoutiqueStore
   economy?: SupabaseEconomy
   tableItems?: TableItemStore
   cosmetics?: CosmeticStore
@@ -317,13 +335,24 @@ const RIVER_THINK_CAP_MS = 9_000
 const THINK_POLL_MS = 50
 /** A look at the cards takes 1.6 seconds; a second press inside most of that is the same look. */
 const PEEK_INTERVAL_MS = 1_200
+/** How long before the next deal somebody who has had enough gets up. */
+const GETS_UP_MS = 1_500
+/** How long before the next deal somebody turns over a hand that they did not have to. */
+const SHOWS_MS = 2_600
 
 const ROOM_ID = /^[a-z0-9][a-z0-9-]{2,31}$/
+
+/** How often in a minute somebody may be seen in something else. */
+const LOOKS_A_MINUTE = 20
+
+/** The least that sits down anywhere, which the boutique never takes from anybody. */
+const SMALLEST_SEAT = 50_000
 
 export class RoomHub {
   private readonly verifyToken: TokenVerifier
   private readonly bans: BanList
   private readonly ledger: Ledger
+  private readonly boutique: BoutiqueStore | undefined
   private readonly economy: SupabaseEconomy | null
   private readonly tableItems: TableItemStore | undefined
   private readonly cosmetics: CosmeticStore | undefined
@@ -342,6 +371,7 @@ export class RoomHub {
    */
   private readonly botRng: () => number
   private readonly botSeats: number | 'random'
+  private readonly botTraffic: boolean
   private readonly botPolicy: BotPolicy | undefined
   private readonly botTilt: BotTiltSource
   private readonly botTrace: BotDecisionTraceSink | undefined
@@ -384,6 +414,7 @@ export class RoomHub {
     this.onError = options.onError ?? ((): void => {})
     this.botRng = options.botRng ?? Math.random
     this.botSeats = options.botSeats === 'random' ? 'random' : Math.max(0, options.botSeats ?? 0)
+    this.botTraffic = options.botTraffic === true
     this.botPolicy = options.botPolicy
     this.botTilt = options.botTilt ?? (() => ({ factor: 0 }) satisfies BotTiltState)
     this.botTrace = options.botTrace
@@ -394,6 +425,7 @@ export class RoomHub {
     this.actionShadow = options.actionShadow
     this.seatingStore = options.seatings
     this.playerNames = options.playerNames
+    this.boutique = options.boutique
     this.economy = options.economy ?? null
     this.tableItems = options.tableItems
     this.cosmetics = options.cosmetics
@@ -594,6 +626,15 @@ export class RoomHub {
       })
       return
     }
+    if (
+      message.kind === 'listBoutique' ||
+      message.kind === 'buyBoutiqueItem' ||
+      message.kind === 'wearBoutiqueItem' ||
+      message.kind === 'restBoutiqueItem'
+    ) {
+      await this.visitBoutique(connection, message)
+      return
+    }
     if (message.kind === 'buyCosmetic' || message.kind === 'wearCosmetic') {
       await this.cosmetic(connection, message)
       return
@@ -609,6 +650,10 @@ export class RoomHub {
     const room = this.rooms.get(connection.roomId)
     if (room === undefined) {
       this.error(connection, message.requestId, 'room_missing', 'Room no longer exists')
+      return
+    }
+    if (message.kind === 'social' && message.command.kind === 'look') {
+      await this.wears(connection, room, message.requestId, message.command.look)
       return
     }
     await this.enqueue(room, async () => {
@@ -845,6 +890,52 @@ export class RoomHub {
     } catch (error) {
       this.onError('admin: action failed', error)
       this.error(connection, message.requestId, 'admin_failed', 'That could not be processed')
+    }
+  }
+
+  /** Whether what they have on the table would buy the smallest seat again, so their purse need not. */
+  private hasASeat(connection: ConnectionState, playerId: string): boolean {
+    const state = connection.roomId === null ? undefined : this.rooms.get(connection.roomId)
+    const seat = state?.room.viewFor(playerId).seats.find((item) => item.playerId === playerId)
+    return (seat?.stack ?? 0) >= SMALLEST_SEAT
+  }
+
+  private async visitBoutique(
+    connection: ConnectionState,
+    message: BoutiqueRequest,
+  ): Promise<void> {
+    const player = connection.player
+    if (player === null) return
+    const { playerId } = player
+    const { requestId } = message
+    if (this.boutique === undefined) {
+      this.error(connection, requestId, 'boutique_unavailable', 'The boutique is unavailable')
+      return
+    }
+    if (this.grantInFlight.has(playerId)) {
+      this.error(connection, requestId, 'grant_in_flight', 'A request is already in progress')
+      return
+    }
+    this.grantInFlight.add(playerId)
+    try {
+      if (await this.bans.isBanned(playerId)) {
+        this.error(connection, requestId, 'boutique_unavailable', 'The boutique is unavailable')
+        return
+      }
+      if (connection.closed || this.sessionExpired(connection)) return
+      const outcome = await boutiqueFor(
+        playerId,
+        message,
+        this.boutique,
+        this.hasASeat(connection, playerId),
+      )
+      if (outcome.kind === 'purchased') connection.balance = outcome.balance
+      this.send(connection, { kind: 'boutique', requestId, outcome })
+    } catch (error) {
+      this.onError('boutique: request failed', error)
+      this.error(connection, requestId, 'boutique_failed', 'That could not be processed')
+    } finally {
+      this.grantInFlight.delete(playerId)
     }
   }
 
@@ -1157,6 +1248,60 @@ export class RoomHub {
     }
   }
 
+  /**
+   * What somebody has on, told to everybody at the table, and to them what everybody else has.
+   *
+   * What they own is looked up before the room's queue is joined, so that a slow answer holds up nobody's
+   * hand. If it cannot be looked up, they are seen in what is free.
+   */
+  private async wears(
+    connection: ConnectionState,
+    state: RoomState,
+    requestId: string,
+    asked: PlayerLook,
+  ): Promise<void> {
+    const playerId = connection.player?.playerId
+    if (playerId === undefined) return
+    const now = Date.now()
+    const recent = (state.lookedAtMs.get(playerId) ?? []).filter((at) => at > now - 60_000)
+    if (recent.length >= LOOKS_A_MINUTE) {
+      this.error(connection, requestId, 'rate_limited', 'Slow down before changing again')
+      return
+    }
+    state.lookedAtMs.set(playerId, [...recent, now])
+    let owned: string[] = []
+    if (this.boutique !== undefined && boughtIn(asked).length > 0) {
+      try {
+        owned = (await this.boutique.list(playerId)).map((item) => item.itemId)
+      } catch (error) {
+        this.onError('look: could not read what they own', error)
+      }
+    }
+    await this.enqueue(state, async () => {
+      if (connection.closed || !state.connections.has(connection)) return
+      const look = lookOf(asked, owned)
+      state.looks.set(playerId, look)
+      this.broadcastSocial(state, requestId, { kind: 'look', playerId, look })
+      const here = new Set([
+        ...[...state.connections].map((other) => other.player?.playerId),
+        ...state.room.viewFor(playerId).seats.map((seat) => seat.playerId),
+      ])
+      for (const [other, theirs] of state.looks) {
+        if (!here.has(other)) {
+          state.looks.delete(other)
+          state.lookedAtMs.delete(other)
+        } else if (other !== playerId && connection.roomId !== null) {
+          this.send(connection, {
+            kind: 'social',
+            roomId: connection.roomId,
+            requestId: null,
+            event: { kind: 'look', playerId: other, look: theirs },
+          })
+        }
+      }
+    })
+  }
+
   private async social(
     connection: ConnectionState,
     state: RoomState,
@@ -1165,6 +1310,7 @@ export class RoomHub {
     const player = connection.player
     if (player === null || connection.roomId === null) return
     const { command } = message
+    if (command.kind === 'look') return
     if (command.kind === 'peek') {
       this.peek(state, player.playerId, message.requestId, command.holding)
       return
@@ -1386,6 +1532,8 @@ export class RoomHub {
         return { ...command, playerId }
       case 'rabbitHunt':
         return { kind: 'rabbitHunt', playerId }
+      case 'showCards':
+        return { ...command, playerId }
     }
   }
 
@@ -1472,11 +1620,17 @@ export class RoomHub {
       socialActions: new Map(),
       speakingPlayers: new Set(),
       activeEmotes: new Set(),
+      looks: new Map(),
+      lookedAtMs: new Map(),
       botTimer: null,
       botCast: new Map(),
       botSeats: Math.max(0, Math.min(room.config.maxSeats - 1, asked)),
       botPreset: settings?.botPreset ?? 'random',
       botSeatOrder: drawn?.order ?? null,
+      botVisits: new Map(),
+      botGone: [],
+      trafficTimer: null,
+      showingTimer: null,
       botMemories: new Map(),
       botStats: new Map(),
       persistentPlayers: new Map(),
@@ -1941,9 +2095,17 @@ ${entry.ref}`
     if (wanted <= 0) return
     const seats = emptySeatsIn(view, state.botSeatOrder ?? undefined)
     const taken = new Set(state.botCast.keys())
-    const cast = botsForTable(state.room.id, target + taken.size, state.botPreset).filter(
-      (personality) => !taken.has(botPlayerId(personality.id)),
-    )
+    const traffic = this.comesAndGoes(state)
+    const opening = state.botCast.size === 0
+    // Where people come and go, whoever has just left is not the next one in.
+    const cast = botsForTable(
+      state.room.id,
+      target + taken.size + state.botGone.length,
+      state.botPreset,
+    ).filter((personality) => {
+      const id = botPlayerId(personality.id)
+      return !taken.has(id) && !state.botGone.includes(id)
+    })
     const buyIn = state.room.config.stake.defaultBuyIn
     for (let index = 0; index < wanted; index += 1) {
       const personality = cast[index]
@@ -1952,8 +2114,52 @@ ${entry.ref}`
       const playerId = botPlayerId(personality.id)
       state.room.submit({ kind: 'join', playerId, name: personality.name })
       const result = state.room.submit({ kind: 'sit', playerId, seat, buyIn })
-      if (result.ok) state.botCast.set(playerId, personality)
+      if (!result.ok) continue
+      state.botCast.set(playerId, personality)
+      if (traffic) state.botVisits.set(playerId, visitFor(this.botRng, opening))
     }
+  }
+
+  private comesAndGoes(state: RoomState): boolean {
+    return this.botTraffic && state.botSeatOrder !== null && state.botPreset !== 'midas'
+  }
+
+  /** After a hand, once the pot has been pushed: whoever has had enough gets up. */
+  private letSomebodyShow(state: RoomState, events: readonly RoomEvent[], delay: number): void {
+    if (!this.comesAndGoes(state)) return
+    const shows = whoShows(events, isBotPlayer, this.botRng)
+    if (shows === null) return
+    state.showingTimer = setTimeout(
+      () => {
+        state.showingTimer = null
+        void this.enqueue(state, async () => {
+          const result = state.room.submit({ kind: 'showCards', ...shows })
+          if (result.ok && result.events.length > 0) this.broadcast(state, null, result.events)
+        })
+      },
+      Math.max(900, delay - SHOWS_MS),
+    )
+  }
+
+  private letSomebodyGo(state: RoomState, inMs: number): void {
+    if (!this.comesAndGoes(state) || state.botVisits.size === 0) return
+    const { seats } = state.room.viewFor('')
+    const spent = seats.filter((seat) => seat.allIn || seat.stack === 0)
+    const allIn = new Set(spent.flatMap((seat) => seat.playerId ?? []))
+    const regular = botPlayerId(championPersonality().id)
+    const playerId = whoLeaves(state.botVisits, regular, allIn, this.botRng)
+    if (playerId === null) return
+    state.trafficTimer = setTimeout(() => {
+      void this.enqueue(state, async () => {
+        state.trafficTimer = null
+        const result = state.room.submit({ kind: 'leave', playerId })
+        if (!result.ok) return
+        state.botCast.delete(playerId)
+        state.botVisits.delete(playerId)
+        state.botGone = [...state.botGone, playerId].slice(-3)
+        this.broadcast(state, null, result.events)
+      })
+    }, inMs)
   }
 
   /**
@@ -1993,7 +2199,11 @@ ${entry.ref}`
       ...(this.botTrace === undefined ? {} : { trace: this.botTrace }),
       ...plainOptions,
     }
-    const decided = actionFor(seen, actor, personality, rng, actionOptions)
+    const plunging =
+      state.botVisits.get(actor)?.plunger === true && seen.legal?.allIn.enabled === true
+    const decided: TurnAction | null = plunging
+      ? { kind: 'allIn' }
+      : actionFor(seen, actor, personality, rng, actionOptions)
     if (decided === null) return
     // A decision the thinker takes is worked out off this thread while the bot
     // appears to think; the quick decision stands in if it is not back in time.
@@ -2005,7 +2215,7 @@ ${entry.ref}`
       seen.seats.length === 2
         ? this.midas?.thinker
         : this.botRiverThinker
-    if (thinker?.wants(seen, actor, personality) === true) {
+    if (!plunging && thinker?.wants(seen, actor, personality) === true) {
       slow = undefined
       // Midas's own budget (up to MAX_LIVE_SAFE_BUDGET_MS) replaces the general cap at its table.
       const cap =
@@ -2457,10 +2667,18 @@ ${entry.ref}`
     this.clearNextHand(state)
     // The room says how long this gap is: longer after a showdown, which takes its time.
     const delay = between.countdownMs
+    // After the last card has been read and the pot pushed, not while the table still waits to see it.
+    this.letSomebodyGo(state, Math.max(delay * 0.55, delay - GETS_UP_MS))
+    this.letSomebodyShow(state, events, delay)
     state.nextHandTimer = setTimeout(() => {
       void this.enqueue(state, async () => {
         state.nextHandTimer = null
-        this.seatBots(state)
+        this.seatBots(
+          state,
+          this.comesAndGoes(state)
+            ? chairsFilled(state.botSeats, state.botCast.size, this.botRng)
+            : state.botSeats,
+        )
         await this.loadBotMemories(state)
         const result = state.room.submit({ kind: 'startHand' })
         if (result.ok) this.broadcast(state, null, result.events)
@@ -2469,6 +2687,10 @@ ${entry.ref}`
   }
 
   private clearNextHand(state: RoomState): void {
+    if (state.showingTimer !== null) clearTimeout(state.showingTimer)
+    state.showingTimer = null
+    if (state.trafficTimer !== null) clearTimeout(state.trafficTimer)
+    state.trafficTimer = null
     if (state.nextHandTimer === null) return
     clearTimeout(state.nextHandTimer)
     state.nextHandTimer = null

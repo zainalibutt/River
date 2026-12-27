@@ -7,6 +7,7 @@ import { BETTING_ICON } from '@/components/betting-icons'
 import { RiverHandHistory } from '@/components/river-hand-history'
 import { RiverSettings } from '@/components/river-settings'
 import { RollingAmount } from '@/components/rolling-amount'
+import { TypedAmount } from '@/components/room-table/typed-amount'
 import { Table2D, type Table2DProps } from '@/components/table-2d/table-2d'
 import { CardBack, PlayingCard } from '@/components/table-pieces'
 import { sizingPresets } from '@/lib/betting'
@@ -182,7 +183,7 @@ export function PhoneTable(props: PhoneTableProps) {
             </strong>
           </span>
           <small>
-            {DEFAULT_STAKE.smallBlind} / {DEFAULT_STAKE.bigBlind} ·{' '}
+            {DEFAULT_STAKE.smallBlind} / {DEFAULT_STAKE.bigBlind}{' '}
             <span className={`phone-network ${props.connected ? 'connected' : 'reconnecting'}`}>
               {props.connected ? 'LIVE' : 'LINK'}
             </span>
@@ -364,7 +365,7 @@ export function PhoneTable(props: PhoneTableProps) {
                       ? BETTING_ICON.call
                       : BETTING_ICON.checkFold}
                 </svg>
-                <span>{PRESET_LABELS[preset]}</span>
+                <span className="cased">{PRESET_LABELS[preset]}</span>
               </button>
             ))
           ) : (
@@ -523,9 +524,18 @@ export function PhoneTable(props: PhoneTableProps) {
             {panel === 'account' ? props.accountContent(close) : null}
             {panel === 'raise' && legal !== null ? (
               <>
-                <output className="phone-raise-amount">
-                  {formatAmount(amount, false, bigBlind)}
-                </output>
+                <TypedAmount
+                  className="phone-raise-figure"
+                  value={amount}
+                  min={min}
+                  max={max}
+                  onValue={sizeRaise}
+                  bigBlind={bigBlind}
+                >
+                  <output className="phone-raise-amount">
+                    {formatAmount(amount, false, bigBlind)}
+                  </output>
+                </TypedAmount>
                 <label
                   className="phone-raise-slider"
                   style={
@@ -552,7 +562,7 @@ export function PhoneTable(props: PhoneTableProps) {
                       aria-pressed={amount === size.amount}
                       onClick={() => sizeRaise(size.amount)}
                     >
-                      {size.label}
+                      <span className="cased">{size.label}</span>
                     </button>
                   ))}
                 </div>

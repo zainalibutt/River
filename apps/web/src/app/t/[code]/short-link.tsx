@@ -1,8 +1,8 @@
 'use client'
 
-import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { CarriagePicture } from '@/components/carriage-picture'
 import { RiverWordmark } from '@/components/river-wordmark'
 import { followShortLink } from '@/lib/table-target'
 
@@ -53,15 +53,7 @@ export function ShortLink({ code }: { code: string }) {
 
       <div className="club-stage">
         {/* Decorative, as on the menu: the room behind the message. */}
-        <Image
-          className="club-stage-image"
-          src="/menu/rooftop.jpg"
-          alt=""
-          aria-hidden="true"
-          fill
-          priority
-          sizes="100vw"
-        />
+        <CarriagePicture />
 
         <section className="club-folio club-scene" aria-live="polite" aria-label="Invite">
           {state === 'finding' ? (

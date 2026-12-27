@@ -1,0 +1,135 @@
+/* The daily wheel: a piece of the carriage's own brass and lacquer, on a sheet like the others. */
+
+.club-wheel {
+  position: absolute;
+  display: grid;
+  inset: 0 auto 0 0;
+  box-sizing: border-box;
+  width: min(520px, 100% - 28px);
+  align-content: safe center;
+  justify-items: center;
+  gap: 20px;
+  padding: 104px 48px 40px;
+  overflow-y: auto;
+  border-right: 1px solid var(--rc-line);
+  background:
+    radial-gradient(ellipse 80% 46% at 50% 44%, rgb(197 163 101 / 13%), transparent),
+    var(--rc-panel);
+  box-shadow: 24px 0 80px rgb(0 0 0 / 50%);
+  text-align: center;
+  touch-action: pan-y;
+  animation: club-sheet-in 240ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.club-wheel:focus {
+  outline: none;
+}
+
+.club-wheel h2 {
+  position: absolute;
+  top: 40px;
+  left: 48px;
+  margin: 0;
+  font-family: var(--rc-title);
+  font-size: 38px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 44px;
+}
+
+.club-wheel-close {
+  position: absolute;
+  top: 40px;
+  right: 36px;
+}
+
+.club-wheel-stage {
+  position: relative;
+  width: min(100%, 400px, 50vh);
+  min-width: 220px;
+  aspect-ratio: 1;
+  filter: drop-shadow(0 26px 34px rgb(0 0 0 / 60%));
+}
+
+.club-wheel-stage svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  overflow: visible;
+}
+
+.club-wheel-face {
+  transition: transform cubic-bezier(0.12, 0.72, 0.12, 1);
+}
+
+.club-wheel-slice {
+  stroke: var(--rc-brass);
+  stroke-width: 0.9;
+}
+
+.club-wheel-slice.slice-0 {
+  fill: var(--rc-oxblood);
+}
+
+.club-wheel-slice.slice-1 {
+  fill: var(--rc-bottle);
+}
+
+/* Five is odd, so the last would lie against its own colour. */
+.club-wheel-face g:nth-child(5) .club-wheel-slice {
+  fill: #1d2326;
+}
+
+.club-wheel-label {
+  dominant-baseline: central;
+  fill: var(--rc-ivory);
+  font-family: var(--rc-title);
+  font-size: 15px;
+  font-weight: 500;
+  text-anchor: middle;
+}
+
+.club-wheel-result {
+  min-height: 34px;
+  margin: 8px 0 0;
+  font-family: var(--rc-title);
+  font-size: 25px;
+  line-height: 34px;
+}
+
+.club-wheel-spin {
+  width: 100%;
+}
+
+.club-wheel-odds {
+  max-width: 320px;
+  margin: 0;
+  color: var(--rc-dim);
+  font-size: 15px;
+  line-height: 21px;
+}
+
+@media (max-width: 600px) {
+  .club-wheel {
+    padding: 88px 24px 28px;
+  }
+
+  .club-wheel h2 {
+    top: 24px;
+    left: 24px;
+    font-size: 32px;
+    line-height: 40px;
+  }
+
+  .club-wheel-close {
+    top: 22px;
+    right: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .club-wheel {
+    animation: none;
+  }
+}

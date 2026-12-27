@@ -1,5 +1,10 @@
 import type { BotTablePreset } from '@river/engine'
-import type { ClientRoomCommand, ClientSocialCommand, ServerMessage } from '@river/server/wire'
+import type {
+  ClientMessage,
+  ClientRoomCommand,
+  ClientSocialCommand,
+  ServerMessage,
+} from '@river/server/wire'
 
 interface SocketEventMap {
   open: Event
@@ -36,6 +41,7 @@ function parseServerMessage(value: unknown): ServerMessage | null {
     kind === 'snapshot' ||
     kind === 'social' ||
     kind === 'tables' ||
+    kind === 'boutique' ||
     kind === 'cosmetic' ||
     kind === 'grant' ||
     kind === 'tableItem' ||
@@ -114,6 +120,11 @@ export class RiverSocket {
     })
   }
 
+  /** Whether anything can be sent now. A session taken over by another tab has had its line cut. */
+  get open(): boolean {
+    return this.socket !== null && this.socket.readyState === WebSocket.OPEN
+  }
+
   /**
    * Hand the server the token the auth client has just refreshed, so the
    * connection outlives the one it signed in with. Without it the server
@@ -137,6 +148,7 @@ export class RiverSocket {
     venueId?: string,
     botSeats?: number,
     botPreset?: BotTablePreset,
+    maxSeats?: number,
   ): string {
     return this.send({
       kind: 'enter',
@@ -147,6 +159,7 @@ export class RiverSocket {
       ...(venueId === undefined ? {} : { venueId }),
       ...(botSeats === undefined ? {} : { botSeats }),
       ...(botPreset === undefined ? {} : { botPreset }),
+      ...(maxSeats === undefined ? {} : { maxSeats }),
     })
   }
 
@@ -156,6 +169,15 @@ export class RiverSocket {
 
   social(command: ClientSocialCommand): string {
     return this.send({ kind: 'social', requestId: this.requestId(), command })
+  }
+
+  boutique(
+    message: Extract<
+      ClientMessage,
+      { kind: 'listBoutique' | 'buyBoutiqueItem' | 'wearBoutiqueItem' | 'restBoutiqueItem' }
+    >,
+  ): string {
+    return this.send(message)
   }
 
   buyCosmetic(cosmeticId: string): string {

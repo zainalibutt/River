@@ -4,6 +4,8 @@ import type { Card, HandRecord } from '@river/engine'
 import { buildReplay, frameAt, streetBoundaries } from '@river/engine'
 import { useMemo, useState } from 'react'
 import { TableModal } from '@/components/table-modal'
+import { CardBack, PlayingCard } from '@/components/table-pieces'
+import { counted, type HandPerson, type StoryRow, storyOf } from '@/lib/hand-story'
 import {
   handsPlayed,
   netChips,
@@ -28,7 +30,8 @@ interface RiverHandHistoryProps {
 const SUIT_SYMBOLS: Record<Card['suit'], string> = { s: '♠', h: '♥', d: '♦', c: '♣' }
 
 export function RiverHandHistory({ hands, selfId, bigBlind, onClose }: RiverHandHistoryProps) {
-  const [openHand, setOpenHand] = useState<number | null>(null)
+  // The hand that just happened is what the panel is opened for.
+  const [openHand, setOpenHand] = useState<number | null>(hands[0]?.sessionNumber ?? null)
   const rows = useMemo(() => sessionRows(hands, selfId), [hands, selfId])
   const played = handsPlayed(rows)
   const net = netChips(rows)
@@ -85,7 +88,20 @@ export function RiverHandHistory({ hands, selfId, bigBlind, onClose }: RiverHand
                   </span>
                 </button>
                 {open ? (
-                  <HandReplay record={row.record} label={row.label} bigBlind={bigBlind} />
+                  <>
+                    <HandTold
+                      record={row.record}
+                      people={row.people}
+                      selfId={selfId}
+                      bigBlind={bigBlind}
+                    />
+                    <HandReplay
+                      record={row.record}
+                      people={row.people}
+                      label={row.label}
+                      bigBlind={bigBlind}
+                    />
+                  </>
                 ) : null}
               </li>
             )
@@ -93,6 +109,90 @@ export function RiverHandHistory({ hands, selfId, bigBlind, onClose }: RiverHand
         </ol>
       )}
     </TableModal>
+  )
+}
+
+const FOLDED = { preflop: 'before the flop', flop: 'on the flop', turn: 'on the turn', river: 'on the river' } as const // biome-ignore format: four words
+
+/** What happened, before how: who had what, which cards counted, and where it turned. */
+function HandTold({
+  record,
+  people,
+  selfId,
+  bigBlind,
+}: {
+  record: HandRecord
+  people: readonly HandPerson[]
+  selfId: string
+  bigBlind: number | null
+}) {
+  const story = useMemo(() => storyOf(record, people, selfId), [record, people, selfId])
+  if (people.length === 0) return null
+  const winner = story.rows.find((row) => row.won)
+  const stayed = story.rows.filter((row) => row.folded === null)
+  const gone = story.rows.filter((row) => row.folded !== null && row.name !== 'You')
+  const self = story.rows.find((row) => row.self && row.folded !== null)
+  return (
+    <section className="hand-told">
+      <h3>{story.headline}</h3>
+      {story.detail === null ? null : <p>{story.detail}</p>}
+      {story.board.length === 0 ? null : (
+        <div className="told-board">
+          {story.board.map((card) => (
+            <span
+              key={`${card.rank}${card.suit}`}
+              className={
+                winner && winner.counts.length > 0 && !counted(winner.counts, card) ? 'spare' : ''
+              }
+            >
+              <PlayingCard card={card} />
+            </span>
+          ))}
+        </div>
+      )}
+      <ul>
+        {[...stayed, ...(self === undefined ? [] : [self])].map((row) => (
+          <ToldRow key={row.seat} row={row} bigBlind={bigBlind} />
+        ))}
+      </ul>
+      {gone.length === 0 ? null : (
+        <p className="told-gone">Folded: {gone.map((row) => row.name).join(', ')}</p>
+      )}
+    </section>
+  )
+}
+
+function ToldRow({ row, bigBlind }: { row: StoryRow; bigBlind: number | null }) {
+  const said =
+    row.folded !== null
+      ? `Folded ${FOLDED[row.folded]}`
+      : (row.made ?? (row.cards === null ? 'Did not show' : ''))
+  return (
+    <li className={row.won ? 'won' : row.self ? 'self' : ''}>
+      <span className="told-cards">
+        {[0, 1].map((index) => {
+          const card = row.cards?.[index] ?? null
+          return card === null ? (
+            <CardBack key={index} />
+          ) : (
+            <span
+              key={index}
+              className={row.counts.length > 0 && !counted(row.counts, card) ? 'spare' : ''}
+            >
+              <PlayingCard card={card} />
+            </span>
+          )
+        })}
+      </span>
+      <span className="told-who">
+        <strong>{row.name}</strong>
+        <span>{said}</span>
+      </span>
+      <em>
+        {row.delta > 0 ? '+' : ''}
+        {formatAmount(row.delta, false, bigBlind)}
+      </em>
+    </li>
   )
 }
 
@@ -105,10 +205,12 @@ export function RiverHandHistory({ hands, selfId, bigBlind, onClose }: RiverHand
  */
 function HandReplay({
   record,
+  people,
   label,
   bigBlind,
 }: {
   record: HandRecord
+  people: readonly HandPerson[]
   label: string
   bigBlind: number | null
 }) {
@@ -140,7 +242,12 @@ function HandReplay({
       </div>
 
       <p className="replay-label">
-        <span>{replayStepLabel(record, frame, bigBlind)}</span>
+        <span>
+          {replayStepLabel(record, frame, bigBlind).replace(
+            /Seat (\d+)/,
+            (seat, n) => people.find((one) => one.seat === Number(n))?.name ?? seat,
+          )}
+        </span>
         <em className="replay-total">{formatAmount(frame.potAfter, false, bigBlind)}</em>
       </p>
 

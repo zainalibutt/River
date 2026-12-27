@@ -1,8 +1,8 @@
 'use client'
 
-import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { CarriagePicture } from '@/components/carriage-picture'
 import { RiverWordmark } from '@/components/river-wordmark'
 import { loadProfile, memberSinceLabel, type ProfileOutcome } from '@/lib/profile'
 
@@ -50,15 +50,7 @@ export function PlayerProfile({ name }: { name: string }) {
 
       <div className="club-stage">
         {/* Decorative, as on the menu: the room behind the page. */}
-        <Image
-          className="club-stage-image"
-          src="/menu/rooftop.jpg"
-          alt=""
-          aria-hidden="true"
-          fill
-          priority
-          sizes="100vw"
-        />
+        <CarriagePicture />
 
         <section className="club-folio club-scene" aria-live="polite" aria-label="Player profile">
           {outcome === null ? (

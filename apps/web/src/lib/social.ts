@@ -3,6 +3,15 @@ import type { SocialEvent } from '@river/server/wire'
 
 export const EMOTE_LABELS: Record<Emote, string> = {
   wave: 'WAVE',
+  fingerGuns: 'FINGER GUNS',
+  shrug: 'SUCH IS LIFE',
+  hatTip: 'HAT TIP',
+  applause: 'POLITE APPLAUSE',
+  brush: 'A LITTLE DUST',
+  bow: 'BOW',
+  wink: 'WINK',
+  cuffs: 'CUFFS',
+  coin: 'COIN',
   laugh: 'LAUGH',
   facepalm: 'FACEPALM',
   fistPump: 'FIST PUMP',

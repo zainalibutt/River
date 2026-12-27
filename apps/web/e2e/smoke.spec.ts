@@ -22,7 +22,7 @@ test('a guest plays a hand at a bot table and the fairness check passes', async 
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Quick Play', exact: true })).toBeVisible()
   // Heads up, so the hand is over as soon as one of the two folds.
-  await page.getByRole('button', { name: 'Champion, Nyx 1v1', exact: true }).click()
+  await page.getByRole('button', { name: 'Nyx 1v1', exact: true }).click()
   await expect(page).toHaveURL(/\/table\?new=1&strength=champion$/)
 
   await page.getByRole('button', { name: 'DEAL', exact: true }).click({ timeout: 60_000 })

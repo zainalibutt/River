@@ -179,8 +179,8 @@ export function waitingCopy(
   if (!isHost) return 'Waiting for the host to deal.'
   // With bots filling the seats there is no group to wait for.
   // Bots sit down on the deal, so until then the felt looks empty: say who is coming.
-  if (botSeats === 1) return 'Table is ready. Press DEAL and your opponent sits down.'
-  if (botSeats > 1) return `Table is ready. Press DEAL and ${botSeats} players sit down.`
+  if (botSeats === 1) return 'Your opponent sits down when you deal.'
+  if (botSeats > 1) return 'The others sit down when you deal.'
   return 'Table is ready. DEAL when your group is seated.'
 }
 

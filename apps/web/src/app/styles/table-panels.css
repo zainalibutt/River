@@ -1,25 +1,6 @@
 /* Verify panel — the fairness commit is only a claim until the player can
    recompute it. Status colour is semantic, not decorative: amber while the
    seed is still sealed, cream on a match, danger on a mismatch. */
-.verify-pill.verify-live .verify-dot {
-  background: var(--club-brass);
-}
-
-.verify-pill.verify-match .verify-dot {
-  background: var(--club-ivory);
-}
-
-/* The one oxblood in the row, and it means what oxblood means: something is
-   wrong with the hand's fairness proof. */
-button.verify-pill.verify-mismatch {
-  border-color: var(--club-oxblood);
-  color: var(--club-oxblood);
-  filter: brightness(1.7);
-}
-
-.verify-pill.verify-mismatch .verify-dot {
-  background: var(--club-oxblood);
-}
 
 .verify-modal .verify-rows {
   display: grid;

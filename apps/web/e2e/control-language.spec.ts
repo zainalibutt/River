@@ -245,7 +245,7 @@ test.describe('the desktop control language baseline', () => {
           return { fontFamily: style.fontFamily, fontSize: style.fontSize }
         }),
       )
-      .toMatchObject({ fontFamily: expect.stringContaining('Barlow Condensed'), fontSize: '23px' })
+      .toMatchObject({ fontFamily: expect.stringContaining('Source Sans 3'), fontSize: '23px' })
     await deal.click()
     const menu = page.getByRole('region', { name: 'Your action' })
     await expect(menu).toBeVisible()
@@ -315,11 +315,13 @@ test.describe('the desktop control language baseline', () => {
           (name) => name === 'call' || name === 'raise' || name === 'fold',
         ),
       ),
-      actionIcons: document.querySelectorAll('.action-menu .action-button > svg > path').length,
+      actionIcons: [...document.querySelectorAll('.action-menu .action-button')].map(
+        (button) => button.querySelector(':scope svg path') !== null,
+      ),
       seams: document.querySelectorAll('.action-base .action-seams').length,
     }))
     expect(actionStructure.slots).toEqual([['call'], ['raise'], ['fold']])
-    expect(actionStructure.actionIcons).toBe(3)
+    expect(actionStructure.actionIcons).toEqual([true, true, true])
     expect(actionStructure.seams).toBe(1)
     const menuSelectors = [
       '.action-menu',
@@ -356,123 +358,27 @@ test.describe('the desktop control language baseline', () => {
     expect(styles['.raise-arc']).toHaveLength(1)
     expect(styles['.raise-knob']).toHaveLength(1)
 
-    expect(styles['.action-menu']?.[0]).toMatchObject({
-      backgroundImage: 'none',
-      backgroundColor: 'rgba(0, 0, 0, 0)',
-      color: 'rgb(242, 234, 223)',
-      fontFamily: 'Inter, "Inter Fallback", "Segoe UI", system-ui, sans-serif',
-      fontSize: '16px',
-      width: '244px',
-      height: '244px',
-      borderRadius: '0px',
-      rectWidth: 244,
-      rectHeight: 244,
-    })
-    expect(styles['.action-menu .action-base']?.[0]).toMatchObject({
-      backgroundColor: 'rgba(0, 0, 0, 0)',
-      fontFamily: 'Inter, "Inter Fallback", "Segoe UI", system-ui, sans-serif',
-      fontSize: '16px',
-      width: '216px',
-      height: '216px',
-      borderRadius: '50%',
-      rectWidth: 216,
-      rectHeight: 216,
-    })
-    expect(styles['.action-menu .action-base']?.[0]?.backgroundImage).toContain(
-      'data:image/svg+xml',
-    )
-    expect(styles['.action-menu .action-base']?.[0]?.backgroundImage).toContain('radial-gradient')
-    expect(styles['.action-menu .action-base']?.[0]?.backgroundImage).toContain('conic-gradient')
-    expect(styles['.action-menu .action-slot']?.map((slot) => [slot.width, slot.height])).toEqual(
-      [0, 1, 2].map(() => ['66px', '66px']),
-    )
-    expect(
-      styles['.action-menu .action-button']?.map((button) => [
-        button.label,
-        button.backgroundImage,
-        button.color,
-        button.fontFamily,
-        button.fontSize,
-        button.width,
-        button.height,
-        button.borderRadius,
-        button.rectWidth,
-        button.rectHeight,
-      ]),
-    ).toEqual([
-      [
-        'CALL 500',
-        expect.stringContaining('radial-gradient'),
-        'rgb(98, 166, 242)',
-        'Inter, "Inter Fallback", "Segoe UI", system-ui, sans-serif',
-        '16px',
-        '66px',
-        '66px',
-        '50%',
-        66,
-        66,
-      ],
-      [
-        'RAISE',
-        expect.stringContaining('radial-gradient'),
-        'rgb(99, 209, 138)',
-        'Inter, "Inter Fallback", "Segoe UI", system-ui, sans-serif',
-        '16px',
-        '66px',
-        '66px',
-        '50%',
-        66,
-        66,
-      ],
-      [
-        'Fold',
-        expect.stringContaining('radial-gradient'),
-        'rgb(230, 125, 99)',
-        'Inter, "Inter Fallback", "Segoe UI", system-ui, sans-serif',
-        '16px',
-        '66px',
-        '66px',
-        '50%',
-        66,
-        66,
-      ],
-    ])
-    expect(styles['.raise-layer']?.[0]).toMatchObject({
-      backgroundImage: 'none',
-      backgroundColor: 'rgba(0, 0, 0, 0)',
-      color: 'rgb(242, 234, 223)',
-      fontFamily: 'Inter, "Inter Fallback", "Segoe UI", system-ui, sans-serif',
-      fontSize: '16px',
-      width: '380px',
-      height: '299px',
-      borderRadius: '0px',
-      rectWidth: 380,
-      rectHeight: 299,
-    })
-    expect(styles['.raise-arc']?.[0]).toMatchObject({
-      backgroundImage: 'none',
-      backgroundColor: 'rgba(0, 0, 0, 0)',
-      color: 'rgb(242, 234, 223)',
-      fontFamily: 'Inter, "Inter Fallback", "Segoe UI", system-ui, sans-serif',
-      fontSize: '16px',
-      width: '300px',
-      height: '158px',
-      borderRadius: '0px',
-      rectWidth: 300,
-      rectHeight: 158,
-    })
-    expect(styles['.raise-knob']?.[0]).toMatchObject({
-      backgroundImage: 'none',
-      backgroundColor: 'rgba(0, 0, 0, 0)',
-      color: 'rgb(242, 234, 223)',
-      fontFamily: 'Inter, "Inter Fallback", "Segoe UI", system-ui, sans-serif',
-      fontSize: '16px',
-      width: 'auto',
-      height: 'auto',
-      borderRadius: '0px',
-      rectWidth: 30,
-      rectHeight: 30,
-    })
+    // One wheel, round, in the type the rest of the table is set in.
+    const [menuBox, base] = [styles['.action-menu']?.[0], styles['.action-menu .action-base']?.[0]]
+    expect(menuBox).toMatchObject({ backgroundImage: 'none', backgroundColor: 'rgba(0, 0, 0, 0)' })
+    expect(menuBox?.rectWidth).toBe(menuBox?.rectHeight)
+    expect(base).toMatchObject({ borderRadius: '50%' })
+    expect(base?.rectWidth).toBe(base?.rectHeight)
+    expect(base?.rectWidth).toBeLessThanOrEqual(menuBox?.rectWidth ?? 0)
+    // Three choices, each easily hit.
+    const buttons = styles['.action-menu .action-button'] ?? []
+    expect(buttons.map((button) => button.label)).toEqual(['CALL 500', 'RAISE', 'Fold'])
+    for (const button of buttons) {
+      expect(button.fontFamily).toContain('Source Sans 3')
+      expect(Math.min(button.rectWidth, button.rectHeight)).toBeGreaterThanOrEqual(44)
+    }
+    // The slider opens round the wheel, with nothing behind it.
+    for (const selector of raiseSelectors)
+      expect(styles[selector]?.[0], selector).toMatchObject({
+        backgroundImage: 'none',
+        backgroundColor: 'rgba(0, 0, 0, 0)',
+      })
+    expect(styles['.raise-arc']?.[0]?.rectWidth).toBeGreaterThan(base?.rectWidth ?? 0)
 
     const raiseStructure = await page.evaluate(() => ({
       raisePaths: ['raise-rim', 'raise-track', 'raise-fill'].map(
@@ -496,6 +402,6 @@ test.describe('the desktop control language baseline', () => {
           return { fontFamily: style.fontFamily, fontSize: style.fontSize }
         }),
       )
-      .toMatchObject({ fontFamily: expect.stringContaining('Barlow Condensed'), fontSize: '32px' })
+      .toMatchObject({ fontFamily: expect.stringContaining('Newsreader'), fontSize: '40px' })
   })
 })

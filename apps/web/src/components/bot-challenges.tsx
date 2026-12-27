@@ -1,7 +1,25 @@
 import type { BotTablePreset } from '@river/engine'
 import { MIDAS_BUSY_MESSAGE } from '@/lib/bot-capabilities'
 
-/** Both heads-up doors use the same menu and turn UI as the existing champion. */
+/** One of them out of the dark: as they are found, and with their lamp up. */
+function Portrait({ who }: { who: 'midas' | 'nyx' }) {
+  return (
+    <span className="club-house-portrait" aria-hidden="true">
+      {(['rest', 'lit'] as const).map((light) => (
+        <picture key={light} className={light}>
+          <source type="image/avif" srcSet={`/menu/house-${who}-${light}.avif`} />
+          <img src={`/menu/house-${who}-${light}.webp`} alt="" decoding="async" />
+        </picture>
+      ))}
+    </span>
+  )
+}
+
+/**
+ * The two players of the house, heads-up: one picture of them facing each other, and a half of it
+ * each to press. Midas is the champion and stands first wherever the server has him; Nyx always
+ * plays. Her preset is still called 'champion' on the wire, from when she was.
+ */
 export function BotChallenges({
   midasAvailable,
   midasSeatsFree,
@@ -12,46 +30,33 @@ export function BotChallenges({
   onSelect: (preset: BotTablePreset) => void
 }) {
   return (
-    <>
-      <button
-        type="button"
-        className="club-home-nell"
-        aria-label="Champion, Nyx 1v1"
-        onClick={() => onSelect('champion')}
-      >
-        <span className="club-home-match-mark" aria-hidden="true">
-          <span>1</span>
-          <small>v</small>
-          <span>1</span>
-        </span>
-        <span className="club-home-challenge">
-          <span className="club-home-action-title">Champion</span>
-          <span className="club-home-action-detail">Nyx · 1v1</span>
-        </span>
-      </button>
+    <div className="club-house">
       {midasAvailable ? (
         <button
           type="button"
-          className="club-home-nell"
-          aria-label="Midas 1v1"
+          className="club-house-half midas"
+          aria-label="Champion, Midas 1v1"
           disabled={midasSeatsFree === 0}
           title={midasSeatsFree === 0 ? MIDAS_BUSY_MESSAGE : undefined}
           onClick={() => onSelect('midas')}
         >
-          <span className="club-home-match-mark" aria-hidden="true">
-            <span>1</span>
-            <small>v</small>
-            <span>1</span>
-          </span>
-          <span className="club-home-challenge">
-            <span className="club-home-action-title">Midas</span>
-            <span className="club-home-action-detail">
-              {/* "Midas · 1v1" said nothing about who Midas is. */}
-              {midasSeatsFree === 0 ? MIDAS_BUSY_MESSAGE : "River's trained poker AI · 1v1"}
-            </span>
+          <Portrait who="midas" />
+          <span className="club-house-name">Midas</span>
+          <span className="club-house-detail">
+            {midasSeatsFree === 0 ? MIDAS_BUSY_MESSAGE : 'Champion · 1v1'}
           </span>
         </button>
       ) : null}
-    </>
+      <button
+        type="button"
+        className="club-house-half nyx"
+        aria-label="Nyx 1v1"
+        onClick={() => onSelect('champion')}
+      >
+        <Portrait who="nyx" />
+        <span className="club-house-name">Nyx</span>
+        <span className="club-house-detail">1v1</span>
+      </button>
+    </div>
   )
 }

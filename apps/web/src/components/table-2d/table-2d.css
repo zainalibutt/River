@@ -1,5 +1,5 @@
 /*
- * The 2D table: a room after dark, one pendant over the felt, and the table tipped back
+ * The 2D table: the carriage after dark, one pendant over the cloth, and the table tipped back
  * from the player. The felt and what lies on it are drawn on a tilted plane; the people,
  * the chips and the dealer stand upright over it, so their type stays sharp.
  */
@@ -8,7 +8,7 @@
   position: absolute;
   z-index: 0;
   overflow: hidden;
-  background: #060807;
+  background: #070a0b;
   inset: 0;
 }
 
@@ -16,8 +16,8 @@
 .t2d-room {
   position: absolute;
   background:
-    radial-gradient(ellipse 46% 40% at 50% 48%, rgb(236 188 118 / 9%), transparent 72%),
-    radial-gradient(ellipse 74% 64% at 50% 50%, #18221d 0%, #0d1311 52%, #060807 100%);
+    radial-gradient(ellipse 56% 46% at 50% 46%, rgb(242 214 160 / 5%), transparent 72%),
+    radial-gradient(ellipse 78% 70% at 50% 48%, #151b1d 0%, #0d1113 54%, #070a0b 100%);
   inset: 0;
 }
 
@@ -28,7 +28,7 @@
   content: "";
   inset: 0;
   mix-blend-mode: overlay;
-  opacity: 0.35;
+  opacity: 0.2;
 }
 
 .t2d-scene {
@@ -47,36 +47,43 @@
   position: absolute;
   border-radius: 50%;
   background:
-    radial-gradient(ellipse 70% 55% at 50% 38%, rgb(255 214 160 / 12%), transparent 62%),
-    linear-gradient(180deg, #4d3423 0%, #321f14 55%, #1d120b 100%);
+    radial-gradient(ellipse 62% 44% at 50% 6%, rgb(255 222 196 / 11%), transparent 70%),
+    radial-gradient(
+      ellipse 50.4% 50.4% at 50% 50%,
+      transparent 92.5%,
+      rgb(255 214 196 / 9%) 95.5%,
+      transparent 98.5%
+    ),
+    linear-gradient(180deg, #50212a 0%, #451a21 46%, #2f1117 100%);
   box-shadow:
-    0 60px 80px rgb(0 0 0 / 62%),
-    0 18px 30px rgb(0 0 0 / 55%),
-    inset 0 2px 0 rgb(255 220 170 / 16%),
-    inset 0 -4px 8px rgb(0 0 0 / 60%);
+    0 60px 80px rgb(0 0 0 / 58%),
+    0 18px 30px rgb(0 0 0 / 50%),
+    inset 0 2px 1px rgb(255 214 190 / 24%),
+    inset 0 -5px 9px rgb(0 0 0 / 55%);
   inset: 0;
 }
 
 .t2d-stitch {
   position: absolute;
-  border: 1.5px dashed rgb(232 196 140 / 20%);
+  border: 2px dashed rgb(233 208 170 / 46%);
   border-radius: 50%;
+  box-shadow: 0 1px 0 rgb(0 0 0 / 30%);
 }
 
 .t2d-felt {
   position: absolute;
   border-radius: 50%;
   background:
-    radial-gradient(ellipse 58% 54% at 50% 44%, rgb(255 232 184 / 11%), transparent 70%),
-    repeating-linear-gradient(45deg, rgb(255 255 255 / 1.8%) 0 1px, transparent 1px 4px),
-    var(--river-grain),
     radial-gradient(
-      ellipse at 50% 44%,
-      #2d634a 0%,
-      var(--river-felt) 48%,
-      var(--river-felt-shadow) 100%
-    );
-  background-blend-mode: normal, normal, overlay, normal;
+      ellipse 56% 52% at 50% 42%,
+      rgb(255 236 194 / 17%),
+      rgb(255 236 194 / 5%) 52%,
+      transparent 76%
+    ),
+    repeating-linear-gradient(0deg, rgb(255 255 255 / 1.6%) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 5%) 0 1px, transparent 1px 3px),
+    var(--river-grain), radial-gradient(ellipse at 50% 42%, #1f5746 0%, #17483a 46%, #0c2a22 100%);
+  background-blend-mode: normal, normal, normal, overlay, normal;
   box-shadow:
     inset 0 0 0 1px rgb(0 0 0 / 45%),
     inset 0 14px 34px rgb(0 0 0 / 46%),
@@ -85,7 +92,7 @@
 
 .t2d-inlay {
   position: absolute;
-  border: 1.5px solid rgb(206 166 100 / 62%);
+  border: 1.5px solid rgb(197 163 101 / 55%);
   border-radius: 50%;
   box-shadow:
     0 0 0 1px rgb(0 0 0 / 35%),
@@ -94,22 +101,27 @@
 
 .t2d-betline {
   position: absolute;
-  border: 1px solid rgb(236 220 180 / 9%);
+  border: 1px solid rgb(242 235 221 / 8%);
   border-radius: 50%;
 }
 
 /* The club's name pressed into the cloth, read only when nothing else is on the felt. */
 .t2d-mark {
   position: absolute;
-  color: rgb(0 0 0 / 16%);
-  font-family: var(--font-fraunces), Georgia, serif;
+  color: rgb(6 28 21 / 42%);
+  font-family: var(--rc-title);
   font-size: 68px;
   font-style: italic;
   font-weight: 500;
   letter-spacing: 0.02em;
-  text-shadow: 0 1px 0 rgb(255 238 204 / 7%);
+  text-shadow: 0 1px 0 rgb(214 240 224 / 9%);
   transform: translate(-50%, -50%);
   user-select: none;
+  transition: opacity 240ms var(--ease-out);
+}
+
+.river-app:has(.action-menu, .raise-layer) .t2d-mark {
+  opacity: 0;
 }
 
 .t2d-button {
@@ -118,12 +130,12 @@
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 34%, #fffaf0, #e4dbca 64%, #b3a78f);
+  background: radial-gradient(circle at 40% 34%, #fbf5e8, #e6dcc6 64%, #b5a88d);
   box-shadow:
     0 3px 4px rgb(0 0 0 / 55%),
     inset 0 -2px 0 rgb(0 0 0 / 18%);
   color: #1b1a17;
-  font-family: var(--font-fraunces), Georgia, serif;
+  font-family: var(--rc-title);
   font-size: 15px;
   font-weight: 700;
   place-items: center;
@@ -190,7 +202,7 @@
 /* The pendant catches the dealer from above, so the figure reads against the dark room. */
 .t2d-dealer::before {
   position: absolute;
-  background: radial-gradient(ellipse 46% 52% at 50% 44%, rgb(236 188 118 / 12%), transparent 72%);
+  background: radial-gradient(ellipse 46% 52% at 50% 44%, rgb(242 214 160 / 8%), transparent 72%);
   content: "";
   inset: -30% -25% 0;
 }
@@ -203,41 +215,44 @@
 }
 
 .t2d-dealer-fill {
-  fill: #0e1311;
-  stroke: var(--river-brass-hi);
+  fill: #1c2326;
+  stroke: rgb(197 163 101 / 62%);
   stroke-linejoin: round;
-  stroke-width: 1.6;
+  stroke-width: 1.3;
 }
 
 .t2d-dealer-line {
   fill: none;
-  stroke: var(--river-brass);
+  stroke: rgb(197 163 101 / 46%);
   stroke-linecap: round;
-  stroke-width: 1.3;
-}
-
-.t2d-dealer-shirt {
-  fill: #1b221f;
-  stroke: var(--river-brass);
   stroke-width: 1.2;
 }
 
-.t2d-dealer-tie,
+.t2d-dealer-shirt {
+  fill: #cfc6b4;
+  stroke: rgb(20 16 10 / 60%);
+  stroke-width: 1.2;
+}
+
+.t2d-dealer-tie {
+  fill: #6f2d36;
+}
+
 .t2d-dealer-button {
-  fill: var(--river-brass-hi);
+  fill: rgb(197 163 101 / 70%);
 }
 
 .t2d-dealer-hair {
-  fill: #080b0a;
-  stroke: var(--river-brass-hi);
+  fill: #0c0f11;
+  stroke: rgb(197 163 101 / 62%);
   stroke-linejoin: round;
-  stroke-width: 1.4;
+  stroke-width: 1.2;
 }
 
 .t2d-dealer-hand {
-  fill: #151b18;
-  stroke: var(--river-brass-hi);
-  stroke-width: 1.4;
+  fill: #cfc6b4;
+  stroke: rgb(20 16 10 / 60%);
+  stroke-width: 1.2;
 }
 
 .t2d-dealer-body {
@@ -302,12 +317,12 @@
 }
 
 .t2d-shoe-card {
-  fill: #5a2733;
+  fill: #6f2d36;
 }
 
 .t2d-shoe-edge {
   fill: none;
-  stroke: var(--river-brass-hi);
+  stroke: rgb(197 163 101 / 75%);
   stroke-linejoin: round;
   stroke-width: 1.3;
 }
@@ -339,29 +354,32 @@
   left: 0;
   display: flex;
   align-items: baseline;
-  padding: 2px 9px;
-  border: 1px solid rgb(206 166 100 / 26%);
-  border-radius: 999px;
-  background: rgb(7 11 9 / 76%);
-  color: var(--river-cream);
-  font-family: var(--font-inter), system-ui, sans-serif;
-  font-size: 13px;
+  padding: 1px 9px 2px;
+  border: 0;
+  border-radius: 4px;
+  background: rgb(12 16 18 / 86%);
+  color: var(--rc-ivory);
+  font-family: var(--rc-text);
+  font-size: 16px;
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-weight: 600;
   gap: 6px;
   transform: translateX(-50%);
   white-space: nowrap;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 35%);
+  line-height: 20px;
 }
 
 .t2d-pile-amount em {
-  color: var(--river-brass-hi);
-  font-size: 11px;
+  color: var(--rc-brass-hi);
+  font-size: 13px;
   font-style: normal;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.06em;
 }
 
 .t2d-pot .t2d-pile-amount {
-  font-size: 16px;
+  font-size: 20px;
+  line-height: 24px;
 }
 
 /* A player at the table: monogram, name and stack, with what they just did above. */
@@ -373,12 +391,13 @@
   height: 54px;
   align-items: center;
   padding: 0 14px 0 6px;
-  border: 1px solid rgb(206 166 100 / 24%);
-  border-radius: 34px;
-  background: var(--river-grain), linear-gradient(180deg, rgb(26 35 31 / 94%), rgb(9 13 11 / 96%));
-  background-blend-mode: overlay, normal;
-  box-shadow: var(--river-lift-1);
-  color: var(--river-cream);
+  border: 1px solid rgb(104 96 82 / 70%);
+  border-radius: 30px 6px 6px 30px;
+  background: linear-gradient(180deg, rgb(34 41 44 / 97%), rgb(16 20 22 / 97%));
+  box-shadow:
+    inset 0 1px 0 rgb(255 244 214 / 9%),
+    0 10px 22px rgb(0 0 0 / 45%);
+  color: var(--rc-ivory);
   font: inherit;
   gap: 10px;
   pointer-events: auto;
@@ -406,19 +425,20 @@
   height: 42px;
   flex: 0 0 42px;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 34%, #27322d, #0b100e 76%);
+  background: radial-gradient(circle at 40% 24%, #333d41, #12171a 72%);
   box-shadow:
-    0 0 0 2px color-mix(in oklab, var(--seat-accent, #a87c42) 38%, var(--river-brass)),
-    0 0 0 3px rgb(0 0 0 / 55%),
-    inset 0 1px 6px rgb(0 0 0 / 70%);
+    0 0 0 2px color-mix(in oklab, var(--seat-accent, #a87c42) 24%, var(--rc-brass)),
+    0 0 0 3px rgb(0 0 0 / 60%),
+    0 5px 10px rgb(0 0 0 / 45%),
+    inset 0 1px 6px rgb(0 0 0 / 60%);
   place-items: center;
 }
 
 .t2d-monogram {
-  color: var(--river-brass-hi);
-  font-family: var(--font-fraunces), Georgia, serif;
-  font-size: 19px;
-  font-style: italic;
+  color: var(--rc-ivory);
+  font-family: var(--rc-title);
+  font-size: 20px;
+  font-style: normal;
   font-weight: 500;
   letter-spacing: 0.02em;
 }
@@ -441,47 +461,40 @@
 .t2d-plate-text {
   display: grid;
   min-width: 0;
-  gap: 3px;
+  gap: 1px;
 }
 
 .t2d-name {
   overflow: hidden;
-  font-family: var(--font-inter), system-ui, sans-serif;
-  font-size: 13px;
+  font-family: var(--rc-text);
+  font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 18px;
 }
 
 .t2d-stack {
   display: flex;
   align-items: center;
-  color: var(--river-amber-bright);
-  font-family: var(--font-inter), system-ui, sans-serif;
-  font-size: 13px;
+  color: var(--rc-brass-hi);
+  font-family: var(--rc-text);
+  font-size: 16px;
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-weight: 600;
   gap: 6px;
+  line-height: 18px;
 }
 
 .t2d-stack i {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 40% 35%,
-    var(--river-brass-hi),
-    var(--river-brass) 60%,
-    var(--river-brass-lo)
-  );
+  width: 13px;
+  height: 13px;
 }
 
 .t2d-placard.acting {
-  border-color: rgb(220 178 115 / 80%);
-  box-shadow:
-    var(--river-lift-2),
-    0 0 26px rgb(232 169 60 / 22%);
+  border-color: var(--rc-brass-hi);
+  box-shadow: 0 12px 26px rgb(0 0 0 / 50%);
 }
 
 .t2d-placard.folded {
@@ -493,14 +506,14 @@
 }
 
 .t2d-placard.all-in {
-  border-color: var(--river-amber);
+  border-color: #a34d55;
 }
 
 .t2d-placard.winning {
-  border-color: var(--river-win);
+  border-color: #8fc2a5;
   box-shadow:
-    var(--river-lift-2),
-    0 0 30px rgb(111 191 139 / 32%);
+    0 0 0 1px #8fc2a5,
+    0 12px 26px rgb(0 0 0 / 50%);
 }
 
 /* What the player just did, sitting on the top edge of their placard. */
@@ -512,17 +525,19 @@
   left: 50%;
   display: flex;
   align-items: center;
-  padding: 3px 10px 3px 7px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  background: rgb(7 11 9 / 92%);
-  font-family: var(--font-inter), system-ui, sans-serif;
-  font-size: 11px;
-  font-weight: 800;
+  padding: 2px 9px 2px 6px;
+  border: 1px solid rgb(104 96 82 / 70%);
+  border-radius: 4px;
+  background: rgb(16 20 22 / 95%);
+  font-family: var(--rc-text);
+  font-size: 13px;
+  font-weight: 600;
   gap: 5px;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.05em;
   transform: translate(-50%, -62%);
   white-space: nowrap;
+  line-height: 18px;
+  box-shadow: 0 4px 10px rgb(0 0 0 / 40%);
 }
 
 .t2d-tag svg {
@@ -536,34 +551,38 @@
 }
 
 .t2d-tag b {
-  color: var(--river-cream);
+  color: var(--rc-ivory);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .t2d-tag.raise {
-  color: #63d18a;
+  color: #8fc2a5;
 }
 
 .t2d-tag.call {
-  color: #62a6f2;
+  color: var(--rc-ivory);
 }
 
 .t2d-tag.check {
-  color: var(--river-cream-dim);
+  color: var(--rc-dim);
 }
 
 .t2d-tag.fold {
-  color: var(--river-danger);
+  color: #e59a86;
 }
 
 .t2d-tag.all-in {
-  color: var(--river-amber-bright);
+  color: var(--rc-brass-hi);
+  border-color: #a34d55;
+  background: #4d1d25;
 }
 
 .t2d-note {
-  padding: 3px 10px;
-  color: var(--river-cream-faint);
+  padding: 2px 9px;
+  color: var(--rc-dim);
 }
 
 /*
@@ -629,16 +648,15 @@
 
 .t2d:not(.t2d-plates-held) .t2d-placard.acting .t2d-medallion {
   box-shadow:
-    0 0 0 2px color-mix(in oklab, var(--seat-accent, #a87c42) 38%, var(--river-brass)),
-    0 0 0 3px rgb(0 0 0 / 55%),
-    0 0 22px rgb(232 169 60 / 30%);
+    0 0 0 2px var(--rc-brass-hi),
+    0 0 0 3px rgb(0 0 0 / 60%),
+    0 8px 16px rgb(0 0 0 / 50%);
 }
 
 .t2d:not(.t2d-plates-held) .t2d-placard.winning .t2d-medallion {
   box-shadow:
-    0 0 0 2px var(--river-win),
-    0 0 0 3px rgb(0 0 0 / 55%),
-    0 0 26px rgb(111 191 139 / 40%);
+    0 0 0 2px #8fc2a5,
+    0 0 0 3px rgb(0 0 0 / 60%);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -653,13 +671,6 @@
   }
 }
 
-/* Sound, in the table menu: lit when on, dimmed and struck through when muted. */
-.hud-corner > .sound-toggle.muted {
-  color: var(--river-cream-faint);
-  text-decoration: line-through;
-  text-decoration-color: rgb(230 125 99 / 70%);
-}
-
 /*
  * A line said at the table, over the speaker's placard for a few seconds: smoked glass with
  * a tail pointing at who said it. Emotes read as a word in brass rather than a sentence.
@@ -670,13 +681,13 @@
   max-width: 260px;
   margin: 0;
   padding: 7px 12px;
-  border: 1px solid rgb(206 166 100 / 30%);
-  border-radius: 12px;
-  background: rgb(12 17 15 / 94%);
+  border: 1px solid rgb(104 96 82 / 70%);
+  border-radius: 5px;
+  background: rgb(16 20 22 / 96%);
   box-shadow: var(--river-lift-1);
-  color: var(--river-cream);
-  font-family: var(--font-inter), system-ui, sans-serif;
-  font-size: 14px;
+  color: var(--rc-ivory);
+  font-family: var(--rc-text);
+  font-size: 16px;
   line-height: 1.3;
   overflow-wrap: anywhere;
   transform: translate(-50%, -100%);
@@ -689,18 +700,18 @@
   left: 50%;
   width: 10px;
   height: 10px;
-  border-right: 1px solid rgb(206 166 100 / 30%);
-  border-bottom: 1px solid rgb(206 166 100 / 30%);
-  background: rgb(12 17 15 / 94%);
+  border-right: 1px solid rgb(104 96 82 / 70%);
+  border-bottom: 1px solid rgb(104 96 82 / 70%);
+  background: rgb(16 20 22 / 96%);
   content: "";
   transform: translateX(-50%) rotate(45deg);
 }
 
 .t2d-bubble.emote {
-  color: var(--river-brass-hi);
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
+  color: var(--rc-brass-hi);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
 }
 
 @keyframes bubble-rise {
@@ -719,22 +730,6 @@
     opacity: 0;
     translate: 0 -4px;
   }
-}
-
-/* Unread lines, while the log is shut: a brass dot on CHAT. */
-.social-toggle {
-  position: relative;
-}
-
-.social-toggle .unread-dot {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--river-amber-bright);
-  box-shadow: 0 0 8px rgb(255 201 107 / 70%);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -760,7 +755,7 @@
  * felt and clear. Once a hand; the second shove of a hand is not a moment.
  */
 .t2d-placard.beat {
-  border-color: var(--river-amber);
+  border-color: var(--rc-brass-hi);
   animation: placard-beat 1200ms var(--ease-settle) forwards;
 }
 
@@ -775,15 +770,13 @@
 }
 
 .t2d-allin span {
-  color: var(--river-amber-bright);
-  font-family: var(--font-fraunces), Georgia, serif;
+  color: #f0dcae;
+  font-family: var(--rc-title);
   font-size: 92px;
   font-style: italic;
   font-weight: 600;
   letter-spacing: 0.06em;
-  text-shadow:
-    0 4px 24px rgb(0 0 0 / 70%),
-    0 0 42px rgb(232 169 60 / 45%);
+  text-shadow: 0 4px 24px rgb(0 0 0 / 80%);
   transform: translateY(-60px);
   animation: allin-words 1400ms var(--ease-out) forwards;
 }
@@ -864,17 +857,15 @@
 .t2d-placard.showing {
   border-color: var(--river-spotlight);
   box-shadow:
-    var(--river-lift-2),
     0 0 0 1px var(--river-spotlight),
-    0 0 26px rgb(127 211 255 / 34%);
+    0 12px 26px rgb(0 0 0 / 50%);
 }
 
 .t2d-placard.showing .t2d-medallion {
   box-shadow:
     0 0 0 2px var(--river-spotlight),
-    0 0 0 3px rgb(0 0 0 / 55%),
-    0 0 18px rgb(127 211 255 / 45%),
-    inset 0 1px 6px rgb(0 0 0 / 70%);
+    0 0 0 3px rgb(0 0 0 / 60%),
+    inset 0 1px 6px rgb(0 0 0 / 60%);
 }
 
 /*
@@ -906,7 +897,7 @@
  */
 .t2d-card.lifted {
   z-index: 6;
-  filter: drop-shadow(0 10px 14px rgb(0 0 0 / 50%)) drop-shadow(0 0 10px rgb(127 211 255 / 45%));
+  filter: drop-shadow(0 10px 14px rgb(0 0 0 / 55%));
   scale: 1.14;
   transition:
     scale 280ms var(--ease-out),

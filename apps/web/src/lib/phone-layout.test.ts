@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { phoneGeometry, phoneKeyboardInset, phoneViewport } from './phone-layout'
+import { describe, expect, it, vi } from 'vitest'
+import { phoneGeometry, phoneKeyboardInset, phoneViewport, phoneWindow } from './phone-layout'
 import { LANDSCAPE, overlaps, tableLayout } from './table-2d-geometry'
 
 describe('phone table composition', () => {
@@ -8,6 +8,18 @@ describe('phone table composition', () => {
     expect(phoneViewport(360, 800)).toBe(true)
     expect(phoneViewport(844, 390)).toBe(false)
     expect(phoneViewport(1920, 1080)).toBe(false)
+  })
+
+  it.each([
+    ['a tablet held upright', 768, 1024, true],
+    ['a large tablet held upright', 1024, 1366, false],
+    ['a tablet on its side', 1024, 768, false],
+    ['a desktop window taller than it is wide', 900, 1000, true],
+    ['a desktop window wider than it is tall', 900, 700, false],
+  ])('answers for %s', (_, innerWidth, innerHeight, phone) => {
+    vi.stubGlobal('window', { innerWidth, innerHeight })
+    expect(phoneWindow()).toBe(phone)
+    vi.unstubAllGlobals()
   })
 
   it('keeps sheets above the keyboard', () => {

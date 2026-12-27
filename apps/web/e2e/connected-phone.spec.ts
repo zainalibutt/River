@@ -182,7 +182,7 @@ test.describe('connected local phone acceptance', () => {
     await page.goto('/')
     await expect(page.getByRole('button', { name: 'Sign in to keep this' })).toBeVisible()
     const guest = await me(page)
-    await page.getByRole('button', { name: 'Champion, Nyx 1v1', exact: true }).tap()
+    await page.getByRole('button', { name: 'Nyx 1v1', exact: true }).tap()
     await expect(page.locator('.phone-hand')).toContainText('100,000')
     await expect(page.locator('.phone-network')).toHaveText('LIVE')
     const rows = await ledger(guest.playerId)

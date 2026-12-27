@@ -1,0 +1,338 @@
+/* What is laid over the room. Three surfaces and no more: dark lacquer for what is worked, a cream card
+   for what tells you something, and otherwise only lettering on the picture. Solid brass is the one thing
+   to press now. Nothing here has a box drawn round it. */
+.river-app {
+  --lacquer: rgb(16 20 22 / 94%);
+  --lacquer-lit: inset 0 1px rgb(255 244 214 / 10%);
+  --card: linear-gradient(165deg, #f7ead0, #dcc79c);
+  --ink: #2a1712;
+  --on-picture: 0 1px 2px rgb(0 0 0 / 90%), 0 1px 12px rgb(0 0 0 / 80%);
+  --settle: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* On your turn the dial comes up in its place. */
+.river-stage:has(.seat-ring.projected) .action-menu {
+  animation: dial-comes 240ms var(--settle);
+}
+
+@keyframes dial-comes {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(calc(var(--hud-up, 1) * 0.94));
+  }
+}
+
+@keyframes comes {
+  from {
+    opacity: 0;
+  }
+}
+
+.action-coach {
+  top: auto;
+  right: auto;
+  bottom: calc(100% + 14px);
+  left: 50%;
+  width: max-content;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 18px;
+  text-shadow: var(--on-picture);
+  transform: translateX(-50%);
+}
+
+/* The pot, under the cards that are up and over your own: read with them, and never on the table. */
+.cluster-in-pot {
+  display: flex;
+  align-items: baseline;
+  /* Clear of the word over your cards. */
+  margin: 0 0 18px 5px;
+  color: var(--rc-brass-hi);
+  font-family: var(--rc-title);
+  font-size: 27px;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 500;
+  gap: 9px;
+  line-height: 1;
+  text-shadow: var(--on-picture);
+  white-space: nowrap;
+}
+
+.cluster-in-pot > span:first-child {
+  color: var(--rc-ivory);
+  font-size: 19px;
+  opacity: 0.78;
+}
+
+/* You: your name, and under it everything you have, to the last chip. */
+.river-app .table-cluster:not(.compact) .cluster-chips {
+  color: var(--rc-ivory);
+  font-family: var(--rc-title);
+  font-size: 23px;
+  font-weight: 500;
+}
+
+.river-app .table-cluster:not(.compact) .cluster-name {
+  color: var(--rc-dim);
+}
+
+.river-app .table-cluster:not(.compact) .cluster-readout {
+  position: absolute;
+  bottom: 150px;
+  left: 194px;
+  font-size: 18px;
+  text-shadow: var(--on-picture);
+  white-space: nowrap;
+}
+
+.river-app .cluster-board .playing-card {
+  box-shadow: 0 3px 8px rgb(0 0 0 / 45%);
+}
+
+.dressing-sign {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  left: 0;
+  padding: 10px 0;
+  border: 0;
+  animation: comes 420ms 900ms var(--settle) backwards;
+  background: none;
+  color: var(--rc-ivory);
+  cursor: pointer;
+  font-family: var(--rc-text);
+  font-size: 18px;
+  pointer-events: auto;
+  text-decoration: underline;
+  text-decoration-color: var(--rc-brass);
+  text-decoration-thickness: 2px;
+  text-shadow: var(--on-picture);
+  text-underline-offset: 7px;
+  white-space: nowrap;
+}
+
+/* What the table has to say, under the one thing to press. */
+.river-app .status-line,
+.river-app .status-line.populated {
+  right: auto;
+  bottom: 38px;
+  left: 50%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 18px;
+  text-align: center;
+  text-shadow: var(--on-picture);
+  transform: translateX(-50%) scale(var(--hud-up, 1));
+  transform-origin: 50% 100%;
+}
+
+.river-app .ram-waiting:not(.recovery) {
+  border: 0;
+  background: none;
+}
+
+.river-app .ram-waiting:not(.recovery) > span {
+  color: var(--rc-ivory);
+  text-shadow: var(--on-picture);
+}
+
+/* A ticket. */
+.river-app .save-ticket {
+  display: grid;
+  width: 264px;
+  height: 70px;
+  align-content: center;
+  padding: 0 30px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+  filter: drop-shadow(0 8px 16px rgb(0 0 0 / 45%));
+  font-family: var(--rc-text);
+  mask:
+    radial-gradient(circle 9px at 0 50%, transparent 98%, #000) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle 9px at 100% 50%, transparent 98%, #000) 100% 0 / 51% 100% no-repeat;
+  text-align: left;
+  transition: filter 140ms var(--settle);
+}
+
+.save-ticket small {
+  font-size: 15px;
+  opacity: 0.78;
+}
+
+.save-ticket strong {
+  font-family: var(--rc-title);
+  font-size: 23px;
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.river-app .save-ticket:hover {
+  filter: drop-shadow(0 8px 16px rgb(0 0 0 / 45%)) brightness(1.05);
+}
+
+.river-app .save-ticket:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--ink);
+  outline: none;
+}
+
+.settings-modal .save-ticket {
+  margin: 0 0 20px;
+}
+
+.save-offer {
+  position: absolute;
+  right: 27px;
+  bottom: 27px;
+  z-index: 23;
+  display: grid;
+  animation: comes 240ms var(--settle);
+  justify-items: end;
+  pointer-events: auto;
+  transform: scale(var(--hud-up, 1));
+  transform-origin: 100% 100%;
+}
+
+.river-app .save-offer > button:last-child {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--rc-ivory);
+  cursor: pointer;
+  font-family: var(--rc-text);
+  font-size: 16px;
+  text-shadow: var(--on-picture);
+}
+
+/* Manners: a quarter round of small discs, out from the hand that opens them. */
+.river-app .fan-button {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  padding: 11px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--lacquer);
+  box-shadow:
+    var(--lacquer-lit),
+    0 4px 12px rgb(0 0 0 / 50%);
+  color: var(--rc-brass-hi);
+  cursor: pointer;
+  place-items: center;
+  transition:
+    opacity 140ms var(--settle),
+    background-color 140ms var(--settle);
+}
+
+.fan-button svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.river-app .fan-button:not([data-ready]):not([data-card]) {
+  opacity: 0.55;
+}
+
+.river-app .fan-button:is(:hover, :focus-visible) {
+  background: rgb(46 54 56 / 97%);
+}
+
+.river-app .fan-button:focus-visible {
+  outline: 2px solid var(--rc-focus);
+  outline-offset: 2px;
+}
+
+.fan {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+
+.fan > button {
+  position: absolute;
+  animation: fanned 200ms var(--settle) backwards;
+}
+
+.fan[data-shut] > button {
+  color: var(--rc-dim);
+  cursor: default;
+  opacity: 0.6;
+}
+
+.fan > output {
+  position: absolute;
+  bottom: 62px;
+  left: 56px;
+  width: 92px;
+  color: var(--rc-ivory);
+  font-family: var(--rc-title);
+  font-size: 18px;
+  line-height: 1.15;
+  text-align: left;
+  text-shadow: var(--on-picture);
+}
+
+@keyframes fanned {
+  from {
+    bottom: 0;
+    left: 0;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .save-offer,
+  .dressing-sign,
+  .fan > button,
+  .river-stage:has(.seat-ring.projected) .action-menu {
+    animation: none;
+  }
+}
+
+/* A name may come up over a lit lamp: it brings its own shade, with no edge to it. */
+.river-app .seat-anchor .seat-pin.acting-name {
+  isolation: isolate;
+}
+
+.river-app .seat-anchor .seat-pin.acting-name::after {
+  position: absolute;
+  z-index: -1;
+  display: block;
+  width: auto;
+  height: auto;
+  border: 0;
+  background: radial-gradient(closest-side, rgb(10 7 5 / 78%), rgb(10 7 5 / 56%) 48%, transparent);
+  content: "";
+  inset: -20px -38px -16px;
+  transform: none;
+}
+
+/* By the time there is a board they have been told how to look, and the board is where it said so. */
+.river-app .table-cluster:not(.compact):has(.cluster-board-card) .hero-peek-hint {
+  display: none;
+}
+
+/* Over a head in the room: the room says where, and moves it there. */
+.seat-ring.projected .seat-anchor {
+  top: 0;
+  left: 0;
+  will-change: transform;
+}

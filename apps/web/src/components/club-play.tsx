@@ -1,10 +1,11 @@
 'use client'
 
 import { DEFAULT_STAKE, SEATS_PER_SHAPE } from '@river/engine'
-import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { useCallback, useState } from 'react'
-import { type VenueId, venueOf } from '@/lib/venue'
+import { CarriagePicture } from '@/components/carriage-picture'
+import { RiverWordmark } from '@/components/river-wordmark'
+import type { VenueId } from '@/lib/venue'
 
 /**
  * Setting up a private table.
@@ -24,7 +25,8 @@ import { type VenueId, venueOf } from '@/lib/venue'
  */
 
 const ONLY_VENUE: VenueId = 'rooftop'
-const ONLY_VENUE_DETAIL = venueOf(ONLY_VENUE)
+/** What the room is called to a player; the id above is only the server's word for it. */
+const ROOM_NAME = 'The Night Train'
 
 const TURN_BUDGET_LABEL = 'Standard'
 
@@ -35,7 +37,6 @@ function newRoomId(): string {
 export function ClubPlay() {
   const router = useRouter()
   const [creating, setCreating] = useState(false)
-  const detail = ONLY_VENUE_DETAIL
 
   const create = useCallback(() => {
     setCreating(true)
@@ -46,24 +47,27 @@ export function ClubPlay() {
   }, [router])
 
   return (
-    <div className="club club-private">
-      <div className="club-private-world" aria-hidden="true">
-        <Image src="/menu/rooftop-menu-4k.webp" alt="" fill priority sizes="100vw" />
-      </div>
-      <header className="club-private-header">
-        <button type="button" className="club-private-back" onClick={() => router.push('/')}>
-          Back
-        </button>
-        <h1 className="club-private-brand">River</h1>
-      </header>
-      <main className="club-private-body">
-        <section className="club-private-card" aria-label="Table settings">
-          <p className="club-private-kicker">Invite only</p>
-          <h2>Private table</h2>
+    <div className="club">
+      <nav className="club-rail" aria-label="Private table">
+        <RiverWordmark />
+        <div className="club-nav">
+          <button type="button" className="club-nav-item" onClick={() => router.push('/')}>
+            <span className="club-nav-mark" aria-hidden="true" />
+            <span className="club-nav-label">Back</span>
+          </button>
+        </div>
+      </nav>
+      <main className="club-stage">
+        <CarriagePicture />
+        <section className="club-folio club-scene" aria-label="Table settings">
+          <header className="club-folio-head">
+            <h2 className="club-folio-title">Private table</h2>
+            <p className="club-folio-sub">Only people you send the link to can sit down.</p>
+          </header>
           <dl className="club-private-details">
             <div>
               <dt>Venue</dt>
-              <dd>{detail.name}</dd>
+              <dd>{ROOM_NAME}</dd>
             </div>
             <div>
               <dt>Seats</dt>
@@ -74,14 +78,17 @@ export function ClubPlay() {
               <dd>{DEFAULT_STAKE.defaultBuyIn.toLocaleString('en-GB')}</dd>
             </div>
             <div>
+              <dt>Blinds</dt>
+              <dd>
+                {DEFAULT_STAKE.smallBlind.toLocaleString('en-GB')} /{' '}
+                {DEFAULT_STAKE.bigBlind.toLocaleString('en-GB')}
+              </dd>
+            </div>
+            <div>
               <dt>Turn timer</dt>
               <dd>{TURN_BUDGET_LABEL}</dd>
             </div>
           </dl>
-          <p className="club-private-note">
-            Blinds {DEFAULT_STAKE.smallBlind.toLocaleString('en-GB')} /{' '}
-            {DEFAULT_STAKE.bigBlind.toLocaleString('en-GB')} · Fixed table
-          </p>
           <button type="button" className="club-primary" onClick={create} disabled={creating}>
             {creating ? 'Opening…' : 'Create table'}
           </button>

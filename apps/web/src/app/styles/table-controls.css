@@ -1,0 +1,1593 @@
+/*
+ * Everything at the table that is not the table: the two strips, what they open, and the lines
+ * said over the felt. Two slim surfaces at the top corners with the lamp clear between them, and
+ * one language under them: midnight lacquer, ivory lettering, and brass for what is chosen.
+ */
+.river-app {
+  /* The hand being told at a showdown: moonlight through the window, not a lamp. */
+  --river-spotlight: #a9c6d6;
+  font-family: var(--rc-text);
+}
+
+/* Written in capitals for whoever reads the page aloud, as they always were; seen as a sentence. */
+.cased {
+  display: inline-block;
+  text-transform: lowercase;
+}
+
+.cased::first-letter {
+  text-transform: uppercase;
+}
+
+/* The strips. */
+.hud-corner {
+  position: absolute;
+  top: 32px;
+  z-index: 24;
+  display: flex;
+  height: 48px;
+  align-items: stretch;
+  border: 1px solid rgb(104 96 82 / 55%);
+  border-radius: 4px;
+  background: rgb(16 20 22 / 93%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 34%);
+}
+
+.hud-corner-left {
+  left: 32px;
+  transform: scale(var(--hud-up, 1));
+  transform-origin: 0 0;
+}
+
+.hud-corner-right {
+  right: 32px;
+  transform: scale(var(--hud-up, 1));
+  transform-origin: 100% 0;
+}
+
+.hud-corner > button,
+.hud-corner > .sound-menu > button,
+.hud-corner > .network-mark {
+  position: relative;
+  display: flex;
+  min-width: 50px;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: 0 17px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--rc-ivory);
+  cursor: pointer;
+  font-family: var(--rc-text);
+  font-size: 16px;
+  font-weight: 600;
+  gap: 8px;
+  letter-spacing: 0.01em;
+  transition:
+    background-color var(--rc-over),
+    color var(--rc-over);
+  white-space: nowrap;
+}
+
+.hud-corner > .sound-menu {
+  position: relative;
+}
+
+.hud-corner > button:has(> svg),
+.hud-corner > .sound-menu > button {
+  padding: 0 14px;
+}
+
+/* A fine rule between one and the next. */
+.hud-corner > * + *::before {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 1px;
+  background: rgb(197 163 101 / 20%);
+  content: "";
+}
+
+/* The strip reads at 48 pixels, and each button answers across 56: the rest is not drawn. Not
+   while a held button is filling, which is drawn in the same place. */
+.hud-corner > button:not(.holding)::after,
+.hud-corner > .sound-menu > button::after {
+  position: absolute;
+  content: "";
+  inset: -5px 0;
+}
+
+.hud-corner svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+@media (hover: hover) {
+  .hud-corner > button:hover:not(:disabled),
+  .hud-corner > .sound-menu > button:hover {
+    background: rgb(242 235 221 / 8%);
+  }
+}
+
+.hud-corner > button:active:not(:disabled),
+.hud-corner > .sound-menu > button:active {
+  background: rgb(0 0 0 / 35%);
+  transition-duration: 70ms;
+}
+
+.hud-corner button:focus-visible {
+  z-index: 2;
+  box-shadow: none;
+  outline: 2px solid var(--rc-focus);
+  outline-offset: 3px;
+}
+
+.hud-corner > button:disabled {
+  color: #8d8f89;
+  cursor: default;
+}
+
+/* What is open is underlined in brass. */
+.hud-corner > button.open,
+.hud-corner > button.showing-code,
+.hud-corner > .sound-menu > button.open {
+  box-shadow: inset 0 -2px 0 var(--rc-brass);
+  color: var(--rc-brass-hi);
+}
+
+.hud-corner > .leave-table {
+  overflow: hidden;
+}
+
+.hud-corner > .leave-table.armed {
+  color: var(--rc-brass-hi);
+}
+
+.hud-corner > .leave-table.holding::after {
+  position: absolute;
+  background: rgb(150 62 72 / 62%);
+  content: "";
+  inset: 0;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  animation: hold-across var(--hold-duration) linear forwards;
+  mix-blend-mode: screen;
+}
+
+/* Two sides of one switch: where you are, and where it goes. */
+.hud-corner > .view-toggle {
+  color: #a3a097;
+  gap: 12px;
+}
+
+.view-toggle > span {
+  display: grid;
+  height: 100%;
+  align-items: center;
+}
+
+.view-toggle > .on {
+  box-shadow: inset 0 -2px 0 var(--rc-brass);
+  color: var(--rc-ivory);
+}
+
+.history-pill strong {
+  color: var(--rc-brass-hi);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.hud-corner > .invite-chip.showing-code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+
+.hud-corner > .verify-pill-room.verify-match {
+  color: #9cc7ae;
+}
+
+.hud-corner > .verify-pill-room.verify-mismatch {
+  background: var(--rc-oxblood);
+  color: #ffd9cf;
+}
+
+.hud-corner > .network-mark {
+  color: #f0a98f;
+  cursor: default;
+}
+
+.hud-corner .sound-toggle.muted {
+  color: #a3a097;
+}
+
+/* The drawn speaker, where it is the whole switch. */
+.hud-corner .sound-body {
+  fill: none;
+}
+
+.hud-corner .sound-slash {
+  opacity: 0;
+}
+
+.hud-corner .sound-toggle.muted .sound-wave {
+  opacity: 0;
+}
+
+.hud-corner .sound-toggle.muted .sound-slash {
+  opacity: 1;
+}
+
+.social-toggle .unread-dot {
+  position: absolute;
+  top: 10px;
+  right: 11px;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--rc-midnight);
+  border-radius: 50%;
+  background: var(--rc-brass-hi);
+}
+
+/* What the speaker opens. */
+.sound-sheet {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  width: 232px;
+  margin: 0;
+  padding: 4px 16px;
+  border: 1px solid rgb(104 96 82 / 70%);
+  border-radius: 5px;
+  background: var(--rc-panel);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 50%);
+  animation: sheet-down 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes sheet-down {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+
+/* A setting is a ruled line with a switch at the end of it. */
+.river-app .club-setting-toggle {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  padding: 0 56px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--rc-ivory);
+  cursor: pointer;
+  font-family: var(--rc-text);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+}
+
+.sound-sheet .club-setting-toggle + .club-setting-toggle {
+  border-top: 1px solid var(--rc-line);
+}
+
+.river-app .club-setting-toggle > strong {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--rc-dim);
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.river-app .club-setting-toggle::before,
+.river-app .club-setting-toggle::after {
+  position: absolute;
+  top: 50%;
+  border-radius: 999px;
+  content: "";
+  transition:
+    background-color var(--rc-over),
+    translate var(--rc-over);
+}
+
+.river-app .club-setting-toggle::before {
+  right: 0;
+  width: 44px;
+  height: 24px;
+  margin-top: -12px;
+  background: #0b0e10;
+  box-shadow: inset 0 0 0 1px var(--rc-edge);
+}
+
+.river-app .club-setting-toggle::after {
+  right: 23px;
+  width: 18px;
+  height: 18px;
+  margin-top: -9px;
+  background: #a3a097;
+}
+
+.river-app .club-setting-toggle[aria-pressed="true"]::before {
+  background: #1d5546;
+  box-shadow: inset 0 0 0 1px #3f7a69;
+}
+
+.river-app .club-setting-toggle[aria-pressed="true"]::after {
+  background: var(--rc-brass-hi);
+  translate: 20px 0;
+}
+
+.river-app .club-setting-toggle[aria-pressed="true"] > strong {
+  color: var(--rc-ivory);
+}
+
+.river-app .club-setting-toggle:focus-visible {
+  box-shadow: none;
+  outline: 2px solid var(--rc-focus);
+  outline-offset: 3px;
+}
+
+/* The one button in the dial's place: DEAL, or the way back in. */
+.river-app .ram {
+  position: absolute;
+  bottom: 92px;
+  left: 50%;
+  z-index: 22;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+  transform: translateX(-50%) scale(var(--hud-up, 1));
+  transform-origin: 50% 100%;
+}
+
+.river-app .ram button {
+  min-width: 132px;
+  min-height: 56px;
+  padding: 0 20px;
+  border: 1px solid var(--rc-edge);
+  border-radius: 5px;
+  background: var(--rc-charcoal);
+  box-shadow: none;
+  color: var(--rc-ivory);
+  cursor: pointer;
+  font-family: var(--rc-text);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition:
+    filter var(--rc-over),
+    transform var(--rc-press);
+}
+
+.river-app .ram-solo > button {
+  min-width: 232px;
+  min-height: 68px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 42%);
+  font-size: 21px;
+}
+
+.river-app .ram-solo > .deal {
+  border: 0;
+  border-radius: 6px;
+  background: var(--rc-brass-face);
+  box-shadow:
+    inset 0 1px 0 rgb(255 244 214 / 75%),
+    inset 0 -1px 0 rgb(70 48 14 / 45%),
+    0 2px 3px rgb(0 0 0 / 40%),
+    0 14px 32px rgb(0 0 0 / 46%);
+  color: var(--rc-midnight);
+  font-size: 23px;
+}
+
+@media (hover: hover) {
+  .river-app .ram button:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
+}
+
+.river-app .ram button:active:not(:disabled) {
+  filter: brightness(0.9);
+  transform: translateY(1px);
+}
+
+.river-app .ram button:focus-visible {
+  outline: 2px solid var(--rc-focus);
+  outline-offset: 3px;
+}
+
+.river-app .ram button:disabled {
+  border-color: transparent;
+  background: #252829;
+  color: #a2a39e;
+  cursor: default;
+}
+
+.river-app .ram .queued {
+  background: var(--rc-charcoal-hi);
+  box-shadow: inset 0 -3px 0 var(--rc-brass);
+  color: var(--rc-brass-hi);
+}
+
+.river-app .ram-waiting {
+  display: grid;
+  min-width: 232px;
+  min-height: 48px;
+  padding: 0 26px;
+  border: 1px solid rgb(104 96 82 / 55%);
+  border-radius: 5px;
+  background: rgb(16 20 22 / 90%);
+  place-items: center;
+}
+
+.river-app .ram-waiting > span {
+  color: var(--rc-dim);
+  font-size: 17px;
+  white-space: nowrap;
+}
+
+.river-app .ram-waiting.recovery {
+  padding: 18px 22px 20px;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 45%);
+  gap: 14px;
+}
+
+.river-app .ram-waiting.recovery > span {
+  color: var(--rc-ivory);
+  font-family: var(--rc-title);
+  font-size: 24px;
+  font-weight: 500;
+}
+
+.recovery-actions {
+  display: flex;
+  gap: 10px;
+}
+
+/* What the table has to say, low on the right and quiet. */
+.status-line {
+  position: absolute;
+  right: 32px;
+  bottom: 28px;
+  display: flex;
+  max-width: 560px;
+  min-height: 38px;
+  align-items: center;
+  color: var(--rc-ivory);
+  font-size: 16px;
+  transform: scale(var(--hud-up, 1));
+  transform-origin: 100% 100%;
+}
+
+.status-line.populated {
+  padding: 0 16px;
+  border: 1px solid rgb(104 96 82 / 45%);
+  border-radius: 4px;
+  background: rgb(16 20 22 / 88%);
+}
+
+.network-bar {
+  position: absolute;
+  top: 96px;
+  left: 50%;
+  z-index: 24;
+  padding: 12px 24px;
+  border: 1px solid #84464d;
+  border-radius: 4px;
+  background: rgb(46 20 25 / 95%);
+  color: #ffe3d8;
+  font-size: 17px;
+  font-weight: 600;
+  transform: translateX(-50%);
+}
+
+.preset-notice {
+  bottom: 396px;
+  padding: 7px 14px;
+  border-radius: 4px;
+  background: rgb(16 20 22 / 88%);
+  color: var(--rc-brass-hi);
+  font-size: 16px;
+}
+
+/* You, by your chips: your cards, your letters, your name and your stack. */
+.river-app .table-cluster {
+  bottom: 40px;
+  left: 40px;
+  gap: 14px;
+  transform: scale(var(--hud-up, 1));
+  transform-origin: 0 100%;
+}
+
+.river-app .hero-cards {
+  margin: 0 0 2px 4px;
+}
+
+.river-app .hero-cards .playing-card,
+.river-app .hero-cards .card-back {
+  width: 84px;
+  height: 117px;
+}
+
+.hero-cards:focus-visible {
+  border-radius: 6px;
+  box-shadow: none;
+  outline: 2px solid var(--rc-focus);
+  outline-offset: 5px;
+}
+
+.river-app .hero-peek-hint {
+  top: -25px;
+  color: var(--rc-ivory);
+  font-size: 14px;
+  letter-spacing: 0.01em;
+}
+
+/* The light behind your cards while you look is the lamp's, and no more than that. */
+.river-app .hero-cards.peeking::before {
+  background: radial-gradient(ellipse, rgb(229 202 145 / 26%), transparent 68%);
+}
+
+.cluster-you {
+  display: grid;
+  align-items: center;
+  column-gap: 14px;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  position: relative;
+}
+
+.cluster-portrait {
+  position: relative;
+  display: grid;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 38% 24%, rgb(255 246 224 / 14%), transparent 56%) padding-box,
+    radial-gradient(circle, #6f2d36, #451a21) padding-box,
+    conic-gradient(from -45deg, #f3e2b8, #a5844b 26%, #6f562b 52%, #b8965a 78%, #f3e2b8) border-box;
+  box-shadow:
+    0 0 0 1px rgb(12 9 4 / 80%),
+    0 6px 16px rgb(0 0 0 / 45%);
+  color: var(--rc-ivory);
+  font-family: var(--rc-title);
+  font-size: 25px;
+  font-weight: 500;
+  grid-row: 1 / 3;
+  line-height: 1;
+  place-items: center;
+}
+
+button.cluster-portrait {
+  cursor: pointer;
+  transition: filter var(--rc-over);
+}
+
+/* A coat hanger at its edge says what pressing it is for. */
+.cluster-portrait svg {
+  position: absolute;
+  right: -7px;
+  bottom: -5px;
+  width: 27px;
+  height: 27px;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--rc-midnight);
+  box-shadow: 0 0 0 1px var(--rc-brass-lo);
+  fill: none;
+  stroke: var(--rc-brass-hi);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+button.cluster-portrait:hover:not(:disabled) {
+  filter: brightness(1.18);
+}
+
+button.cluster-portrait:active:not(:disabled) {
+  filter: brightness(0.88);
+}
+
+button.cluster-portrait:disabled {
+  cursor: default;
+}
+
+button.cluster-portrait:disabled svg {
+  opacity: 0;
+}
+
+button.cluster-portrait:focus-visible {
+  outline: 2px solid var(--rc-focus);
+  outline-offset: 4px;
+}
+
+.cluster-name {
+  overflow: hidden;
+  max-width: 200px;
+  color: var(--rc-ivory);
+  font-size: 16px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  text-shadow:
+    0 1px 2px rgb(0 0 0 / 90%),
+    0 1px 8px rgb(0 0 0 / 80%);
+  white-space: nowrap;
+}
+
+.river-app .cluster-chips,
+.river-app .cluster-pot {
+  color: var(--rc-brass-hi);
+  font-family: var(--rc-text);
+  font-size: 29px;
+  font-weight: 600;
+  gap: 9px;
+  text-shadow:
+    0 1px 2px rgb(0 0 0 / 90%),
+    0 2px 10px rgb(0 0 0 / 80%);
+}
+
+/* A chip, seen from above: its edge spots and its middle. */
+.river-app .cluster-chips i,
+.river-app .cluster-pot i,
+.t2d-stack i,
+.seat-plate-chips i {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #59232b 0 34%, #e5ca91 35% 42%, transparent 43%),
+    repeating-conic-gradient(from -15deg, #f2ebdd 0 30deg, #59232b 30deg 60deg);
+  box-shadow:
+    0 0 0 1px rgb(12 9 4 / 60%),
+    0 2px 4px rgb(0 0 0 / 55%);
+}
+
+.river-app .t2d-stack i {
+  width: 13px;
+  height: 13px;
+}
+
+.river-app .cluster-pot::after {
+  align-self: flex-end;
+  color: var(--rc-ivory);
+  content: "in the pot";
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.river-app .cluster-pot i {
+  background:
+    radial-gradient(circle, #123d32 0 34%, #e5ca91 35% 42%, transparent 43%),
+    repeating-conic-gradient(from -15deg, #f2ebdd 0 30deg, #123d32 30deg 60deg);
+}
+
+.river-app .cluster-readout {
+  color: var(--rc-ivory);
+  font-size: 16px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The panels. */
+.river-app .modal-backdrop,
+.river-app .lobby-backdrop {
+  background: rgb(6 8 9 / 62%);
+  backdrop-filter: none;
+}
+
+.river-app .modal {
+  padding: 44px 48px 40px;
+  border: 1px solid rgb(104 96 82 / 70%);
+  border-radius: 6px;
+  background: var(--rc-panel);
+  box-shadow:
+    inset 0 1px 0 rgb(255 244 214 / 8%),
+    0 30px 80px rgb(0 0 0 / 60%);
+  color: var(--rc-ivory);
+  transform: scale(var(--hud-up, 1));
+}
+
+.river-app .history-modal {
+  max-height: 850px;
+}
+
+.river-app .modal:focus-visible {
+  outline: none;
+}
+
+.river-app .modal h2 {
+  margin: 4px 0 26px;
+  color: var(--rc-ivory);
+  font-family: var(--rc-title);
+  font-size: 40px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 44px;
+  text-transform: none;
+}
+
+.river-app .eyebrow {
+  margin: 0;
+  color: var(--rc-brass);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+.river-app :is(.modal-close, .lobby-close) {
+  min-width: 0;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--rc-dim);
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.river-app :is(.modal-close, .lobby-close):hover {
+  background: rgb(242 235 221 / 8%);
+  color: var(--rc-ivory);
+}
+
+.river-app
+  :is(.modal, .lobby, .lobby-backdrop, .shop-panel, .social-panel, .upgrade-panel, .inline-join)
+  :is(button, input):focus-visible {
+  box-shadow: none;
+  outline: 2px solid var(--rc-focus);
+  outline-offset: 2px;
+}
+
+/* The list of tables covers the whole window, so its way out stands clear of the strip. */
+.river-app .lobby-close {
+  top: calc(32px + 60px * var(--hud-up, 1));
+  right: 32px;
+  border-color: var(--rc-edge);
+  background: var(--rc-charcoal);
+  color: var(--rc-ivory);
+}
+
+/* Words the panels write in capitals, seen as a sentence like the rest. */
+.river-app :is(.modal-close:not(:has(.cased)), .lobby button, .lobby-status) {
+  text-transform: lowercase;
+}
+
+.river-app :is(.modal-close:not(:has(.cased)), .lobby button, .lobby-status)::first-letter {
+  text-transform: uppercase;
+}
+
+.settings-modal .river-settings {
+  display: grid;
+  gap: 0;
+}
+
+.settings-modal .club-setting-toggle {
+  min-height: 60px;
+  border-top: 1px solid var(--rc-line);
+  font-size: 19px;
+}
+
+.settings-modal .club-capsule-sub {
+  margin: -8px 80px 16px 0;
+  color: var(--rc-dim);
+  font-size: 15px;
+  letter-spacing: 0;
+  line-height: 1.45;
+  text-transform: none;
+}
+
+.river-app .verify-modal :is(.verify-rows, .verify-seeds) :is(dt, span) {
+  color: var(--rc-dim);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+
+.river-app .verify-modal code {
+  padding: 12px 14px;
+  border-radius: 4px;
+  background: #0a0d0e;
+  color: var(--rc-ivory);
+  font-size: 14px;
+}
+
+.river-app .verify-modal .verify-verdict {
+  color: var(--rc-ivory);
+  font-size: 17px;
+}
+
+.river-app .verify-modal .verify-verdict.verify-mismatch {
+  color: #f0a98f;
+}
+
+.river-app .history-summary {
+  border: 1px solid var(--rc-line);
+  border-width: 1px 0;
+  border-radius: 0;
+  background: none;
+}
+
+.river-app .history-summary div {
+  padding: 16px 0;
+  background: none;
+}
+
+.river-app .history-stat-key {
+  color: var(--rc-dim);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+}
+
+.river-app .history-stat-value {
+  color: var(--rc-ivory);
+  font-size: 28px;
+}
+
+.river-app :is(.history-stat-value.up, .shop-rep, .shop-head em, .shop-row.equipped .shop-name) {
+  color: #9cc7ae;
+}
+
+.river-app .history-stat-value.down {
+  color: #e59a86;
+}
+
+.river-app .history-list {
+  gap: 0;
+}
+
+.river-app .history-row {
+  border: 0;
+  border-bottom: 1px solid rgb(104 96 82 / 40%);
+  border-radius: 0;
+  background: none;
+}
+
+.river-app .history-row.outcome-won {
+  box-shadow: inset 2px 0 0 #6aa386;
+}
+
+.river-app .history-row.outcome-lost {
+  box-shadow: inset 2px 0 0 #a34d55;
+}
+
+.river-app .history-row.outcome-away {
+  opacity: 0.75;
+}
+
+.river-app .history-head {
+  min-height: 54px;
+  color: var(--rc-ivory);
+  font-family: var(--rc-text);
+  font-size: 16px;
+}
+
+.river-app .history-head:hover {
+  background: rgb(242 235 221 / 5%);
+}
+
+.river-app :is(.history-number, .history-street, .history-toggle, .replay-noboard) {
+  color: var(--rc-dim);
+}
+
+.river-app .history-street {
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: capitalize;
+}
+
+.river-app :is(.history-pot, .replay-total) {
+  color: var(--rc-brass-hi);
+}
+
+.river-app .history-replay {
+  border-color: var(--rc-line);
+  background: #0c1011;
+}
+
+.river-app .replay-scrub input {
+  accent-color: var(--rc-brass);
+}
+
+.river-app .replay-ticks button {
+  min-height: 36px;
+  border: 1px solid var(--rc-edge);
+  border-radius: 4px;
+  color: var(--rc-dim);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: capitalize;
+}
+
+.river-app .replay-ticks button:hover {
+  border-color: var(--rc-brass);
+  color: var(--rc-ivory);
+}
+
+.river-app :is(.replay-proof-key, .replay-proof-value code) {
+  color: var(--rc-dim);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.river-app :is(.social-panel, .shop-panel, .upgrade-panel, .inline-join) {
+  border: 1px solid rgb(104 96 82 / 70%);
+  border-radius: 5px;
+  background: var(--rc-panel);
+  box-shadow: 0 20px 56px rgb(0 0 0 / 52%);
+  color: var(--rc-ivory);
+}
+
+.river-app :is(.social-panel, .shop-panel) {
+  top: calc(32px + 60px * var(--hud-up, 1));
+  right: 32px;
+  transform: scale(var(--hud-up, 1));
+  transform-origin: 100% 0;
+}
+
+.river-app .social-panel {
+  width: 420px;
+  max-height: 560px;
+  padding: 20px;
+}
+
+.river-app .social-line {
+  color: var(--rc-ivory);
+}
+
+.river-app .social-name {
+  color: var(--rc-brass);
+  font-weight: 600;
+}
+
+.river-app .social-name.self {
+  color: var(--rc-brass-hi);
+}
+
+.river-app .social-line:is(.emote, .vo) .social-text {
+  color: var(--rc-brass-hi);
+  letter-spacing: 0;
+}
+
+.river-app :is(.chat-entry, .upgrade-panel, .inline-join) input {
+  min-height: 48px;
+  border: 1px solid var(--rc-edge);
+  border-radius: 4px;
+  background: #0a0d0e;
+  box-shadow: none;
+  color: var(--rc-ivory);
+  font-size: 17px;
+}
+
+.river-app :is(.chat-entry, .upgrade-panel, .inline-join) input::placeholder {
+  color: #9b988f;
+}
+
+.river-app
+  :is(
+    .chat-entry button,
+    .upgrade-panel button,
+    .inline-join button,
+    .shop-row button,
+    .shop-tabs button,
+    .lobby button,
+    .rabbit-hunt button,
+    .friend-invites button
+  ) {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--rc-edge);
+  border-radius: 4px;
+  background: var(--rc-charcoal);
+  box-shadow: none;
+  color: var(--rc-ivory);
+  cursor: pointer;
+  font-family: var(--rc-text);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.river-app
+  :is(.chat-entry, .upgrade-panel, .inline-join, .shop-panel, .lobby, .rabbit-hunt, .friend-invites)
+  button:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+
+.river-app :is(.shop-panel, .lobby, .chat-entry) button:disabled {
+  border-color: transparent;
+  background: #252829;
+  color: #a2a39e;
+  opacity: 1;
+}
+
+.river-app :is(.shop-tabs, .lobby-filters) button.chosen {
+  background: var(--rc-charcoal-hi);
+  box-shadow: inset 0 -2px 0 var(--rc-brass);
+  color: var(--rc-brass-hi);
+}
+
+.river-app :is(.upgrade-panel, .inline-join) {
+  right: 32px;
+  bottom: calc(28px + 108px * var(--hud-up, 1));
+  padding: 24px;
+  gap: 12px;
+  transform: scale(var(--hud-up, 1));
+  transform-origin: 100% 100%;
+}
+
+.river-app :is(.upgrade-panel :is(label, strong), .inline-join label) {
+  color: var(--rc-ivory);
+  font-family: var(--rc-title);
+  font-size: 25px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.river-app .upgrade-panel button:not([type="submit"]) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--rc-dim);
+}
+
+.river-app .upgrade-privacy {
+  color: var(--rc-dim);
+  font-size: 14px;
+  letter-spacing: 0;
+}
+
+.river-app .lobby {
+  border: 1px solid rgb(104 96 82 / 70%);
+  border-radius: 6px;
+  background: var(--rc-panel);
+  box-shadow: 0 30px 80px rgb(0 0 0 / 60%);
+}
+
+.river-app .lobby-head h1 {
+  color: var(--rc-ivory);
+  font-family: var(--rc-title);
+  font-size: 40px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.river-app :is(.lobby-row, .shop-row) {
+  border-color: rgb(104 96 82 / 40%);
+  color: var(--rc-ivory);
+  font-size: 17px;
+}
+
+.river-app :is(.lobby-status, .lobby-toggle, .lobby-empty, .shop-slot, .shop-head span) {
+  color: var(--rc-dim);
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+.river-app .lobby-row.in-hand .lobby-status,
+.river-app .shop-head strong {
+  color: var(--rc-brass-hi);
+}
+
+.river-app .rabbit-hunt {
+  top: 104px;
+  color: var(--rc-ivory);
+  font-size: 15px;
+  letter-spacing: 0;
+  text-shadow: 0 1px 6px rgb(0 0 0 / 80%);
+}
+
+.river-app .rabbit-hunt.shown {
+  border: 1px solid rgb(104 96 82 / 60%);
+  border-radius: 5px;
+  background: rgb(16 20 22 / 88%);
+}
+
+.hud-corner .friend-invites {
+  top: calc(100% + 10px);
+  border: 1px solid rgb(104 96 82 / 70%);
+  border-radius: 5px;
+  background: var(--rc-panel);
+}
+
+.friend-invites p {
+  color: var(--rc-dim);
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.friend-invites small {
+  color: var(--rc-brass-hi);
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.river-app .kick-control {
+  top: 104px;
+  border: 1px solid #84464d;
+  border-radius: 5px;
+  background: rgb(46 20 25 / 95%);
+  color: #ffd9cf;
+  font-family: var(--rc-text);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.kick-control.holding::before {
+  position: absolute;
+  background: rgb(229 202 145 / 28%);
+  content: "";
+  inset: 0;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  animation: hold-across 600ms linear forwards;
+}
+
+/* The showdown's caption, and the marks over the seats, in the same hand. */
+.river-app .showdown-card {
+  padding: 16px 30px;
+  border-color: rgb(197 163 101 / 45%);
+  border-radius: 5px;
+  background: rgb(16 20 22 / 93%);
+}
+
+.river-app .showdown-stage.awarding .showdown-card {
+  border-color: var(--rc-brass-hi);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 50%);
+}
+
+.river-app .showdown-kicker {
+  color: var(--rc-brass-hi);
+  font-size: 14px;
+  letter-spacing: 0.24em;
+}
+
+.river-app .showdown-who {
+  font-size: 16px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.river-app .showdown-hand {
+  color: var(--rc-ivory);
+  font-family: var(--rc-title);
+  font-size: 32px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
+
+.river-app .showdown-win {
+  color: var(--rc-brass-hi);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sound-sheet {
+    animation: none;
+  }
+
+  .hud-identity,
+  .river-app .ram button,
+  .river-app .club-setting-toggle::before,
+  .river-app .club-setting-toggle::after {
+    transition: none;
+  }
+}
+
+/* The marks over the seats in the room: small enamel discs in a brass rim, with the figure on a
+   plate of its own. Nothing on them is lit from within. */
+.river-app .seat-pin:not(.turn-watch) {
+  background: radial-gradient(circle at 40% 24%, #2b3437, #101416 72%);
+  box-shadow:
+    0 0 0 2px #a5844b,
+    0 0 0 3px rgb(12 9 4 / 75%),
+    0 8px 16px rgb(0 0 0 / 48%),
+    inset 0 1px 5px rgb(0 0 0 / 60%);
+}
+
+.river-app .seat-pin::after {
+  border-top-color: #a5844b;
+}
+
+.river-app .action-pin svg {
+  filter: none;
+  stroke-width: 2.2;
+}
+
+.river-app .action-pin.raise {
+  color: #8fc2a5;
+}
+
+.river-app .action-pin:is(.call, .check) {
+  color: var(--rc-ivory);
+}
+
+.river-app .action-pin.fold {
+  color: #e59a86;
+}
+
+.river-app .action-pin.all-in {
+  background: radial-gradient(circle at 40% 24%, #7d333d, #451a21 74%);
+  color: #f0dcae;
+}
+
+.river-app .action-pin-amount {
+  bottom: calc(100% + 8px);
+  padding: 1px 9px 2px;
+  border: 1px solid rgb(104 96 82 / 60%);
+  border-radius: 4px;
+  background: rgb(16 20 22 / 92%);
+  box-shadow: 0 4px 10px rgb(0 0 0 / 38%);
+  color: var(--rc-ivory);
+  font-family: var(--rc-text);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 24px;
+  text-shadow: none;
+}
+
+.river-app .turn-watch::before {
+  box-shadow: 0 0 0 2px #e0704f;
+}
+
+.river-app .seat-dealer {
+  font-family: var(--rc-title);
+}
+
+.river-app .seat-plate {
+  padding: 8px 14px 9px;
+  border: 1px solid rgb(104 96 82 / 70%);
+  border-radius: 5px;
+  background: linear-gradient(180deg, rgb(34 41 44 / 96%), rgb(16 20 22 / 96%));
+  box-shadow:
+    inset 0 1px 0 rgb(255 244 214 / 9%),
+    0 10px 22px rgb(0 0 0 / 45%);
+  color: var(--rc-ivory);
+  font-family: var(--rc-text);
+}
+
+.river-app .seat-plate::after {
+  border-top-color: rgb(104 96 82 / 90%);
+}
+
+.river-app .seat-plate-name {
+  color: var(--rc-ivory);
+  font-family: var(--rc-text);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.river-app .seat-plate-chips {
+  color: var(--rc-brass-hi);
+  font-family: var(--rc-text);
+  font-size: 16px;
+}
+
+.river-app .seat-plate-chips i {
+  width: 13px;
+  height: 13px;
+}
+
+.river-app .seat-thinking {
+  border-color: rgb(104 96 82 / 70%);
+  border-radius: 4px;
+  background: rgb(16 20 22 / 92%);
+  color: var(--rc-ivory);
+  font-family: var(--rc-text);
+  font-size: 13px;
+}
+
+/* The rooms keep the names they were given. */
+.river-app .lobby-filters > :first-child button + button {
+  text-transform: none;
+}
+
+.river-app .lobby-toggle {
+  color: var(--rc-ivory);
+  font-weight: 400;
+  text-transform: lowercase;
+}
+
+/* The end of a hand: what is offered then, one above the other, clear of the cards. */
+.after-hand {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  z-index: 23;
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  transform: translateX(-50%);
+}
+
+.river-app .after-hand .rabbit-hunt {
+  position: static;
+  transform: none;
+}
+
+.how-it-went {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgb(12 15 17 / 90%);
+  box-shadow:
+    inset 0 1px rgb(255 244 214 / 10%),
+    0 18px 44px rgb(0 0 0 / 50%);
+  color: var(--rc-ivory);
+  font-family: var(--rc-text);
+  animation: after-hand-in 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes after-hand-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* Four keys in a row on the picture itself: one card, the other, both, none. */
+.show-or-muck {
+  position: relative;
+  display: flex;
+  gap: 34px;
+  align-items: center;
+  padding: 6px 4px 14px;
+  animation: after-hand-in 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* How long is left, as a hair of brass that closes to its middle. */
+.show-or-muck::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--rc-brass) 18% 82%, transparent);
+  animation: show-clock var(--chooses) linear forwards;
+  content: "";
+}
+
+@keyframes show-clock {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.show-choice {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--rc-ivory);
+  cursor: pointer;
+  font: 500 23px var(--rc-title);
+  text-shadow: var(--on-picture);
+  transition:
+    color 140ms,
+    opacity 200ms;
+}
+
+.show-choice kbd {
+  display: grid;
+  width: 27px;
+  height: 27px;
+  border: 1px solid rgb(242 235 221 / 55%);
+  border-radius: 5px;
+  background: rgb(8 10 12 / 62%);
+  color: inherit;
+  font: 600 15px var(--rc-text);
+  place-items: center;
+  text-shadow: none;
+  transition:
+    background 140ms,
+    color 140ms;
+}
+
+.show-choice .playing-card {
+  width: 30px;
+  height: 42px;
+  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.show-choice:hover:not(:disabled) {
+  color: var(--rc-brass-hi);
+}
+
+.show-choice:hover:not(:disabled) kbd {
+  background: var(--rc-brass-hi);
+  color: #14100a;
+}
+
+.show-choice:hover:not(:disabled) .playing-card {
+  transform: translateY(-3px);
+}
+
+.show-choice:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.how-it-went button {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--rc-dim);
+  cursor: pointer;
+  font: 600 17px var(--rc-text);
+  text-align: left;
+}
+
+.how-it-went button {
+  background: rgb(242 235 221 / 9%);
+  color: var(--rc-ivory);
+}
+
+.how-it-went button:hover {
+  background: rgb(242 235 221 / 17%);
+  color: var(--rc-ivory);
+}
+
+:is(.show-or-muck, .how-it-went) button:focus-visible {
+  outline: 2px solid var(--rc-focus);
+  outline-offset: 2px;
+}
+
+.how-it-went {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  padding: 14px 16px 14px 20px;
+  box-shadow:
+    inset 2px 0 #a34d55,
+    0 18px 44px rgb(0 0 0 / 50%);
+}
+
+.how-it-went p {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  color: var(--rc-dim);
+  font-size: 16px;
+}
+
+.how-it-went strong {
+  color: var(--rc-ivory);
+  font: 500 21px var(--rc-title);
+}
+
+.how-it-went button {
+  flex: none;
+}
+
+.phone-table :is(.show-or-muck, .how-it-went) {
+  margin-bottom: 8px;
+}
+
+/* A hand in the history, told before it is replayed. */
+.hand-told {
+  padding: 20px 20px 18px;
+  border-top: 1px solid var(--rc-line);
+  background: #0c1011;
+}
+
+.hand-told h3 {
+  margin: 0;
+  color: var(--rc-ivory);
+  font: 500 26px / 1.2 var(--rc-title);
+  letter-spacing: -0.01em;
+}
+
+.hand-told p {
+  margin: 4px 0 0;
+  color: var(--rc-dim);
+  font-size: 17px;
+}
+
+.told-board,
+.told-cards {
+  display: flex;
+  gap: 6px;
+}
+
+.told-board {
+  margin: 18px 0 14px;
+}
+
+.hand-told .playing-card,
+.hand-told .card-back {
+  width: 42px;
+  height: 59px;
+}
+
+.told-cards .playing-card,
+.told-cards .card-back {
+  width: 34px;
+  height: 48px;
+}
+
+/* The cards that did not count stand back, so that the five that did can be read at once. */
+.hand-told .spare {
+  opacity: 0.38;
+}
+
+.hand-told ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hand-told li {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid rgb(104 96 82 / 32%);
+}
+
+.told-who {
+  display: grid;
+  flex: 1;
+  color: var(--rc-dim);
+  font-size: 16px;
+}
+
+.told-who strong {
+  color: var(--rc-ivory);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.hand-told li em {
+  color: #e59a86;
+  font-size: 18px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.hand-told li.won em {
+  color: #9cc7ae;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.show-or-muck, .how-it-went) {
+    animation: none;
+  }
+}

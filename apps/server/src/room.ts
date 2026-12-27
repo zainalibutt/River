@@ -53,6 +53,7 @@ import type {
   RoomResult,
   RoomSeatView,
   RoomView,
+  ShownCards,
   TurnTimerPreset,
 } from './protocol.js'
 
@@ -232,6 +233,11 @@ export class Room implements RoomHandle {
   /** Players who show a losing hand at a showdown rather than throwing it away. */
   private readonly alwaysShow = new Set<string>()
   private drawPile: DrawPile | null = null
+  /** The hands of the last deal that nobody was shown, for whoever would like to. */
+  private unseen: {
+    handNumber: number
+    hands: Map<string, { seat: number; cards: Card[]; shown: boolean[] }>
+  } | null = null
   /** The undealt board of a hand that ended early, until the next hand starts. */
   private rabbit: {
     handNumber: number
@@ -443,6 +449,8 @@ export class Room implements RoomHandle {
         return this.showHands(command.playerId, command.always)
       case 'rabbitHunt':
         return this.rabbitHunt(command.playerId)
+      case 'showCards':
+        return this.showCards(command.playerId, command.which)
     }
   }
 
@@ -489,6 +497,40 @@ export class Room implements RoomHandle {
       handNumber: rabbit.handNumber,
       playerId,
       cards: rabbit.cards.map((card) => ({ ...card })),
+    })
+  }
+
+  /** Whether this player still holds a settled hand that nobody has seen the whole of. */
+  mayShow(playerId: string): boolean {
+    const hand = this.unseen?.hands.get(playerId)
+    return this.unseenIsLive() && hand?.shown.some((shown) => !shown) === true
+  }
+
+  /** The cards of the hand last settled, until the one after it settles: another deck by then. */
+  private unseenIsLive(): boolean {
+    if (this.unseen === null) return false
+    return this.unseen.handNumber === this.handNumber
+      ? this.phase === 'between'
+      : this.unseen.handNumber === this.handNumber - 1
+  }
+
+  /** Never while the hand is being played: what is shown is only ever a hand that is over. */
+  private showCards(playerId: string, which: ShownCards): RoomResult {
+    const { unseen } = this
+    const hand = unseen?.hands.get(playerId)
+    if (unseen === null || hand === undefined || !this.unseenIsLive()) {
+      return this.reject(playerId, 'no cards to show')
+    }
+    const before = hand.shown.join()
+    if (which !== 'second') hand.shown[0] = true
+    if (which !== 'first') hand.shown[1] = true
+    if (hand.shown.join() === before) return { ok: true, events: [] }
+    return this.result({
+      kind: 'cardsShown',
+      handNumber: unseen.handNumber,
+      playerId,
+      seat: hand.seat,
+      cards: hand.cards.map((card, index) => (hand.shown[index] === true ? { ...card } : null)),
     })
   }
 
@@ -1369,6 +1411,15 @@ export class Room implements RoomHandle {
           ? { kind: 'showdown', awards, mucked: muckedPlayerIds }
           : { kind: 'showdown', awards },
       )
+    }
+    this.unseen = { handNumber: this.handNumber, hands: new Map() }
+    for (const player of betting.players) {
+      const seat = this.seatOfPlayer(player.id)
+      if (seat === -1 || this.revealedPlayerIds.has(player.id)) continue
+      const cards = this.seatAt(seat).hole.map((card) => ({ ...card }))
+      if (cards.length === 2) {
+        this.unseen.hands.set(player.id, { seat, cards, shown: [false, false] })
+      }
     }
     if (this.currentServerSeed === null || this.settledClientSeeds === null) {
       throw new Error('fairness reveal missing')

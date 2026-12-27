@@ -109,7 +109,14 @@ export function CardBack() {
 }
 
 export const PIN_ICON: Record<SeatActionFlag['label'], ReactNode> = {
-  CALL: <path d="M12 19V6M6.5 11.5 12 6l5.5 5.5" />,
+  // A chip, put in to match: an arrow is somebody going higher.
+  CALL: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 4v3M12 17v3M4 12h3M17 12h3" />
+    </>
+  ),
   RAISE: <path d="M12 21V11M7 15.5l5-5 5 5M7 9.5l5-5 5 5" />,
   CHECK: <path d="M5 12.5 9.5 17 19 7.5" />,
   FOLD: <path d="M7 7l10 10M17 7 7 17" />,
@@ -149,12 +156,41 @@ export function ActionPin({
         shown === null ? flag.label : `${flag.label} ${formatAmount(shown, false, bigBlind)}`
       }
     >
-      {shown === null ? null : (
-        <b className="action-pin-amount">{formatAmount(shown, true, bigBlind)}</b>
-      )}
       <svg viewBox="0 0 24 24" aria-hidden="true">
         {PIN_ICON[flag.label]}
       </svg>
+      {/* The mark says what was done. Only a figure needs lettering. */}
+      {shown === null ? null : (
+        <b className="action-pin-amount">{formatAmount(shown, true, bigBlind)}</b>
+      )}
+    </div>
+  )
+}
+
+/** Whose turn it is, over their head: their name, on a line that runs out as their time does. */
+export function ActingName({
+  name,
+  remainingMs,
+  budgetMs,
+}: {
+  name: string
+  remainingMs: number | null
+  budgetMs: number
+}) {
+  const [elapsed] = useState(() =>
+    remainingMs === null ? 0 : Math.max(0, Math.min(budgetMs, budgetMs - remainingMs)),
+  )
+  return (
+    <div
+      className="seat-pin acting-name"
+      role="timer"
+      aria-label={`${name} to act`}
+      style={
+        { '--turn-budget': `${budgetMs}ms`, '--turn-elapsed': `-${elapsed}ms` } as CSSProperties
+      }
+    >
+      <span>{name}</span>
+      <i aria-hidden="true" />
     </div>
   )
 }

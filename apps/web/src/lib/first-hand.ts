@@ -26,9 +26,6 @@ export function markFirstHandPlayed(nowMs = Date.now()): void {
 }
 
 /** One line on a first turn: what each button does here, in this spot. */
-export function coachLine(checking: boolean, callLabel: string, canRaise: boolean): string {
-  const raise = canRaise ? (checking ? ' Bet to put chips in.' : ' Raise to bet more.') : ''
-  return checking
-    ? `Nobody has bet: check to see the next card for free.${raise} The gold ring is your clock.`
-    : `Someone bet. ${callLabel} to stay in, or fold to drop out.${raise} The gold ring is your clock.`
+export function coachLine(checking: boolean, callLabel: string): string {
+  return checking ? 'Nobody has bet, so a check is free.' : `${callLabel} to stay in, or fold.`
 }

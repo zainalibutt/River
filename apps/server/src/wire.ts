@@ -1,20 +1,25 @@
 import {
   type BotTablePreset,
   isBotTablePreset,
+  type PlayerLook,
+  readLook,
   SEATS_PER_SHAPE,
   type TableSummary,
   type TurnAction,
 } from '@river/engine'
 import type { AdminAction, AdminOutcome } from './admin.js'
+import type { BoutiqueOutcome, BoutiqueRequest } from './boutique-service.js'
 import type { CosmeticOutcome, OwnedCosmetic } from './cosmetic-service.js'
 import type { GrantOutcome } from './economy-service.js'
 import { isFairnessSeed } from './fairness.js'
 import {
+  EMOTE_NAMES,
   type Emote,
   isVenueId,
   type RabbitOffer,
   type RoomEvent,
   type RoomView,
+  type ShownCards,
   type TableSettings,
   type TurnTimerPreset,
   type VenueId,
@@ -35,6 +40,7 @@ export type ClientRoomCommand =
   | { kind: 'showHands'; always: boolean }
   /** Turn over the board a hand that ended early never dealt. */
   | { kind: 'rabbitHunt' }
+  | { kind: 'showCards'; which: ShownCards }
 
 export type ClientSocialCommand =
   | { kind: 'chat'; text: string }
@@ -42,6 +48,8 @@ export type ClientSocialCommand =
   | { kind: 'speaking'; speaking: boolean }
   /** A look at the cards; `holding` starts or ends one held open for as long as the press. */
   | { kind: 'peek'; holding?: boolean }
+  /** What they have on, for the others to see. Answered with what the others have on. */
+  | { kind: 'look'; look: PlayerLook }
 
 export type SocialEvent =
   | { kind: 'chat'; playerId: string; text: string; sentAtMs: number }
@@ -51,6 +59,8 @@ export type SocialEvent =
   | { kind: 'speaking'; playerId: string; speaking: boolean }
   /** Somebody lifted their cards to look at them. Everyone at a real table sees that. */
   | { kind: 'peeked'; playerId: string; sentAtMs: number; holding?: boolean }
+  /** What somebody has on, with nothing in it they do not own. */
+  | { kind: 'look'; playerId: string; look: PlayerLook }
 
 export type ClientMessage =
   | { kind: 'authenticate'; accessToken: string }
@@ -74,6 +84,7 @@ export type ClientMessage =
   | { kind: 'command'; requestId: string; command: ClientRoomCommand }
   | { kind: 'social'; requestId: string; command: ClientSocialCommand }
   | { kind: 'resync'; requestId: string }
+  | BoutiqueRequest
   | { kind: 'buyCosmetic'; requestId: string; cosmeticId: string }
   | { kind: 'wearCosmetic'; requestId: string; cosmeticId: string }
   | { kind: 'listTables'; requestId: string }
@@ -110,6 +121,7 @@ export type ServerMessage =
     }
   | { kind: 'social'; roomId: string; requestId: string | null; event: SocialEvent }
   | { kind: 'tables'; requestId: string; tables: TableSummary[] }
+  | { kind: 'boutique'; requestId: string; outcome: BoutiqueOutcome }
   | { kind: 'cosmetic'; requestId: string; outcome: CosmeticOutcome }
   | { kind: 'grant'; requestId: string; outcome: GrantOutcome }
   | { kind: 'tableItem'; requestId: string; outcome: PurchaseOutcome | EquipOutcome }
@@ -126,16 +138,6 @@ export interface RoomCreationSettings {
 }
 
 const REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/
-const EMOTES: readonly Emote[] = [
-  'wave',
-  'laugh',
-  'facepalm',
-  'fistPump',
-  'chipTrick',
-  'dance',
-  'confetti',
-  'tableKnock',
-]
 const MAX_CHAT_LENGTH = 500
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -185,6 +187,10 @@ function roomCommand(value: unknown): ClientRoomCommand | null {
       return typeof value.always === 'boolean' ? { kind: 'showHands', always: value.always } : null
     case 'rabbitHunt':
       return { kind: 'rabbitHunt' }
+    case 'showCards':
+      return value.which === 'both' || value.which === 'first' || value.which === 'second'
+        ? { kind: 'showCards', which: value.which }
+        : null
     default:
       return null
   }
@@ -216,12 +222,15 @@ function socialCommand(value: unknown): ClientSocialCommand | null {
   if (
     value.kind === 'emote' &&
     typeof value.emote === 'string' &&
-    EMOTES.includes(value.emote as Emote)
+    EMOTE_NAMES.includes(value.emote as Emote)
   ) {
     return { kind: 'emote', emote: value.emote as Emote }
   }
   if (value.kind === 'speaking' && typeof value.speaking === 'boolean') {
     return { kind: 'speaking', speaking: value.speaking }
+  }
+  if (value.kind === 'look' && isObject(value.look)) {
+    return { kind: 'look', look: readLook(value.look) }
   }
   if (value.kind === 'peek') {
     return typeof value.holding === 'boolean'
@@ -297,6 +306,18 @@ export function parseClientMessage(raw: string, midasAvailable = false): ClientM
   if (!isObject(value) || typeof value.kind !== 'string') return null
   if (value.kind === 'authenticate' && typeof value.accessToken === 'string') {
     return { kind: 'authenticate', accessToken: value.accessToken }
+  }
+  if (
+    value.kind === 'listBoutique' ||
+    value.kind === 'buyBoutiqueItem' ||
+    value.kind === 'wearBoutiqueItem' ||
+    value.kind === 'restBoutiqueItem'
+  ) {
+    const { kind, requestId, itemId } = value
+    if (typeof requestId !== 'string' || !REQUEST_ID.test(requestId)) return null
+    if (kind === 'listBoutique') return { kind, requestId }
+    if (typeof itemId !== 'string' || itemId.length === 0 || itemId.length > 64) return null
+    return { kind, requestId, itemId }
   }
   if (!REQUEST_ID.test(String(value.requestId ?? ''))) return null
   const requestId = String(value.requestId)

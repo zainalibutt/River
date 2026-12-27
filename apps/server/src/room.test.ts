@@ -982,6 +982,48 @@ describe('rabbit hunt', () => {
   })
 })
 
+describe('showing a hand nobody had to see', () => {
+  const folded = () => {
+    const room = makeRoom('show', deckOf(DECK_11))
+    seatTwo(room)
+    room.submit({ kind: 'startHand' })
+    const actor = room.viewFor('alice').currentActor?.playerId ?? 'alice'
+    const other = actor === 'alice' ? 'bob' : 'alice'
+    const hole = room.viewFor(other).seats.find((seat) => seat.playerId === other)?.hole ?? []
+    return { room, actor, other, hole }
+  }
+
+  it('refuses while the hand is being played, and tells nobody anything', () => {
+    const { room, other } = folded()
+    const asked = room.submit({ kind: 'showCards', playerId: other, which: 'both' })
+    expect(asked.ok).toBe(false)
+    expect(asked.events.some((event) => event.kind === 'cardsShown')).toBe(false)
+  })
+
+  it('shows one card, then the other, and says nothing twice', () => {
+    const { room, actor, other, hole } = folded()
+    room.submit({ kind: 'act', playerId: actor, action: { kind: 'fold' } })
+    expect(room.mayShow(other)).toBe(true)
+    const stacks = room.viewFor(other).seats.map((seat) => seat.stack)
+    const shown = (which: 'both' | 'first' | 'second') =>
+      room.submit({ kind: 'showCards', playerId: other, which }).events
+    expect(shown('second')[0]).toMatchObject({ kind: 'cardsShown', cards: [null, hole[1]] })
+    expect(shown('second')).toEqual([])
+    expect(shown('both')[0]).toMatchObject({ kind: 'cardsShown', cards: hole })
+    expect(room.mayShow(other)).toBe(false)
+    expect(room.viewFor(other).seats.map((seat) => seat.stack)).toEqual(stacks)
+  })
+
+  it('shows the hand that is over, not the one dealt since, and refuses strangers', () => {
+    const { room, actor, other, hole } = folded()
+    room.submit({ kind: 'act', playerId: actor, action: { kind: 'fold' } })
+    room.submit({ kind: 'startHand' })
+    expect(room.submit({ kind: 'showCards', playerId: 'cara', which: 'both' }).ok).toBe(false)
+    const [event] = room.submit({ kind: 'showCards', playerId: other, which: 'both' }).events
+    expect(event).toMatchObject({ kind: 'cardsShown', handNumber: 1, cards: hole })
+  })
+})
+
 describe('room event retention', () => {
   it('returns success and rejection events without retaining an append-only log', () => {
     const room = makeRoom('bounded-events')

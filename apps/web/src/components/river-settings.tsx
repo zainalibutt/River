@@ -8,6 +8,8 @@ import {
   readPreferences,
   writePreferences,
 } from '@/lib/preferences'
+import { showEmotes, showsEmotes } from '@/lib/show-emotes'
+import { THREE_D } from '@/lib/three-d'
 
 /**
  * River's settings, the one list of them.
@@ -63,7 +65,28 @@ export function RiverSettings({
         Off by default: at a showdown, a hand that cannot win is thrown away unseen. After an all-in
         every hand is shown.
       </span>
+      {THREE_D ? <Emotes /> : null}
     </div>
+  )
+}
+
+/** In the 3D room only: the 2D table has nobody to do them. */
+function Emotes() {
+  const [on, setOn] = useState(true)
+  useEffect(() => setOn(showsEmotes()), [])
+  return (
+    <button
+      type="button"
+      className="club-setting-toggle"
+      aria-pressed={on}
+      onClick={() => {
+        setOn(!on)
+        showEmotes(!on)
+      }}
+    >
+      <span>Show other players' emotes</span>
+      <strong>{on ? 'On' : 'Off'}</strong>
+    </button>
   )
 }
 
