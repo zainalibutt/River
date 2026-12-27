@@ -188,8 +188,8 @@ reading and review, and all rights are reserved. Third-party material:
 - Fonts (Fraunces, Inter, Barlow Condensed, Newsreader, Source Sans 3) are served
   through `next/font` under the SIL Open Font Licence.
 - Sound effects at the table are synthesised by River's own pipeline
-  (`art/pipeline/audio.py`) or in the browser. Sixteen in the train carriage are
-  AI-generated; their source and terms are recorded in
+  (`art/pipeline/audio.py`) or in the browser. Sixteen in the train
+  carriage and two in the intro are AI-generated; their sources are recorded in
   `apps/web/public/audio/manifest.json`.
 - The intro film is rendered in Blender from River's own scenes. The menu film is
   filmed in the browser from River's own 3D room.

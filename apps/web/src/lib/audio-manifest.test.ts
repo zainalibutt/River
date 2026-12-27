@@ -5,13 +5,15 @@ import manifest from '../../public/audio/manifest.json'
 
 const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url))
 
-describe('the record of where the carriage sounds came from', () => {
+describe('the record of where the carriage and intro sounds came from', () => {
   const entries = [...manifest.effects, ...manifest.music]
 
-  it('has every one of them, with its licence', () => {
-    const shipped = readdirSync(`${PUBLIC}audio/carriage`).map((file) => file.replace(/\.\w+$/, ''))
+  it.each(['carriage', 'intro'])('has every one in %s, with its licence', (folder) => {
+    const shipped = readdirSync(`${PUBLIC}audio/${folder}`).map((file) =>
+      file.replace(/\.\w+$/, ''),
+    )
     for (const name of new Set(shipped)) {
-      const entry = entries.find(({ file }) => file === `audio/carriage/${name}.m4a`)
+      const entry = entries.find(({ file }) => file === `audio/${folder}/${name}.m4a`)
       expect(entry, name).toMatchObject({
         licence: expect.stringMatching(/./),
         attribution: expect.stringMatching(/./),
