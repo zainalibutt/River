@@ -1,3 +1,4 @@
+import { phoneWindow } from './phone-layout'
 import { TRAIN_ROOM } from './three-d'
 
 /**
@@ -38,7 +39,8 @@ export function fetchTrainAhead(): () => void {
   const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } }
   if (connection?.saveData || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
     return off
-  if (window.matchMedia('(max-width: 900px)').matches) return off
+  // An upright phone is only ever given the flat table, whatever was once chosen on it.
+  if (phoneWindow() || window.matchMedia('(max-width: 900px)').matches) return off
   const stop = new AbortController()
   const keep = (files: readonly string[]) =>
     Promise.all(

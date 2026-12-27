@@ -34,6 +34,23 @@ test('reduced motion keeps the still', async ({ page }) => {
   await expect(page.locator('.club-home-drift')).toHaveCount(0)
 })
 
+test('an upright phone is not asked how to look at the table, and fetches nothing of the room', async ({
+  page,
+}) => {
+  const fetched: string[] = []
+  page.on('request', (request) => {
+    if (/table-tilt|assets\/stylised/.test(request.url())) fetched.push(request.url())
+  })
+  await page.addInitScript(() => localStorage.setItem('river:table-view', 'three'))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Quick Play', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '3D', exact: true })).toHaveCount(0)
+  // Longer than the front page waits before it fetches anything ahead.
+  await page.waitForTimeout(4_000)
+  expect(fetched).toEqual([])
+})
+
 test('the bead goes from the flat table to a chair at it, by hand and by keyboard', async ({
   page,
 }) => {

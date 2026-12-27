@@ -9,12 +9,20 @@ vi.mock('@/stylised/venue', () => {
 })
 
 /** A page with 3D chosen on it, left alone for a minute. Says what was asked for, in order. */
-async function ahead({ offered = true, saves = false, matches = '', leavesAfter = 60_000 } = {}) {
+async function ahead({
+  offered = true,
+  saves = false,
+  matches = '',
+  size = [1440, 900],
+  leavesAfter = 60_000,
+} = {}) {
   vi.stubEnv('NEXT_PUBLIC_RIVER_3D', offered ? 'on' : undefined)
   vi.stubEnv('NEXT_PUBLIC_RIVER_3D_ROOM', offered ? 'train' : undefined)
   const asked: string[] = []
   vi.stubGlobal('navigator', { connection: { saveData: saves } })
   vi.stubGlobal('window', {
+    innerWidth: size[0],
+    innerHeight: size[1],
     matchMedia: (query: string) => ({ matches: matches !== '' && query.includes(matches) }),
     setTimeout,
     clearTimeout,
@@ -60,6 +68,8 @@ describe('what is fetched ahead for the train', () => {
     ['it is not offered', { offered: false }],
     ['the connection is to be spared', { saves: true }],
     ['the window is narrow', { matches: 'max-width' }],
+    ['the table would be the phone one', { size: [390, 844] }],
+    ['the table would be the phone one, on a tablet held upright', { size: [1000, 1300] }],
     ['motion is to be kept down', { matches: 'reduced-motion' }],
     ['the page is left before it settles', { leavesAfter: 2000 }],
   ])('is nothing where %s', async (_, page) => {

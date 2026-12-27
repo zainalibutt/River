@@ -9,6 +9,11 @@ export function phoneViewport(width: number, height: number): boolean {
   return width < 1024 && height > width
 }
 
+/** The same question of the window as it is now. */
+export function phoneWindow(): boolean {
+  return phoneViewport(window.innerWidth, window.innerHeight)
+}
+
 export function phoneKeyboardInset(
   height: number,
   visibleHeight: number,

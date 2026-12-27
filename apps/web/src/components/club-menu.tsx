@@ -45,6 +45,7 @@ import {
 import { readTableView, TABLE_VIEW_CHOICE, type TableView, writeTableView } from '@/lib/table-view'
 import { THREE_D } from '@/lib/three-d'
 import { useInterfaceSound } from '@/lib/use-interface-sound'
+import { usePhoneViewport } from '@/lib/use-phone-viewport'
 import { useVisibleViewport } from '@/lib/use-visible-viewport'
 import './club-menu.css'
 
@@ -168,8 +169,13 @@ export function ClubMenu() {
       // Storage itself is blocked: the flat table stands.
     }
   }, [])
+  // Where the table is always flat there is nothing to choose, and nothing of the room is fetched.
+  const phone = usePhoneViewport()
   // Whoever is going by train has it brought round while they are still choosing a table.
-  useEffect(() => (tableView === 'three' ? fetchTrainAhead() : undefined), [tableView])
+  useEffect(
+    () => (tableView === 'three' && phone === false ? fetchTrainAhead() : undefined),
+    [tableView, phone],
+  )
   const chooseView = useCallback((view: TableView) => {
     setTableView(view)
     try {
@@ -531,7 +537,8 @@ export function ClubMenu() {
       <div className="club-home-art" aria-hidden="true">
         <CarriagePicture />
         <MenuDrift />
-        {TABLE_VIEW_CHOICE ? <TableTilt travel={travel} /> : null}
+        {/* It brings a film with it, so it waits until the window is known to be no phone's. */}
+        {TABLE_VIEW_CHOICE && phone === false ? <TableTilt travel={travel} /> : null}
       </div>
       <header className="club-home-header">
         {/* The river spade over the name: the lockup the intro ends on, so the curtain
@@ -592,7 +599,7 @@ export function ClubMenu() {
               onPlay={() => router.push(startTableHref({ bots: 'fill', preset: 'random' }))}
             />
             <div className="club-home-choices">
-              {TABLE_VIEW_CHOICE ? (
+              {TABLE_VIEW_CHOICE && phone !== true ? (
                 <ViewSlider view={tableView} onChange={chooseView} onTravel={onTravel} />
               ) : null}
               <button
@@ -906,7 +913,7 @@ export function ClubMenu() {
                 ) : null}
                 {SIX_SEAT_CHOICE ? (
                   <fieldset className="club-choice-row">
-                    <legend className="club-choice-legend">Table size (development)</legend>
+                    <legend className="club-choice-legend">Table size</legend>
                     <button
                       type="button"
                       aria-pressed={tableSeats === 9}

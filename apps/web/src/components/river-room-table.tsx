@@ -74,7 +74,7 @@ import { type ChipMoment, chipMomentFor } from '@/lib/chip-flow'
 import { markFirstHandPlayed } from '@/lib/first-hand'
 import { type HandStory, offerOf, peopleOf, type ShowOffer, storyOf } from '@/lib/hand-story'
 import { type SessionHand, withCardsShown, withSettledHands } from '@/lib/history'
-import { phoneViewport } from '@/lib/phone-layout'
+import { phoneViewport, phoneWindow } from '@/lib/phone-layout'
 import { censorProfanity as maskProfanity } from '@/lib/preferences'
 import { formatAmount } from '@/lib/presentation'
 import { canArmPreset, type PresetKind, resolvePreset, shouldClearPreset } from '@/lib/preset'
@@ -336,7 +336,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   const [graphicsMode, setGraphicsMode] = useState<'two' | 'three'>('two')
   const [heroDealt, setHeroDealt] = useState(true)
   useEffect(() => {
-    void carriageScreen?.()
+    if (!phoneWindow()) void carriageScreen?.()
     // The view asked for on the front page, or the one the player was last in.
     setGraphicsMode(readTableView(window.localStorage))
   }, [])
@@ -351,7 +351,9 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   const supportsThree = TRAIN_ROOM
     ? view.seats.length >= 2 && view.seats.length <= 9
     : supports3DPlayerCount(view.seats.length)
-  const activeGraphicsMode = THREE_D && supportsThree ? graphicsMode : 'two'
+  // The phone's table is always flat, whichever view was last asked for.
+  const phone = phoneViewport(viewport.width, viewport.height)
+  const activeGraphicsMode = THREE_D && supportsThree && !phone ? graphicsMode : 'two'
   const [preset, setPreset] = useState<PresetKind | null>(null)
   const presetFiredFor = useRef<string | null>(null)
   const [presetNotice, setPresetNotice] = useState<string | null>(null)
@@ -1641,7 +1643,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     }
   }
 
-  if (phoneViewport(viewport.width, viewport.height)) {
+  if (phone) {
     return (
       <main className="river-app phone-app river-controls-2d">
         <PhoneTable
