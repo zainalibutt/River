@@ -49,6 +49,31 @@ describe('River browser socket', () => {
     )
   })
 
+  it('drops what is left out before any listener hears it', () => {
+    const socket = new TestSocket()
+    const river = new RiverSocket({ url: 'ws://river.local/ws', createSocket: () => socket })
+    const table = vi.fn()
+    const room = vi.fn()
+    river.subscribe(table)
+    river.subscribe(room)
+    river.leaveOut((event) => event.kind === 'emote' && event.playerId === 'rude')
+    void river.connect('access-token')
+    const says = (playerId: string): ServerMessage => ({
+      kind: 'social',
+      roomId: 'river-one',
+      requestId: null,
+      event: { kind: 'emote', playerId, emote: 'wave', sentAtMs: 1 },
+    })
+    socket.open()
+    socket.message({ kind: 'authenticated', playerId: 'me', anonymous: true, admin: false })
+    socket.message(says('rude'))
+    socket.message(says('kind'))
+    for (const heard of [table, room]) {
+      expect(heard).toHaveBeenCalledTimes(2)
+      expect(heard).toHaveBeenLastCalledWith(says('kind'))
+    }
+  })
+
   it('authenticates before sending room commands and forwards snapshots', async () => {
     const socket = new TestSocket()
     const listener = vi.fn()

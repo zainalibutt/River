@@ -3,7 +3,9 @@ import type {
   ClientMessage,
   ClientRoomCommand,
   ClientSocialCommand,
+  ReportReason,
   ServerMessage,
+  SocialEvent,
 } from '@river/server/wire'
 
 interface SocketEventMap {
@@ -45,6 +47,7 @@ function parseServerMessage(value: unknown): ServerMessage | null {
     kind === 'cosmetic' ||
     kind === 'grant' ||
     kind === 'tableItem' ||
+    kind === 'report' ||
     kind === 'adminResult' ||
     kind === 'error'
     ? (value as ServerMessage)
@@ -61,6 +64,7 @@ export class RiverSocket {
   private readonly listeners = new Set<RiverMessageListener>()
   private readonly stateListeners = new Set<RiverSocketStateListener>()
   private socket: SocketLike | null = null
+  private unheard: (event: SocialEvent) => boolean = () => false
 
   constructor(options: RiverSocketOptions) {
     this.options = options
@@ -74,6 +78,14 @@ export class RiverSocket {
   subscribeState(listener: RiverSocketStateListener): () => void {
     this.stateListeners.add(listener)
     return () => this.stateListeners.delete(listener)
+  }
+
+  /**
+   * What is dropped before anybody listening hears of it. It is done here, ahead of the chat, the
+   * 2D table and the 3D room alike, so that none of them can show what another one hides.
+   */
+  leaveOut(unheard: (event: SocialEvent) => boolean): void {
+    this.unheard = unheard
   }
 
   connect(accessToken: string): Promise<void> {
@@ -105,6 +117,7 @@ export class RiverSocket {
           this.emitState('connected')
           resolve()
         }
+        if (message.kind === 'social' && this.unheard(message.event)) return
         for (const listener of this.listeners) listener(message)
       })
       socket.addEventListener('error', () => {
@@ -206,6 +219,10 @@ export class RiverSocket {
 
   claimRescue(): string {
     return this.send({ kind: 'claimRescue', requestId: this.requestId() })
+  }
+
+  report(targetPlayerId: string, reason: ReportReason, note: string): string {
+    return this.send({ kind: 'report', requestId: this.requestId(), targetPlayerId, reason, note })
   }
 
   resync(): string {

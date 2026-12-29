@@ -124,6 +124,8 @@ export const BUBBLE_MS = 4_200
 /** A line said at the table, shown for a moment at the speaker's seat. */
 export interface SeatBubble {
   id: number
+  /** Who said it, so that it comes down with everything else of theirs. */
+  playerId: string
   seat: number
   text: string
   kind: 'chat' | 'emote'
@@ -147,7 +149,7 @@ export function bubbleFor(
   if (seat === null) return null
   const text = event.kind === 'chat' ? normaliseChat(event.text) : EMOTE_LABELS[event.emote]
   if (text === null) return null
-  return { id, seat, text, kind: event.kind, until: now + BUBBLE_MS }
+  return { id, playerId: event.playerId, seat, text, kind: event.kind, until: now + BUBBLE_MS }
 }
 
 /** Bubbles after a new one: one per seat, the newest replacing whatever that seat said. */

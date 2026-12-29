@@ -1,6 +1,7 @@
 'use client'
 
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { sayBlocksChanged } from '@/lib/blocks'
 import type { FriendAction, FriendsState } from '@/lib/friends-server'
 
 /**
@@ -41,6 +42,8 @@ export function useFriends(accessToken: () => Promise<string>) {
         body: JSON.stringify(action),
       })
       const body = (await response.json().catch(() => ({}))) as { message?: string }
+      // A table open in another tab hides, or hears again, whoever this was.
+      if (response.ok && (action.kind === 'block' || action.kind === 'unblock')) sayBlocksChanged()
       await refresh()
       return body.message ?? (response.ok ? null : 'That did not go through.')
     },
