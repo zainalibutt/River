@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Fraunces, Inter, Newsreader, Source_Sans_3 } from 'next/font/google'
 import type { ReactNode } from 'react'
 import { homeDisplay } from '@/lib/home-font'
+import { SITE_SUMMARY, SITE_URL } from '@/lib/site'
 import './globals.css'
 import './styles/table-hud.css'
 import './styles/table-panels.css'
@@ -31,7 +32,16 @@ const sourceSans = Source_Sans_3({
 
 export const metadata: Metadata = {
   title: 'River — Premium poker',
-  description: 'A server-authoritative Texas Hold’em table built for friends and the couch.',
+  description: SITE_SUMMARY,
+  metadataBase: new URL(SITE_URL),
+  openGraph: {
+    siteName: 'River',
+    title: 'River — Premium poker',
+    description: SITE_SUMMARY,
+    type: 'website',
+    locale: 'en_GB',
+  },
+  twitter: { card: 'summary_large_image' },
 }
 
 /**

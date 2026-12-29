@@ -2,6 +2,7 @@
 
 import { type BotTablePreset, DEFAULT_STAKE } from '@river/engine'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import { BotChallenges } from '@/components/bot-challenges'
@@ -138,6 +139,16 @@ export function ClubMenu() {
   const [me, setMe] = useState<Me | null>(null)
   const [midas, setMidas] = useState({ midasAvailable: false, midasSeats: 0, midasSeatsFree: 0 })
   const [midasRefused, setMidasRefused] = useState(false)
+  const [playing, setPlaying] = useState(0)
+  useEffect(() => {
+    let cancelled = false
+    void findOpenTable().then((table) => {
+      if (!cancelled) setPlaying(table.playing ?? 0)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
   useEffect(() => {
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -595,11 +606,23 @@ export function ClubMenu() {
             // One thing on the page is brass, and while a seat is held that is the way back to it.
             data-held={seatHeldMs > 0 ? '' : undefined}
           >
+            {/* For somebody who has never been: what this is, before anything asks to be pressed. */}
+            {me === null || me.anonymous ? (
+              <p className="club-home-what">
+                Free poker against people and bots, with play chips. No sign-up.{' '}
+                <Link href="/how">How it works</Link>
+              </p>
+            ) : null}
             <Purse balance={me?.balance ?? null} />
             <PlayPlate
               balance={me?.balance ?? null}
               onPlay={() => void findOpenTable().then(({ address }) => router.push(address))}
             />
+            {playing > 0 ? (
+              <p className="club-home-playing">
+                {playing === 1 ? '1 person is' : `${playing} people are`} at the open tables now
+              </p>
+            ) : null}
             <div className="club-home-choices">
               {roomOffered && phone !== true ? (
                 <ViewSlider view={tableView} onChange={chooseView} onTravel={onTravel} />
@@ -670,6 +693,9 @@ export function ClubMenu() {
               </button>
               <button type="button" className="club-link" onClick={() => setFriendsOpen(true)}>
                 Friends
+              </button>
+              <button type="button" className="club-link" onClick={() => router.push('/how')}>
+                How it works
               </button>
               <button type="button" className="club-link" onClick={() => router.push('/privacy')}>
                 Privacy

@@ -580,6 +580,11 @@
   letter-spacing: 0.14em;
 }
 
+.route-error a {
+  color: var(--river-amber);
+  text-underline-offset: 4px;
+}
+
 .route-error button {
   min-height: 64px;
   border: 1px solid var(--river-amber);
