@@ -1,5 +1,6 @@
 import type { ReportReason } from '@river/server/wire'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
+import { BotTag } from '@/components/bot-tag'
 import { ChatFace } from '@/components/room-table/chat-face'
 import { enamelOf } from '@/components/room-table/enamel'
 import { NOTE_LONGEST, REASONS, type ReportAnswer, reportCopy } from '@/lib/report'
@@ -139,6 +140,7 @@ export function PersonCard({
         <div>
           <h3 ref={title} id={`${id}-name`} tabIndex={-1}>
             {name}
+            <BotTag playerId={person.playerId} />
           </h3>
           <p>
             {blocked

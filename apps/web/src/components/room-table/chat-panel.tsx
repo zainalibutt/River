@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { BotTag } from '@/components/bot-tag'
 import { ChatFace } from '@/components/room-table/chat-face'
 import { enamelOf } from '@/components/room-table/enamel'
 import { StripIcon } from '@/components/room-table/icons'
@@ -159,6 +160,7 @@ export function ChatPanel({
                 <div className="chat-said">
                   <span className="social-name">
                     {name}
+                    <BotTag playerId={first.playerId} />
                     {speaking.has(first.playerId) ? (
                       <em className="speaking-mark">
                         <span className="visually-hidden">speaking</span>

@@ -46,6 +46,8 @@ export interface RoomConfig {
   awayPolicy: AwayPolicy
   inviteCode: string
   hostPlayerId: string
+  /** Anybody may sit down here: no code to get in, and nobody in charge of who stays. */
+  open: boolean
   reconnectGraceMs: number
   /**
    * How long after a disconnect a turn that reaches the player still waits on
@@ -236,6 +238,8 @@ export interface RoomView {
   }[]
   hostPlayerId: string
   inviteCode: string
+  /** Set at a table anybody may sit down at; left out everywhere else. */
+  open?: true
 }
 
 export interface RoomResult {

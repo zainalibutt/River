@@ -816,3 +816,32 @@
   transform: none;
   margin-bottom: 8px;
 }
+
+/* Not a person. Small, and the same wherever somebody is named. */
+.bot-tag {
+  display: inline-block;
+  flex: none;
+  margin-inline-start: 0.5em;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--rc-brass-hi) 55%, transparent);
+  border-radius: 3px;
+  background: rgb(9 12 12 / 88%);
+  color: var(--rc-brass-hi);
+  font-family: var(--rc-text);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 14px;
+  vertical-align: 0.12em;
+}
+
+/* On the rim of a portrait, which is all of somebody that shows until they are looked at. */
+.t2d-medallion > .bot-tag {
+  position: absolute;
+  z-index: 2;
+  bottom: -5px;
+  left: 50%;
+  margin: 0;
+  transform: translateX(-50%);
+}

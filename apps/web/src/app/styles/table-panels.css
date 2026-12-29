@@ -765,7 +765,7 @@
 
 .lobby-row {
   display: grid;
-  grid-template-columns: 1fr 140px 80px 100px 96px;
+  grid-template-columns: 1fr auto 96px;
   gap: 16px;
   align-items: center;
   padding: 14px 0;

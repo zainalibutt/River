@@ -3,6 +3,7 @@
 import type { Card, HandRecord } from '@river/engine'
 import { buildReplay, frameAt, streetBoundaries } from '@river/engine'
 import { useMemo, useState } from 'react'
+import { BotTag } from '@/components/bot-tag'
 import { TableModal } from '@/components/table-modal'
 import { CardBack, PlayingCard } from '@/components/table-pieces'
 import { counted, type HandPerson, type StoryRow, storyOf } from '@/lib/hand-story'
@@ -185,7 +186,10 @@ function ToldRow({ row, bigBlind }: { row: StoryRow; bigBlind: number | null }) 
         })}
       </span>
       <span className="told-who">
-        <strong>{row.name}</strong>
+        <strong>
+          {row.name}
+          <BotTag playerId={row.playerId} />
+        </strong>
         <span>{said}</span>
       </span>
       <em>

@@ -89,6 +89,8 @@ export type ClientMessage =
       turnTimerPreset?: TurnTimerPreset
       botSeats?: number
       botPreset?: BotTablePreset
+      /** A new table is one anybody may sit down at. Ignored, like the rest, when it exists. */
+      open?: boolean
     }
   | { kind: 'command'; requestId: string; command: ClientRoomCommand }
   | { kind: 'social'; requestId: string; command: ClientSocialCommand }
@@ -153,6 +155,7 @@ export interface RoomCreationSettings {
   turnTimerPreset?: TableSettings['turnTimerPreset']
   botSeats?: number
   botPreset?: BotTablePreset
+  open?: boolean
 }
 
 const REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -292,6 +295,10 @@ function roomCreationSettings(
   const botPreset = value.botPreset
   if (botPreset !== undefined && !isBotTablePreset(botPreset)) return null
   if (botPreset === 'midas' && !midasAvailable) return null
+  const open = value.open
+  if (open !== undefined && typeof open !== 'boolean') return null
+  // An open table is the house's own size and company, so that every one of them is alike.
+  if (open === true) return { open, ...(venueId === undefined ? {} : { venueId }) }
   // Champion and Midas are heads-up matches against one character. Each needs
   // no size or count from the creator, and one that says otherwise is refused.
   const headsUpPreset = botPreset === 'champion' || botPreset === 'midas'

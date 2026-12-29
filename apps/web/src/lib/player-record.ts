@@ -10,7 +10,7 @@ import type { Card, HandRecord } from '@river/engine'
 export interface RecordedHand {
   handId: string
   playedAtMs: number
-  roomKind: 'bots' | 'private'
+  roomKind: 'bots' | 'private' | 'open'
   bigBlind: number
   netChips: number
   showed: boolean
@@ -93,7 +93,7 @@ export function recordedHandFrom(row: Record<string, unknown>): RecordedHand | n
   return {
     handId: row.hand_id,
     playedAtMs: Date.parse(String(row.played_at)),
-    roomKind: row.room_kind === 'private' ? 'private' : 'bots',
+    roomKind: row.room_kind === 'private' || row.room_kind === 'open' ? row.room_kind : 'bots',
     bigBlind,
     netChips: Number(row.net_chips ?? 0),
     showed: row.showed === true,

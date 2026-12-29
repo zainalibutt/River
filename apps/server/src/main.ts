@@ -20,6 +20,7 @@ import { assertDevelopmentDatabase, readServerConfig } from './config.js'
 import { SupabaseCosmeticStore } from './cosmetic-store.js'
 import { createSupabaseEconomy } from './economy-service.js'
 import { SupabaseLedger } from './ledger.js'
+import { openTableRoute } from './open-table-route.js'
 import { SupabasePlayerHandStore } from './player-hand-store.js'
 import { SupabasePlayerNames } from './player-names.js'
 import { SupabasePlayerReports } from './player-report-store.js'
@@ -206,6 +207,7 @@ async function start(): Promise<void> {
     [
       botCapabilitiesRoute(hub),
       tableLinkRoute(hub),
+      openTableRoute(hub),
       publicProfileRoute(
         new SupabasePublicProfiles({
           supabaseUrl: config.supabaseUrl,

@@ -178,14 +178,15 @@ describe('amounts at the table', () => {
             seatsTotal: 9,
             handNumber: 4,
             status: 'in-hand',
-            hasPassword: false,
+            people: 1,
           },
         ],
         connected: true,
         onRefresh: () => undefined,
+        here: 'river-2',
         onJoin: () => undefined,
       }),
     )
-    expect(markup).toContain('class="lobby-stake">250/500<')
+    expect(markup).toContain('class="lobby-stake">Blinds 250/500<')
   })
 })

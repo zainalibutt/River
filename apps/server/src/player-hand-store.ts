@@ -14,7 +14,7 @@ export interface PlayerHandRow {
   /** Unique per hand: the room, the hand number and its fairness commit. */
   handId: string
   playedAtMs: number
-  roomKind: 'bots' | 'private'
+  roomKind: 'bots' | 'private' | 'open'
   bigBlind: number
   netChips: number
   showed: boolean
@@ -36,7 +36,7 @@ export function playerHandRows(input: {
   roomId: string
   record: HandRecord
   playedAtMs: number
-  roomKind: 'bots' | 'private'
+  roomKind: 'bots' | 'private' | 'open'
   isBot: (playerId: string) => boolean
   nameOf: (playerId: string) => string
   ownHoleOf: (playerId: string) => readonly Card[] | null

@@ -179,7 +179,7 @@ function table(id: string, partial: Partial<TableSummary>): TableSummary {
     seatsTotal: 9,
     handNumber: 0,
     status: 'open',
-    hasPassword: false,
+    people: 1,
     ...partial,
   }
 }

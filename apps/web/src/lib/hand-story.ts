@@ -48,6 +48,7 @@ export function bestFive(cards: readonly Card[]): readonly Card[] {
 }
 
 export interface StoryRow extends HandPerson {
+  playerId: string
   self: boolean
   won: boolean
   delta: number
@@ -107,6 +108,7 @@ export function storyOf(
     const all = whole(cards) ? [...cards, ...record.board] : []
     return {
       seat,
+      playerId,
       name: playerId === selfId ? 'You' : (person?.name ?? 'A player'),
       cards,
       self: playerId === selfId,

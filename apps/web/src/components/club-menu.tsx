@@ -35,7 +35,7 @@ import {
 } from '@/lib/player-name'
 import { profilePath } from '@/lib/profile'
 import { riverMusic } from '@/lib/river-music'
-import { startTableHref } from '@/lib/start-table'
+import { findOpenTable, startTableHref } from '@/lib/start-table'
 import {
   heldSeatRemaining,
   inviteDestination,
@@ -598,7 +598,7 @@ export function ClubMenu() {
             <Purse balance={me?.balance ?? null} />
             <PlayPlate
               balance={me?.balance ?? null}
-              onPlay={() => router.push(startTableHref({ bots: 'fill', preset: 'random' }))}
+              onPlay={() => void findOpenTable().then(({ address }) => router.push(address))}
             />
             <div className="club-home-choices">
               {roomOffered && phone !== true ? (
