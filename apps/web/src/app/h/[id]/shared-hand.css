@@ -1,0 +1,31 @@
+.shared-cards {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 18px;
+  color: var(--rc-dim);
+  font-size: 17px;
+}
+
+.shared-cards span:first-child {
+  margin-right: 8px;
+}
+
+.shared-cards .playing-card {
+  width: 42px;
+  height: 59px;
+}
+
+.shared-folio .hand-told {
+  margin-top: 18px;
+  border: 1px solid var(--rc-line);
+  border-bottom: 0;
+}
+
+.shared-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 26px;
+  text-decoration: none;
+}

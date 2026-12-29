@@ -243,7 +243,10 @@ describe('the reports table', () => {
   })
 
   it('takes every reason the server does, and as much', () => {
-    expect(sql).toContain(`reason in (${REPORT_REASONS.map((reason) => `'${reason}'`).join(', ')})`)
+    const desk = migration('20261230090000_report_desk')
+    expect(desk).toContain(
+      `reason in (${REPORT_REASONS.map((reason) => `'${reason}'`).join(', ')})`,
+    )
     expect(sql).toContain(`between 1 and ${NOTE_LONGEST}`)
     expect(sql).toContain(`jsonb_array_length(lines) <= ${LINES_KEPT}`)
   })

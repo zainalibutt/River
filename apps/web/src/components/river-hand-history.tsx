@@ -3,8 +3,12 @@
 import type { Card, HandRecord } from '@river/engine'
 import { buildReplay, frameAt, streetBoundaries } from '@river/engine'
 import { useMemo, useState } from 'react'
+import { BotTag } from '@/components/bot-tag'
+import { HandCalls } from '@/components/hand-review'
+import './hand-told.css'
 import { TableModal } from '@/components/table-modal'
 import { CardBack, PlayingCard } from '@/components/table-pieces'
+import type { HandToken } from '@/lib/hand-review'
 import { counted, type HandPerson, type StoryRow, storyOf } from '@/lib/hand-story'
 import {
   handsPlayed,
@@ -24,12 +28,23 @@ interface RiverHandHistoryProps {
   selfId: string
   /** Amounts in the table's big blinds when the player has asked for that, or chips when null. */
   bigBlind: number | null
+  /** What stretch of play the hands are from, where it is not this sitting. */
+  kicker?: string
+  /** This player's access token, for asking about a hand. Without it a hand is only looked at. */
+  token?: HandToken
   onClose: () => void
 }
 
 const SUIT_SYMBOLS: Record<Card['suit'], string> = { s: '♠', h: '♥', d: '♦', c: '♣' }
 
-export function RiverHandHistory({ hands, selfId, bigBlind, onClose }: RiverHandHistoryProps) {
+export function RiverHandHistory({
+  hands,
+  selfId,
+  bigBlind,
+  kicker = 'This session',
+  token,
+  onClose,
+}: RiverHandHistoryProps) {
   // The hand that just happened is what the panel is opened for.
   const [openHand, setOpenHand] = useState<number | null>(hands[0]?.sessionNumber ?? null)
   const rows = useMemo(() => sessionRows(hands, selfId), [hands, selfId])
@@ -42,7 +57,7 @@ export function RiverHandHistory({ hands, selfId, bigBlind, onClose }: RiverHand
       <button className="modal-close" type="button" onClick={onClose}>
         CLOSE
       </button>
-      <p className="eyebrow">THIS SESSION</p>
+      <p className="eyebrow">{kicker.toUpperCase()}</p>
       <h2 id="history-title">Hand history</h2>
 
       <dl className="history-summary">
@@ -95,6 +110,9 @@ export function RiverHandHistory({ hands, selfId, bigBlind, onClose }: RiverHand
                       selfId={selfId}
                       bigBlind={bigBlind}
                     />
+                    {token === undefined || row.handId === undefined ? null : (
+                      <HandCalls handId={row.handId} token={token} bigBlind={bigBlind} />
+                    )}
                     <HandReplay
                       record={row.record}
                       people={row.people}
@@ -115,7 +133,7 @@ export function RiverHandHistory({ hands, selfId, bigBlind, onClose }: RiverHand
 const FOLDED = { preflop: 'before the flop', flop: 'on the flop', turn: 'on the turn', river: 'on the river' } as const // biome-ignore format: four words
 
 /** What happened, before how: who had what, which cards counted, and where it turned. */
-function HandTold({
+export function HandTold({
   record,
   people,
   selfId,
@@ -185,7 +203,10 @@ function ToldRow({ row, bigBlind }: { row: StoryRow; bigBlind: number | null }) 
         })}
       </span>
       <span className="told-who">
-        <strong>{row.name}</strong>
+        <strong>
+          {row.name}
+          <BotTag playerId={row.playerId} />
+        </strong>
         <span>{said}</span>
       </span>
       <em>
@@ -203,7 +224,7 @@ function ToldRow({ row, bigBlind }: { row: StoryRow; bigBlind: number | null }) 
  * has a duration, and a replay does not - it has steps, and a player looking
  * for the moment a pot got big wants to land on that step directly.
  */
-function HandReplay({
+export function HandReplay({
   record,
   people,
   label,
@@ -283,16 +304,19 @@ function HandReplay({
         </li>
       </ol>
 
-      <dl className="replay-proof">
-        <dt className="replay-proof-key">COMMIT</dt>
-        <dd className="replay-proof-value">
-          <code>{record.commit}</code>
-        </dd>
-        <dt className="replay-proof-key">SERVER SEED</dt>
-        <dd className="replay-proof-value">
-          <code>{record.revealedSeed ?? 'not revealed'}</code>
-        </dd>
-      </dl>
+      {/* A shared hand has no seed on it: the seed would give away the cards nobody showed. */}
+      {record.commit === '' ? null : (
+        <dl className="replay-proof">
+          <dt className="replay-proof-key">COMMIT</dt>
+          <dd className="replay-proof-value">
+            <code>{record.commit}</code>
+          </dd>
+          <dt className="replay-proof-key">SERVER SEED</dt>
+          <dd className="replay-proof-value">
+            <code>{record.revealedSeed ?? 'not revealed'}</code>
+          </dd>
+        </dl>
+      )}
     </div>
   )
 }

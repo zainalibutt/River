@@ -1529,3 +1529,52 @@
     transition: none;
   }
 }
+
+/* What River is, said once to somebody new, in the page's own quiet lettering. */
+.club-home-what {
+  max-width: 34ch;
+  margin: 0 0 18px;
+  color: var(--rc-ivory);
+  font-family: var(--rc-text);
+  font-size: 17px;
+  line-height: 25px;
+}
+
+.club-home-what a {
+  color: var(--rc-brass-hi);
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+
+.club-home-playing {
+  margin: 10px 0 0;
+  color: var(--rc-dim);
+  font-family: var(--rc-text);
+  font-size: 15px;
+  line-height: 20px;
+}
+
+@media (max-width: 700px) {
+  .club-home-what {
+    max-width: none;
+    margin-bottom: 12px;
+    font-size: 15px;
+    line-height: 21px;
+  }
+}
+
+/* A phone on its side has one line to spare, and none for how many are playing. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .club-home-what {
+    max-width: none;
+    margin-bottom: 4px;
+    font-size: 15px;
+    line-height: 20px;
+    white-space: nowrap;
+  }
+
+  .club-home-what span,
+  .club-home-playing {
+    display: none;
+  }
+}

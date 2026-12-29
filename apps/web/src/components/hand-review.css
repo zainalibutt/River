@@ -1,0 +1,122 @@
+.hand-calls {
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--rc-line);
+  background: #0c1011;
+}
+
+.hand-calls-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.hand-calls-row button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--rc-line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--rc-brass-hi);
+  font: 600 16px / 1.2 var(--rc-text);
+  cursor: pointer;
+}
+
+.hand-calls-row button:hover:not(:disabled) {
+  border-color: var(--rc-brass);
+}
+
+.hand-calls-row button:disabled {
+  color: var(--rc-dim);
+  cursor: default;
+}
+
+.review-note {
+  margin: 10px 0 0;
+  color: var(--rc-dim);
+  font: 400 15px / 22px var(--rc-text);
+}
+
+.review-note:empty {
+  display: none;
+}
+
+.review-note a {
+  color: var(--rc-brass-hi);
+  text-underline-offset: 4px;
+}
+
+.review-told > ol {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-told > ol > li {
+  padding: 14px 0;
+  border-top: 1px solid var(--rc-line);
+}
+
+.review-told h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+  margin: 0;
+  color: var(--rc-ivory);
+  font: 500 20px / 26px var(--rc-title);
+}
+
+.review-told h4 span {
+  color: var(--rc-dim);
+  font: 400 15px / 20px var(--rc-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.review-told > ol p {
+  margin: 4px 0 8px;
+  color: var(--rc-dim);
+  font: 400 16px / 23px var(--rc-text);
+}
+
+.review-told > ol p strong {
+  color: var(--rc-ivory);
+  font-weight: 600;
+}
+
+.review-told ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-told ul li {
+  display: grid;
+  grid-template-columns: minmax(112px, 1fr) 2fr 64px;
+  align-items: center;
+  gap: 14px;
+  color: var(--rc-ivory);
+  font: 400 15px / 20px var(--rc-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.review-told ul i {
+  overflow: hidden;
+  height: 8px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 8%);
+}
+
+.review-told ul b {
+  display: block;
+  height: 100%;
+  background: var(--rc-brass);
+}
+
+.review-told ul em {
+  color: var(--rc-dim);
+  font-style: normal;
+  text-align: right;
+}

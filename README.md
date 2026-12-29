@@ -10,10 +10,11 @@ Server-authoritative multiplayer Texas Hold'em for the browser.
 
 ## What it is
 
-River is a poker room for friend groups: private tables behind a short link,
-public tables that bots keep full, and a champion bot to challenge. It runs on
-desktop and phone in a 2D layout. 3D venues and characters are built in the
-same codebase and switched off in public builds until they are finished.
+River is a free poker table in the browser: open tables that anybody can sit
+down at, with bots in the empty seats, private tables behind a short link, and
+two strong bots, Midas and Nyx, to play one to one. It runs on desktop and
+phone. On desktop the same table can also be played in 3D, in the carriage of a
+night train. Every bot is marked as one.
 
 I designed and built River on my own, from the rules engine to the
 deployment, and I run it. It has been live since September 2026. Play is with
@@ -39,9 +40,10 @@ play money only.
 - **Bots that are measured, not tuned by eye.** Rule-based tiers, a CFR+ river
   solver running in a worker thread, value networks trained in PyTorch and run
   in plain TypeScript, evaluated on held-out seeds against a best-response
-  opponent and an outside benchmark. See [bots](docs/bots.md). The training
-  code is in [`ml/`](ml/); the trained weights and the latest bot's results
-  are not published yet.
+  opponent and an outside benchmark. Midas, the strongest, lost to Slumbot by
+  12.3 big blinds per 100 hands (95% range 4.1 to 20.5) over 130,000 hands. See
+  [bots](docs/bots.md). The training code is in [`ml/`](ml/); the trained
+  weights are not published.
 - **A scripted art pipeline.** Venues and characters are built by Blender
   Python scripts and exported to budgeted glTF assets, with the gates written as
   code. The character master scenes are kept private. See

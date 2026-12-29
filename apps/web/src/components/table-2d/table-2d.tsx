@@ -3,6 +3,7 @@
 import { SHOWDOWN_TENSION_MS } from '@river/engine'
 import type { RoomSeatView, RoomView } from '@river/server'
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { BotTag } from '@/components/bot-tag'
 import { RollingAmount } from '@/components/rolling-amount'
 import {
   actionAmount,
@@ -889,6 +890,7 @@ function Placard({
             <img src={`/flat/${face}.webp`} width={192} height={192} alt="" draggable={false} />
           </span>
         )}
+        <BotTag playerId={seat.playerId} />
         {acting && turnRemaining !== null ? (
           <TurnWatch key={turnKey} remainingMs={turnRemaining} budgetMs={budgetMs} />
         ) : null}

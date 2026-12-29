@@ -45,7 +45,7 @@ export default function PrivacyPage() {
         <article className="club-folio club-scene record-folio privacy-folio">
           <header className="club-folio-head">
             <h1 className="club-folio-title">Privacy</h1>
-            <p className="club-folio-sub">Last updated 29 December 2026</p>
+            <p className="club-folio-sub">Last updated 30 December 2026</p>
           </header>
 
           <p>
@@ -96,9 +96,24 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong>Your hand record.</strong> One row per hand you played: the actions at the
-              table, your own two cards, the result and the display names of the other players. Only
-              you can read it, under Your record. Your newest 2,000 hands are kept and older ones
-              are deleted as new ones arrive.
+              table, your own two cards, any cards that were shown at the end, the result and the
+              display names of the other players. If you ask the solver about a hand, its answer is
+              kept with it. Only you can read it, under Your record. Your newest 2,000 hands are
+              kept and older ones are deleted as new ones arrive.
+            </li>
+            <li>
+              <strong>The leaderboard.</strong> How many hands you have played one to one against
+              Midas and against Nyx, and how many big blinds you have won or lost. If you signed in
+              and chose a name, anyone can see that name and those numbers on the{' '}
+              <a href="/board">leaderboard</a> once you have played 25 hands. Guests are counted in
+              the totals and never named.
+            </li>
+            <li>
+              <strong>Hands you share.</strong> When you make a link to a hand, River keeps a copy
+              of it that anyone with the link can open. It shows the display name of everybody in
+              the hand, the actions, your two cards and any cards that were shown. It never shows
+              cards nobody showed. You can take the link down at any time, and somebody you played
+              with can write to us to have one taken down.
             </li>
             <li>
               <strong>What the bots remember.</strong> River&rsquo;s bots keep a summary of how
@@ -118,7 +133,10 @@ export default function PrivacyPage() {
               <strong>Reports.</strong> When one player reports another: who made the report, who it
               is about, the table, the time, the reason, the note if one was written, and up to the
               last ten chat lines the reported player sent at that table. Only the people who run
-              River can read a report. The player it is about is not told of it.
+              River can read a report. The player it is about is not told of it. What was done about
+              it is kept with it. A player who is removed for breaking the{' '}
+              <a href="/rules">rules</a> has their player id kept on a list, so that they stay
+              removed.
             </li>
           </ul>
           <p>
@@ -167,11 +185,12 @@ export default function PrivacyPage() {
             Your account and what it records are kept for as long as the account exists, apart from
             the hand record, which keeps your newest 2,000 hands. Ask us to delete your account and
             we will remove it and the information linked to it: your sign-in, your display name,
-            your hand records, friends, invites, items, what the bots learned about your play and
-            any reports about you. A report you made about somebody else stays, without your player
-            id or your note. Reports have no set time limit. The chip ledger keeps its entries, so
-            the bank still balances, under a number that nothing links to you any more. Your old
-            display name can still appear in the hand records of players you sat with.
+            your hand records, your place on the leaderboard, any shared hand you were in, friends,
+            invites, items, what the bots learned about your play and any reports about you. A
+            report you made about somebody else stays, without your player id or your note. Reports
+            have no set time limit. The chip ledger keeps its entries, so the bank still balances,
+            under a number that nothing links to you any more. Your old display name can still
+            appear in the hand records of players you sat with.
           </p>
 
           <h2 className="record-heading">Your rights</h2>

@@ -31,6 +31,7 @@ import {
   showdownReveals,
   streetDealMs,
 } from '@river/engine'
+import { isBotPlayer } from './bot-service.js'
 import {
   derivedFallbackSeed,
   type FairnessClientSeed,
@@ -163,6 +164,7 @@ export function defaultRoomConfig(overrides: Partial<RoomConfig> & { seed: strin
     awayPolicy: overrides.awayPolicy ?? ('check-or-fold' satisfies AwayPolicy),
     inviteCode: overrides.inviteCode ?? newInviteCode(randomSource),
     hostPlayerId: overrides.hostPlayerId ?? '',
+    open: overrides.open ?? false,
     reconnectGraceMs: overrides.reconnectGraceMs ?? 30_000,
     reloadHoldMs: overrides.reloadHoldMs ?? 10_000,
     seedCollectionMs: overrides.seedCollectionMs ?? 1_500,
@@ -405,6 +407,7 @@ export class Room implements RoomHandle {
       challenges: this.challengesFor(playerId),
       hostPlayerId: this.config.hostPlayerId,
       inviteCode: this.config.inviteCode,
+      ...(this.config.open ? { open: true as const } : {}),
     }
   }
 
@@ -551,13 +554,18 @@ export class Room implements RoomHandle {
       return this.reject(playerId, 'name required')
     }
     if (
+      !this.config.open &&
       this.config.hostPlayerId !== '' &&
       inviteCode !== undefined &&
       !sameInvite(inviteCode, this.config.inviteCode)
     ) {
       return this.reject(playerId, 'That code does not match a table.')
     }
-    if (this.config.hostPlayerId !== '' && this.players.size >= this.config.maxSeats) {
+    // At an open table the house's players make room, so only people count towards it being full.
+    const here = this.config.open
+      ? [...this.players.keys()].filter((id) => !isBotPlayer(id)).length
+      : this.players.size
+    if (this.config.hostPlayerId !== '' && here >= this.config.maxSeats) {
       return this.reject(playerId, 'That table is full.')
     }
     this.players.set(playerId, { name: trimmed, seat: null, disconnected: false })
@@ -1005,6 +1013,9 @@ export class Room implements RoomHandle {
   }
 
   private kick(byPlayerId: string, targetPlayerId: string, reason: KickReason): RoomResult {
+    if (reason === 'host' && this.config.open) {
+      return this.reject(byPlayerId, 'nobody can be removed from an open table')
+    }
     if (reason === 'host' && byPlayerId !== this.config.hostPlayerId) {
       return this.reject(byPlayerId, 'only the host can remove a player')
     }

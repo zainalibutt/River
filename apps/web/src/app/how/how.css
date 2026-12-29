@@ -1,0 +1,21 @@
+.how-hands {
+  display: grid;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.how-hands li {
+  display: grid;
+  grid-template-columns: minmax(130px, 2fr) 5fr;
+  gap: 16px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--rc-line);
+  color: var(--rc-dim);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.how-tag.bot-tag {
+  margin-inline: 2px;
+}

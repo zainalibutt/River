@@ -56,6 +56,7 @@ import type { BotRiverThinker } from './bot-thinker.js'
 import { chairsFilled, type Visit, visitFor, whoLeaves, whoShows } from './bot-traffic.js'
 import { type BoutiqueRequest, type BoutiqueStore, boutiqueFor } from './boutique-service.js'
 import { readServerResourceConfig } from './config.js'
+import { hasContactDetails } from './contact-details.js'
 import {
   buyCosmetic,
   type CosmeticStore,
@@ -120,6 +121,9 @@ interface ConnectionState {
  * yet. The room removes nobody while a hand's seeds are collected, which lasts
  * a moment at the start of every hand, so the first retry is short.
  */
+/** What a removed player is told, with where to say it was a mistake. */
+export const REMOVED =
+  'This account was removed from River for breaking the rules. To appeal, write to play@playriver.uk.'
 const RELEASE_RETRY_MS = 1_000
 /** The longest wait between retries, so a ledger outage is not hammered. */
 const RELEASE_RETRY_MAX_MS = 30_000
@@ -186,6 +190,8 @@ interface RoomState {
   /** How long each of them means to stay, and who has only just gone. Empty where nobody comes or goes. */
   botVisits: Map<string, Visit>
   botGone: string[]
+  /** Turns in a row each person has let run out, at an open table. */
+  missedTurns: Map<string, number>
   trafficTimer: ReturnType<typeof setTimeout> | null
   /** Somebody who is about to turn over a hand they did not have to. */
   showingTimer: ReturnType<typeof setTimeout> | null
@@ -355,6 +361,13 @@ const ROOM_ID = /^[a-z0-9][a-z0-9-]{2,31}$/
 /** How often in a minute somebody may be seen in something else. */
 const LOOKS_A_MINUTE = 20
 
+/** How long the name of a new open table is given to everybody who asks for one. */
+const OFFER_MS = 20_000
+/** The house's players at an open table, at most: with people in as well there is still room. */
+const OPEN_BOTS = 6
+/** Turns in a row somebody may let run out at an open table before their chair goes to another. */
+const TURNS_MISSED = 3
+
 /** The least that sits down anywhere, which the boutique never takes from anybody. */
 const SMALLEST_SEAT = 50_000
 
@@ -401,6 +414,8 @@ export class RoomHub {
   private readonly unconfirmedCloses = new Map<string, Seating>()
   /** Set by `settleAllTables`: every table is frozen where it stands, to be paid out. */
   private settling = false
+  /** The name last given out for an open table nobody has walked into yet. */
+  private offered: { roomId: string; atMs: number } | null = null
   /**
    * Stacks owed to players whose seat has gone, by player and ledger reference
    * (two players' requests can share an id, and so a reference), until the
@@ -450,6 +465,7 @@ export class RoomHub {
           defaultRoomConfig({
             seed: `river:${roomId}`,
             inviteCode: newInviteCode(),
+            ...(settings?.open === true ? { open: true } : {}),
             ...(settings?.venueId === undefined ? {} : { venueId: settings.venueId }),
             ...(settings?.maxSeats === undefined ? {} : { maxSeats: settings.maxSeats }),
             ...(settings?.stakeId === undefined ? {} : { stake: stakeForId(settings.stakeId) }),
@@ -805,15 +821,9 @@ export class RoomHub {
       return
     }
     if (banned) {
-      // Refused at the door rather than seated and removed. The wording does
-      // not distinguish a ban from a bad code, because a banned player learning
-      // exactly which state they are in is the first step to working around it.
-      this.error(
-        connection,
-        message.requestId,
-        'join_rejected',
-        'That code does not match a table.',
-      )
+      // Refused at the door rather than seated and removed, and told why: somebody
+      // who does not know they were removed cannot say that it was a mistake.
+      this.error(connection, message.requestId, 'removed', REMOVED)
       return
     }
     const name = await this.seatName(player, message.name.trim())
@@ -827,6 +837,7 @@ export class RoomHub {
       if (connection.closed || this.sessionExpired(connection)) return
       if (
         exists &&
+        !room.room.config.open &&
         message.inviteCode?.trim().toUpperCase() !== room.room.config.inviteCode.toUpperCase()
       ) {
         this.error(
@@ -903,11 +914,23 @@ export class RoomHub {
       if (outcome.kind === 'chipsGranted' && outcome.targetPlayerId === player.playerId) {
         connection.balance = outcome.balance
       }
+      if (outcome.kind === 'banChanged' && outcome.banned) await this.remove(outcome.targetPlayerId)
       this.send(connection, { kind: 'adminResult', requestId: message.requestId, outcome })
     } catch (error) {
       this.onError('admin: action failed', error)
       this.error(connection, message.requestId, 'admin_failed', 'That could not be processed')
     }
+  }
+
+  /**
+   * Puts a player out of the table they are at. Their chips go back to them as they
+   * do for anybody who drops out, and the ban list is what keeps them out.
+   */
+  async remove(playerId: string): Promise<void> {
+    const connection = this.activePlayers.get(playerId)
+    if (connection === undefined) return
+    connection.peer.close(4006, 'Removed')
+    await this.disconnect(connection)
   }
 
   /** Whether what they have on the table would buy the smallest seat again, so their purse need not. */
@@ -1037,15 +1060,16 @@ export class RoomHub {
   }
 
   /**
-   * Every live room as a lobby row.
+   * Every open table as a lobby row.
    *
    * Rooms are in-memory per server instance, so this lists what this process
-   * is hosting rather than a global directory. Invite codes are never included
-   * - a lobby that leaked them would make a private table public.
+   * is hosting rather than a global directory. Only open tables with somebody at
+   * them are listed: a private one is nobody else's business, code or no code.
    */
   private tableSummaries(): TableSummary[] {
     const summaries: TableSummary[] = []
     for (const [roomId, state] of this.rooms) {
+      if (!state.room.config.open || this.peopleAt(state) === 0) continue
       const view = state.room.viewFor('')
       const seatsTotal = view.seats.length
       const seatsTaken = view.seats.filter((seat) => seat.playerId !== null).length
@@ -1059,11 +1083,79 @@ export class RoomHub {
         seatsTaken,
         seatsTotal,
         handNumber: view.handNumber,
-        status: tableStatus(seatsTaken, seatsTotal, view.handNumber, view.phase === 'hand'),
-        hasPassword: config.inviteCode.length > 0,
+        people: this.peopleAt(state),
+        // The house's players get up for a person, so only people fill a table.
+        status: tableStatus(
+          this.peopleAt(state) >= seatsTotal ? seatsTotal : Math.min(seatsTaken, seatsTotal - 1),
+          seatsTotal,
+          view.handNumber,
+          view.phase === 'hand',
+        ),
       })
     }
     return summaries
+  }
+
+  /** People at a table: those in a seat, and those who have come in and are waiting for one. */
+  private peopleAt(state: RoomState): number {
+    const here = new Set<string>()
+    for (const { player } of state.connections) if (player !== null) here.add(player.playerId)
+    for (const { playerId } of state.room.viewFor('').seats) {
+      if (playerId !== null && !isBotPlayer(playerId)) here.add(playerId)
+    }
+    return here.size
+  }
+
+  /** People at a table with the page open. A seat is held a while for somebody who has gone. */
+  private presentAt(state: RoomState): number {
+    const here = new Set<string>()
+    for (const { player } of state.connections) if (player !== null) here.add(player.playerId)
+    return here.size
+  }
+
+  /**
+   * Where somebody who only wants a game should go: the open table with the most
+   * people there now and a chair for one more, or else a new one, by the name it will have.
+   *
+   * A new table does not exist until somebody enters it. Its name is kept for a
+   * moment, so that people who ask together are sent to the same one.
+   */
+  openTable(apart: ReadonlySet<string> = new Set()): { roomId: string; people: number } {
+    let best: { roomId: string; people: number } | null = null
+    for (const [roomId, state] of this.rooms) {
+      if (!state.room.config.open) continue
+      const people = this.presentAt(state)
+      if (people === 0 || this.peopleAt(state) >= state.room.config.maxSeats) continue
+      if ([...state.connections].some(({ player }) => player && apart.has(player.playerId)))
+        continue
+      if (best === null || people > best.people) best = { roomId, people }
+    }
+    if (best !== null) return best
+    const now = Date.now()
+    if (
+      this.offered === null ||
+      now - this.offered.atMs > OFFER_MS ||
+      this.rooms.has(this.offered.roomId)
+    ) {
+      this.offered = { roomId: `open-${randomUUID().slice(0, 8)}`, atMs: now }
+    }
+    return { roomId: this.offered.roomId, people: 0 }
+  }
+
+  /** How many people are at open tables now. */
+  peoplePlaying(): number {
+    let people = 0
+    for (const state of this.rooms.values())
+      if (state.room.config.open) people += this.presentAt(state)
+    return people
+  }
+
+  /**
+   * The most chairs the house's players may have at an open table: never the last
+   * one, nor one that somebody already here is waiting for.
+   */
+  private botRoom(state: RoomState): number {
+    return Math.max(0, state.room.config.maxSeats - this.peopleAt(state) - 1)
   }
 
   /**
@@ -1196,6 +1288,7 @@ export class RoomHub {
       if (
         command.kind === 'startHand' &&
         state.room.viewFor(player.playerId).handNumber === 0 &&
+        !state.room.config.open &&
         state.room.config.hostPlayerId !== player.playerId
       ) {
         result = {
@@ -1367,6 +1460,15 @@ export class RoomHub {
     }
     const sentAtMs = state.room.config.nowMs()
     if (command.kind === 'chat') {
+      if (state.room.config.open && hasContactDetails(command.text)) {
+        this.error(
+          connection,
+          message.requestId,
+          'chat_refused',
+          'Links, email addresses and phone numbers cannot be sent at an open table.',
+        )
+        return
+      }
       this.broadcastSocial(state, message.requestId, {
         kind: 'chat',
         playerId: player.playerId,
@@ -1695,11 +1797,15 @@ export class RoomHub {
       lookedAtMs: new Map(),
       botTimer: null,
       botCast: new Map(),
-      botSeats: Math.max(0, Math.min(room.config.maxSeats - 1, asked)),
+      botSeats: Math.max(
+        0,
+        Math.min(room.config.maxSeats - 1, room.config.open ? OPEN_BOTS : Infinity, asked),
+      ),
       botPreset: settings?.botPreset ?? 'random',
       botSeatOrder: drawn?.order ?? null,
       botVisits: new Map(),
       botGone: [],
+      missedTurns: new Map(),
       trafficTimer: null,
       showingTimer: null,
       botMemories: new Map(),
@@ -2159,7 +2265,8 @@ ${entry.ref}`
    * They keep the cast the room seed chose, so leaving and coming back finds
    * the same opponents rather than a new table of strangers.
    */
-  private seatBots(state: RoomState, target = state.botSeats): void {
+  private seatBots(state: RoomState, most = state.botSeats): void {
+    const target = state.room.config.open ? Math.min(most, this.botRoom(state)) : most
     if (target <= 0) return
     const view = state.room.viewFor('')
     const wanted = botsWanted(view, target)
@@ -2212,7 +2319,21 @@ ${entry.ref}`
     )
   }
 
+  /** At an open table, the house's players past their share get up, so a person can sit. */
+  private makeRoom(state: RoomState): string[] {
+    if (!state.room.config.open) return []
+    const over = state.botCast.size - this.botRoom(state)
+    if (over <= 0) return []
+    const regular = botPlayerId(championPersonality().id)
+    return [...state.botCast.keys()].filter((id) => id !== regular).slice(-over)
+  }
+
   private letSomebodyGo(state: RoomState, inMs: number): void {
+    const making = this.makeRoom(state)
+    if (making.length > 0) {
+      this.standBotsUp(state, making, inMs)
+      return
+    }
     if (!this.comesAndGoes(state) || state.botVisits.size === 0) return
     const { seats } = state.room.viewFor('')
     const spent = seats.filter((seat) => seat.allIn || seat.stack === 0)
@@ -2220,17 +2341,77 @@ ${entry.ref}`
     const regular = botPlayerId(championPersonality().id)
     const playerId = whoLeaves(state.botVisits, regular, allIn, this.botRng)
     if (playerId === null) return
+    this.standBotsUp(state, [playerId], inMs)
+  }
+
+  private standBotsUp(state: RoomState, playerIds: readonly string[], inMs: number): void {
     state.trafficTimer = setTimeout(() => {
       void this.enqueue(state, async () => {
         state.trafficTimer = null
-        const result = state.room.submit({ kind: 'leave', playerId })
-        if (!result.ok) return
-        state.botCast.delete(playerId)
-        state.botVisits.delete(playerId)
-        state.botGone = [...state.botGone, playerId].slice(-3)
-        this.broadcast(state, null, result.events)
+        const events: RoomEvent[] = []
+        for (const playerId of playerIds) {
+          const result = state.room.submit({ kind: 'leave', playerId })
+          if (!result.ok) continue
+          events.push(...result.events)
+          state.botCast.delete(playerId)
+          state.botVisits.delete(playerId)
+          state.botGone = [...state.botGone, playerId].slice(-3)
+        }
+        if (events.length > 0) this.broadcast(state, null, events)
       })
     }, inMs)
+  }
+
+  /**
+   * Somebody who has let turn after turn run out at an open table gives up their
+   * chair between hands. At a table of friends that is between friends.
+   */
+  private noticeIdlers(state: RoomState, events: readonly RoomEvent[]): void {
+    if (!state.room.config.open) return
+    for (const event of events) {
+      if (event.kind === 'acted') state.missedTurns.delete(event.playerId)
+      else if (event.kind === 'timedOut') {
+        state.missedTurns.set(event.playerId, (state.missedTurns.get(event.playerId) ?? 0) + 1)
+      }
+    }
+    if (!events.some((event) => event.kind === 'between')) return
+    for (const [playerId, missed] of state.missedTurns) {
+      if (missed < TURNS_MISSED) continue
+      state.missedTurns.delete(playerId)
+      void this.enqueue(state, () => this.standIdlerUp(state, playerId))
+    }
+  }
+
+  private async standIdlerUp(state: RoomState, playerId: string): Promise<void> {
+    const seat = state.room.viewFor(playerId).seats.find((item) => item.playerId === playerId)
+    if (seat === undefined) return
+    const ref = this.seatingRef(state, playerId)
+    const seating = state.seatings.get(playerId)
+    const result = state.room.submit({
+      kind: 'kick',
+      byPlayerId: state.room.config.hostPlayerId,
+      targetPlayerId: playerId,
+      reason: 'idle',
+    })
+    if (!result.ok || this.seatHeld(state, playerId)) return
+    this.forgetShadowActor(state.room.id, playerId)
+    this.broadcast(state, null, result.events)
+    for (const connection of state.connections) {
+      if (connection.player?.playerId !== playerId) continue
+      state.connections.delete(connection)
+      connection.roomId = null
+    }
+    if (seat.stack > 0) {
+      const balance = await this.payOut(seating, {
+        playerId,
+        delta: seat.stack,
+        reason: 'table_idle_cash_out',
+        ref: `${ref}:idle`,
+      })
+      const connection = this.activePlayers.get(playerId)
+      if (balance !== null && connection !== undefined) connection.balance = balance
+    }
+    this.closeSeatingIfGone(state, playerId)
   }
 
   /**
@@ -2496,6 +2677,7 @@ ${entry.ref}`
     this.recordOpponentMemories(state, events)
     this.recordPlayerHands(state, events)
     this.payLeaversAfterHand(state, events)
+    this.noticeIdlers(state, events)
     for (const connection of state.connections) {
       this.snapshot(connection, state, connection === requester ? requestId : null, events)
     }
@@ -2555,16 +2737,18 @@ ${entry.ref}`
           seat.playerId === null ? [] : [[seat.playerId, seat.name ?? 'Player'] as const],
         ),
       )
+      const shown = shownHoles(table)
       const rows = playerHandRows({
         roomId: state.room.id,
         record: event.record,
         playedAtMs: Date.now(),
-        roomKind: state.botCast.size > 0 ? 'bots' : 'private',
+        roomKind: state.room.config.open ? 'open' : state.botCast.size > 0 ? 'bots' : 'private',
         isBot: isBotPlayer,
         nameOf: (playerId) => names.get(playerId) ?? 'Player',
         ownHoleOf: (playerId) =>
           state.room.viewFor(playerId).seats.find((seat) => seat.playerId === playerId)?.hole ??
           null,
+        shownOf: (playerId) => shown.get(playerId) ?? null,
       })
       void store
         .append(rows)

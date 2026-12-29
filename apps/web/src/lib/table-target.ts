@@ -10,6 +10,8 @@ export type RoomTarget = {
   botPreset?: BotTablePreset
   /** Only for a new table; the server keeps the size a table was made with. */
   maxSeats?: number
+  /** A new table is one anybody may sit down at. */
+  open?: true
 }
 
 export const LAST_TABLE_KEY = 'river:last-table'
@@ -243,6 +245,7 @@ export function initialRoomTarget(): RoomTarget {
     ...(botSeats === undefined ? {} : { botSeats: Math.min(botSeats, (maxSeats ?? 9) - 1) }),
     ...(botPreset === undefined ? {} : { botPreset }),
     ...(maxSeats === undefined ? {} : { maxSeats }),
+    ...(params.get('open') === '1' ? { open: true as const } : {}),
   }
   const fromUrl = params.get('room')?.trim()
   if (fromUrl !== undefined && fromUrl.length > 0) {

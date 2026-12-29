@@ -75,6 +75,7 @@ import { type ChipMoment, chipMomentFor } from '@/lib/chip-flow'
 import { markFirstHandPlayed } from '@/lib/first-hand'
 import { type HandStory, offerOf, peopleOf, type ShowOffer, storyOf } from '@/lib/hand-story'
 import { type SessionHand, withCardsShown, withSettledHands } from '@/lib/history'
+import { isHousePlayer } from '@/lib/house-player'
 import { bubblesWithout, feedWithout, unheard } from '@/lib/mutes'
 import { phoneViewport, phoneWindow } from '@/lib/phone-layout'
 import { censorProfanity as maskProfanity } from '@/lib/preferences'
@@ -87,6 +88,7 @@ import { marksShown, type SeatMark, type Shown } from '@/lib/seat-marks'
 import {
   type PendingSeatRequest,
   requeueSeatRequest,
+  seatChangeOpen,
   seatRequestOpen,
   toggleSeatRequest,
 } from '@/lib/seat-request'
@@ -120,6 +122,7 @@ import {
   type RiverSocketState,
   type SocketLike,
 } from '@/lib/socket'
+import { openTableAddress } from '@/lib/start-table'
 import { LANDSCAPE } from '@/lib/table-2d-geometry'
 import { tableNow } from '@/lib/table-clock'
 import { tableSound } from '@/lib/table-sound'
@@ -150,9 +153,6 @@ import '@/app/styles/table-controls.css'
  * Bots carry an id the server gives nothing else - see botPlayerId there. The table uses it
  * to leave a bot's looks at its cards to the server, which decides when a bot looks.
  */
-function isBotPlayerId(playerId: string | null): boolean {
-  return playerId?.startsWith('bot:') ?? false
-}
 
 /** Mirrors the server: a second press inside most of a look is the same look. */
 const LOOK_INTERVAL_MS = 1_200
@@ -227,13 +227,13 @@ type ConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'offline'
  * finds the seat that holds your buy-in; once the stack is back in the bankroll
  * it would only put Play straight back at the table you just left.
  */
-function returnToClub(): void {
+function returnToClub(to = '/'): void {
   try {
     window.localStorage.removeItem(LAST_TABLE_KEY)
   } catch {
     // Storage can be unavailable. Remembering the table costs a rejoin, not chips.
   }
-  window.location.assign('/')
+  window.location.assign(to)
 }
 
 function browserFairnessSeed(): string {
@@ -280,6 +280,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
       botSeats: requestedBotSeats,
       botPreset: requestedBotPreset,
       maxSeats: requestedMaxSeats,
+      open: requestedOpen,
     },
   ] = useState(initialRoomTarget)
   const [view, setView] = useState<RoomView>(() => emptyView('pending', initialVenue))
@@ -292,6 +293,8 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   const venueId = view.venueId
   const [connection, setConnection] = useState<ConnectionState>('connecting')
   const [notice, setNotice] = useState<string | null>(null)
+  /** Why the last line said was not passed on, until something else is. */
+  const [chatStopped, setChatStopped] = useState<string | null>(null)
   const [joinCode, setJoinCode] = useState(inviteCode ?? '')
   const [upgradeState, setUpgradeState] = useState<UpgradeState>(expired ? 'expired' : 'idle')
   // Whether the server knows this player by an account rather than as a guest.
@@ -303,6 +306,8 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   // reads the ref to tell which reply answers it.
   const [seatRequest, setSeatRequest] = useState<PendingSeatRequest | null>(null)
   const seatRequestRef = useRef<PendingSeatRequest | null>(null)
+  /** Where leaving leads: the front page, unless another table was chosen from the list. */
+  const goingTo = useRef('/')
   const [peek, setPeek] = useState(false)
   const [platesHeld, setPlatesHeld] = useState(false)
   const [seatActions, setSeatActions] = useState<ReadonlyMap<string, SeatActionFlag>>(
@@ -722,6 +727,10 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
               window.location.assign(destination)
               return
             }
+            if (message.code === 'chat_refused') {
+              setChatStopped(message.message)
+              return
+            }
             const refused = seatRequestRef.current
             if (
               refused !== null &&
@@ -887,7 +896,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           ) {
             seatRequestRef.current = null
             setSeatRequest(null)
-            if (answered.request.kind === 'leave') returnToClub()
+            if (answered.request.kind === 'leave') returnToClub(goingTo.current)
           }
           flushSeatRequest(message.view.phase)
           setBotSeats(message.botSeats)
@@ -941,7 +950,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
             // action reaches them.
             {
               seatsInHand: message.view.seats
-                .filter((seat) => seat.hasHole && !isBotPlayerId(seat.playerId))
+                .filter((seat) => seat.hasHole && !isHousePlayer(seat.playerId))
                 .map((seat) => seat.seat),
             },
           )
@@ -963,8 +972,12 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
             const offered = offerOf(ends, message.events)
             afterTheHand(() => {
               setHands((previous) =>
-                withSettledHands(previous, settled, undefined, (record) =>
-                  peopleOf(record, ends, before),
+                withSettledHands(
+                  previous,
+                  settled,
+                  undefined,
+                  (record) => peopleOf(record, ends, before),
+                  roomId,
                 ),
               )
               setOffer(offered)
@@ -1026,6 +1039,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           requestedBotSeats,
           requestedBotPreset,
           requestedMaxSeats,
+          requestedOpen,
         )
       } catch {
         if (!disposed && kickRef.current?.reason !== 'duplicate-session') {
@@ -1063,6 +1077,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     requestedBotSeats,
     requestedBotPreset,
     requestedMaxSeats,
+    requestedOpen,
     flushSeatRequest,
     pushCues,
     quietNow,
@@ -1337,7 +1352,9 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
 
   const selfSeat = view.seats.find((seat) => seat.playerId === view.selfId) ?? null
   const seatedCount = view.seats.filter((seat) => seat.playerId !== null && seat.stack > 0).length
-  const isHost = view.hostPlayerId === view.selfId
+  // Nobody is in charge of an open table: anybody there may start it, and nobody may remove anybody.
+  const open = view.open === true
+  const isHost = open || view.hostPlayerId === view.selfId
   // This component is drawn ten times a second while anybody's clock runs, and twenty during a
   // showdown. What the 3D room is given stays the same object until it is a different answer.
   const occupiedSeats = useMemo(
@@ -1385,7 +1402,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   const ownClock =
     localTurn &&
     view.seats.every(
-      ({ playerId }) => playerId === null || playerId === view.selfId || isBotPlayerId(playerId),
+      ({ playerId }) => playerId === null || playerId === view.selfId || isHousePlayer(playerId),
     )
       ? view.turnDeadlineMs
       : null
@@ -1583,13 +1600,13 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     // that has begun is dealt to the players it was dealt to - so arriving in
     // the middle of one waits for it to finish rather than asking every seat
     // of every snapshot and being told no each time.
-    if (view.phase !== 'open') return
-    const open = view.seats.find((seat) => seat.playerId === null)
-    if (open === undefined) return
+    if (!seatChangeOpen(view.phase)) return
+    const chair = view.seats.find((seat) => seat.playerId === null)
+    if (chair === undefined) return
     const now = Date.now()
     if (now - lastSitAt.current < AUTO_SIT_RETRY_MS) return
     lastSitAt.current = now
-    command({ kind: 'sit', seat: open.seat, buyIn: entryBuyIn })
+    command({ kind: 'sit', seat: chair.seat, buyIn: entryBuyIn })
   }, [command, connection, entryBuyIn, kick, selfSeat, view.phase, view.seats])
   // Waiting means held for the gap between hands. A request made between hands
   // is sent on the next effect, so it reads as already on its way.
@@ -1689,7 +1706,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
         person={person}
         muted={muted.includes(person.playerId)}
         blocked={blocked.includes(person.playerId)}
-        canBlock={account !== null && !isBotPlayerId(person.playerId)}
+        canBlock={account !== null && !isHousePlayer(person.playerId)}
         back={person.fromSeat ? 'Back to the table' : 'Back to the talk'}
         onBack={() => {
           if (person.fromSeat) setSocialOpen(false)
@@ -1708,6 +1725,12 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     signedIn && lab === undefined ? (
       <FriendInvites accessToken={friendsToken} inviteCode={view.inviteCode} />
     ) : null
+
+  /** Read when it is wanted, because a sitting outlasts the token it began with. */
+  const handToken = async () => {
+    const session = await authRef.current?.auth.getSession()
+    return session?.data.session?.access_token ?? ''
+  }
 
   const share = async () => {
     const url = shortTableLink(view.inviteCode, window.location.origin)
@@ -1816,6 +1839,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           preferences={preferences}
           onPreferences={setPreferences}
           hands={hands}
+          {...(lab === undefined ? { handToken } : {})}
           feed={heardFeed}
           people={people}
           quiet={quiet}
@@ -2097,6 +2121,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 hands={hands}
                 selfId={view.selfId}
                 bigBlind={bigBlind}
+                {...(lab === undefined ? { token: handToken } : {})}
                 onClose={() => setHistoryOpen(false)}
               />
             ) : null}
@@ -2243,13 +2268,17 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                   tables={tables}
                   connected={connection === 'connected'}
                   onRefresh={() => socketRef.current?.listTables()}
-                  onJoin={(nextRoomId, nextVenue) => {
-                    const url = new URL(window.location.href)
-                    url.search = new URLSearchParams({
-                      room: nextRoomId,
-                      venue: nextVenue,
-                    }).toString()
-                    window.location.assign(url.toString())
+                  here={roomId}
+                  onJoin={(nextRoomId) => {
+                    // The seat here is given up first, so its chips are back to sit down with there.
+                    goingTo.current = openTableAddress(nextRoomId)
+                    setLobbyOpen(false)
+                    if (selfSeat === null) returnToClub(goingTo.current)
+                    else
+                      setSeatRequest(
+                        (now) =>
+                          now ?? { request: { kind: 'leave' }, requestId: null, attempts: 0 },
+                      )
                   }}
                 />
                 <button type="button" className="lobby-close" onClick={() => setLobbyOpen(false)}>
@@ -2520,7 +2549,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 />
               ))}
             </div>
-            {selectedPlayerId !== null && isHost && selectedPlayerId !== view.selfId ? (
+            {selectedPlayerId !== null && isHost && !open && selectedPlayerId !== view.selfId ? (
               // Selecting a player offers this and nothing ever took it back, so it
               // stayed over the dealer for the rest of the session. It fades on its
               // own now, and waits while the pointer is on it or it is being held.
@@ -2549,7 +2578,11 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 connected={connection === 'connected'}
                 draft={chatDraft}
                 onDraft={setChatDraft}
-                onSay={(text) => socketRef.current?.social({ kind: 'chat', text })}
+                stopped={chatStopped}
+                onSay={(text) => {
+                  setChatStopped(null)
+                  socketRef.current?.social({ kind: 'chat', text })
+                }}
                 onClose={() => setSocialOpen(false)}
               />
             ) : null}

@@ -12,7 +12,8 @@ export interface TableSummary {
   seatsTotal: number
   handNumber: number
   status: TableStatus
-  hasPassword: boolean
+  /** How many of those at it are people, sitting or waiting to. */
+  people: number
 }
 
 export interface LobbyFilter {

@@ -1,0 +1,131 @@
+/* The two of them side by side, as they are on the front page. */
+.board-folio.record-folio {
+  width: min(980px, 100%);
+  max-width: 980px;
+}
+
+.board-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 40px;
+}
+
+.board-side {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.board-side > header {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  align-items: center;
+  gap: 16px;
+}
+
+.board-face {
+  overflow: hidden;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--rc-line);
+}
+
+.board-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+}
+
+.board-side h2 {
+  margin: 0;
+  color: var(--rc-ivory);
+  font-family: var(--rc-title);
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 32px;
+}
+
+.board-side header p {
+  margin: 4px 0 0;
+  color: var(--rc-dim);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.board-mine {
+  min-height: 24px;
+  margin: 18px 0 10px;
+  color: var(--rc-brass-hi);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.board-rows {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--rc-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.board-rows :is(th, td) {
+  height: 44px;
+  padding: 0 0 0 14px;
+  border-bottom: 1px solid var(--rc-line);
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.board-rows thead th {
+  height: 32px;
+  font-size: 13px;
+}
+
+.board-rows :is(th, td):first-child {
+  width: 24px;
+  padding: 0;
+  text-align: left;
+}
+
+.board-rows :is(th, td):nth-child(2) {
+  overflow: hidden;
+  max-width: 0;
+  width: 60%;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.board-rows a {
+  color: var(--rc-ivory);
+  text-decoration: none;
+}
+
+.board-rows a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.board-rows .up {
+  color: var(--rc-brass-hi);
+}
+
+.board-rows .down {
+  color: #f0a08c;
+}
+
+.board-side > .club-primary {
+  align-self: flex-start;
+  margin-top: 22px;
+}
+
+.board-sides + .club-folio-note {
+  margin-top: 26px;
+}
+
+@media (max-width: 860px) {
+  .board-sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

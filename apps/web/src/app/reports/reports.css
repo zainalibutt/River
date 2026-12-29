@@ -1,0 +1,119 @@
+.desk-said {
+  min-height: 24px;
+  margin: 12px 0 0;
+  color: var(--rc-brass-hi);
+}
+
+.desk-urgent {
+  margin: 8px 0 16px;
+  padding: 14px 16px;
+  border: 1px solid #f0a08c;
+  border-radius: 4px;
+  color: var(--rc-ivory);
+  line-height: 24px;
+}
+
+.desk-reports,
+.desk-removed,
+.desk-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.desk-reports > li {
+  padding: 18px 0 20px;
+  border-top: 1px solid var(--rc-line);
+}
+
+.desk-reports > .urgent {
+  border-top-color: #f0a08c;
+}
+
+.desk-reports h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+  margin: 0;
+  color: var(--rc-ivory);
+  font: 500 22px / 28px var(--rc-title);
+  overflow-wrap: anywhere;
+}
+
+.desk-folio time {
+  color: var(--rc-dim);
+  font: 400 15px / 20px var(--rc-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-reason,
+.desk-quiet {
+  margin: 4px 0 0;
+  color: var(--rc-dim);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.desk-reports blockquote {
+  margin: 10px 0 0;
+  color: var(--rc-ivory);
+  font: italic 400 17px / 25px var(--rc-text);
+  overflow-wrap: anywhere;
+}
+
+.desk-lines {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 4px;
+  background: #0c1011;
+}
+
+.desk-lines li {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 10px;
+  padding: 3px 0;
+  color: var(--rc-ivory);
+  font-size: 16px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.desk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.desk-folio :is(.desk-actions, .desk-removed) button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--rc-line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--rc-brass-hi);
+  font: 600 16px / 1.2 var(--rc-text);
+  cursor: pointer;
+}
+
+.desk-folio .desk-actions .desk-remove {
+  color: #f0a08c;
+}
+
+.desk-folio :is(.desk-actions, .desk-removed) button:hover:not(:disabled) {
+  border-color: currentcolor;
+}
+
+.desk-removed li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--rc-line);
+  color: var(--rc-ivory);
+  overflow-wrap: anywhere;
+}

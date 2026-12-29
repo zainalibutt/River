@@ -1,7 +1,7 @@
 import type { HandRecord } from '@river/engine'
 import { describe, expect, it } from 'vitest'
 import {
-  againstNyx,
+  peopleIn,
   type RecordedHand,
   recordedHandFrom,
   SESSION_GAP_MS,
@@ -21,6 +21,7 @@ function hand(overrides: Partial<RecordedHand>): RecordedHand {
     showed: false,
     record,
     ownHole: null,
+    shown: {},
     opponents: [],
     ...overrides,
   }
@@ -36,13 +37,33 @@ describe('a private record', () => {
 
   it('counts each hand at its own stake and every showdown', () => {
     expect(scorecard(hands)).toEqual({ hands: 4, netBigBlinds: 5, showdowns: 2, showdownsWon: 1 })
-    expect(againstNyx(hands)).toEqual({ hands: 2, netBigBlinds: 2, showdowns: 2, showdownsWon: 1 })
   })
 
   it('splits sittings where play stopped for half an hour, newest first', () => {
     expect(sessions(hands).map((entry) => [entry.hands, entry.netBigBlinds])).toEqual([
       [1, 4],
       [3, 1],
+    ])
+  })
+
+  it('puts each name and the cards that were shown back in their seats', () => {
+    const seat = (at: number, playerId: string) => ({ seat: at, playerId, startingStack: 1 })
+    const queens = [
+      { rank: 'Q', suit: 's' },
+      { rank: 'Q', suit: 'd' },
+    ] as const
+    const saved = hand({
+      record: {
+        ...record,
+        seats: [seat(1, 'ben'), seat(4, 'me'), seat(6, 'bot:nell')],
+      } as HandRecord,
+      opponents: ['Ben', 'Nyx'],
+      shown: { '6': queens },
+    })
+    expect(peopleIn(saved, 'me')).toEqual([
+      { seat: 1, name: 'Ben', cards: null },
+      { seat: 4, name: 'You', cards: saved.ownHole },
+      { seat: 6, name: 'Nyx', cards: queens },
     ])
   })
 

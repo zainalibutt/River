@@ -1,6 +1,7 @@
 import type { Card } from '@river/engine'
 import type { RoomSeatView } from '@river/server'
 import type { CSSProperties } from 'react'
+import { BotTag } from '@/components/bot-tag'
 import { ActingName, ActionPin, PlayingCard } from '@/components/table-pieces'
 import { formatAmount } from '@/lib/presentation'
 import type { SeatMark } from '@/lib/seat-marks'
@@ -124,7 +125,10 @@ export function RoomSeat({
       {/* Title and level are designed slots holding placeholders. The engine
           already models both; the table protocol does not carry them yet. */}
       <div className="seat-plate">
-        <span className="seat-plate-name">{seat.name}</span>
+        <span className="seat-plate-name">
+          {seat.name}
+          <BotTag playerId={seat.playerId} />
+        </span>
         <span className="seat-plate-level">
           LEVEL <b>—</b>
         </span>

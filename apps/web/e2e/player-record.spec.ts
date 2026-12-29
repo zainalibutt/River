@@ -75,15 +75,18 @@ test('shows a player their own record and replays their hands', async ({ page })
       ],
     }),
   )
+  await page.route('https://river-auth.invalid/rest/v1/house_records**', (route) =>
+    route.fulfill({ json: [{ bot: 'nyx', hands: 2, net_big_blinds: 2 }] }),
+  )
   await page.goto('/record')
   const folio = page.getByRole('region', { name: 'Your record' })
   await expect(folio).toContainText('Your record')
   await expect(folio).toContainText('+6 bb')
   await expect(folio).toContainText('A short record: over 3 hands')
-  await expect(folio).toContainText('Against Nyx')
-  await expect(folio).toContainText('+2 bb')
+  await expect(folio).toContainText('You have not played Midas yet.')
+  await expect(folio).toContainText('You are up 2 big blinds against Nyx over 2 hands.')
   await expect(folio.locator('.record-sittings li')).toHaveCount(2)
   await page.screenshot({ path: 'test-results/player-record.png' })
-  await page.getByRole('button', { name: 'Replay your last hands' }).click()
+  await page.getByRole('button', { name: 'Go back over your last hands' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
 })

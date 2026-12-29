@@ -2,6 +2,7 @@
 
 import { type BotTablePreset, DEFAULT_STAKE } from '@river/engine'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
 import { BotChallenges } from '@/components/bot-challenges'
@@ -34,8 +35,9 @@ import {
   nameProblem,
 } from '@/lib/player-name'
 import { profilePath } from '@/lib/profile'
+import { readReports } from '@/lib/report-desk'
 import { riverMusic } from '@/lib/river-music'
-import { startTableHref } from '@/lib/start-table'
+import { findOpenTable, startTableHref } from '@/lib/start-table'
 import {
   heldSeatRemaining,
   inviteDestination,
@@ -138,6 +140,18 @@ export function ClubMenu() {
   const [me, setMe] = useState<Me | null>(null)
   const [midas, setMidas] = useState({ midasAvailable: false, midasSeats: 0, midasSeatsFree: 0 })
   const [midasRefused, setMidasRefused] = useState(false)
+  const [playing, setPlaying] = useState(0)
+  /** Reports nobody has dealt with, for whoever runs River. */
+  const [waiting, setWaiting] = useState(0)
+  useEffect(() => {
+    let cancelled = false
+    void findOpenTable().then((table) => {
+      if (!cancelled) setPlaying(table.playing ?? 0)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
   useEffect(() => {
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -203,6 +217,20 @@ export function ClubMenu() {
     if (client === null) throw new Error('not signed in yet')
     return (await ensureRiverSession(client)).access_token
   }, [])
+  const runsRiver = me?.admin === true
+  useEffect(() => {
+    if (!runsRiver) return
+    let cancelled = false
+    void readReports(accessToken).then(
+      (desk) => {
+        if (!cancelled) setWaiting(desk?.open.length ?? 0)
+      },
+      () => undefined,
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [runsRiver, accessToken])
   // A seat walked away from without standing up - Back from a table - is
   // still held, with the buy-in on it. Said here, with the way back, until the
   // hold runs out and the stack is paid back; then the balance is read again.
@@ -595,11 +623,25 @@ export function ClubMenu() {
             // One thing on the page is brass, and while a seat is held that is the way back to it.
             data-held={seatHeldMs > 0 ? '' : undefined}
           >
+            {/* For somebody who has never been: what this is, before anything asks to be pressed. */}
+            {me === null || me.anonymous ? (
+              <p className="club-home-what">
+                Free poker against people and bots<span>, with play chips. No sign-up.</span>{' '}
+                <Link href="/how">How it works</Link>
+              </p>
+            ) : null}
             <Purse balance={me?.balance ?? null} />
             <PlayPlate
               balance={me?.balance ?? null}
-              onPlay={() => router.push(startTableHref({ bots: 'fill', preset: 'random' }))}
+              onPlay={() =>
+                void findOpenTable(fetch, accessToken).then(({ address }) => router.push(address))
+              }
             />
+            {playing > 0 ? (
+              <p className="club-home-playing">
+                {playing === 1 ? '1 person is' : `${playing} people are`} at the open tables now
+              </p>
+            ) : null}
             <div className="club-home-choices">
               {roomOffered && phone !== true ? (
                 <ViewSlider view={tableView} onChange={chooseView} onTravel={onTravel} />
@@ -662,15 +704,29 @@ export function ClubMenu() {
                   Your profile
                 </button>
               ) : null}
+              <button type="button" className="club-link" onClick={() => router.push('/board')}>
+                Leaderboard
+              </button>
               <button type="button" className="club-link" onClick={() => router.push('/record')}>
                 Your record
               </button>
               <button type="button" className="club-link" onClick={() => setFriendsOpen(true)}>
                 Friends
               </button>
+              <button type="button" className="club-link" onClick={() => router.push('/how')}>
+                How it works
+              </button>
+              <button type="button" className="club-link" onClick={() => router.push('/rules')}>
+                Rules
+              </button>
               <button type="button" className="club-link" onClick={() => router.push('/privacy')}>
                 Privacy
               </button>
+              {me.admin ? (
+                <button type="button" className="club-link" onClick={() => router.push('/reports')}>
+                  Reports{waiting === 0 ? '' : ` (${waiting})`}
+                </button>
+              ) : null}
             </nav>
             <DailyChips
               accessToken={accessToken}

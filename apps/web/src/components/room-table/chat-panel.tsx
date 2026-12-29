@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { BotTag } from '@/components/bot-tag'
 import { ChatFace } from '@/components/room-table/chat-face'
 import { enamelOf } from '@/components/room-table/enamel'
 import { StripIcon } from '@/components/room-table/icons'
@@ -51,6 +52,7 @@ export function ChatPanel({
   connected,
   draft,
   onDraft,
+  stopped,
   onSay,
   onClose,
 }: {
@@ -67,6 +69,8 @@ export function ChatPanel({
   connected: boolean
   draft: string
   onDraft: (text: string) => void
+  /** Why the last line was not passed on, if it was not. */
+  stopped: string | null
   onSay: (text: string) => void
   onClose: () => void
 }) {
@@ -159,6 +163,7 @@ export function ChatPanel({
                 <div className="chat-said">
                   <span className="social-name">
                     {name}
+                    <BotTag playerId={first.playerId} />
                     {speaking.has(first.playerId) ? (
                       <em className="speaking-mark">
                         <span className="visually-hidden">speaking</span>
@@ -181,6 +186,9 @@ export function ChatPanel({
             Latest
           </button>
         ) : null}
+        <p className="chat-stopped" role="status">
+          {stopped}
+        </p>
         <fieldset className="chat-quick" aria-label="Quick lines">
           {QUICK_LINES.map((line) => (
             <button key={line} type="button" disabled={!connected} onClick={() => say(line)}>

@@ -6,8 +6,9 @@ import { CarriagePicture } from '@/components/carriage-picture'
 import { RiverHandHistory } from '@/components/river-hand-history'
 import { RiverWordmark } from '@/components/river-wordmark'
 import { createRiverAuthClient, ensureRiverSession, loadBrowserAuthConfig } from '@/lib/auth'
+import { standingLine, standingsFrom } from '@/lib/house-board'
 import {
-  againstNyx,
+  peopleIn,
   type RecordedHand,
   recordedHandFrom,
   type Scorecard,
@@ -64,6 +65,7 @@ export function PlayerRecordPage() {
   const router = useRouter()
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' })
   const [replaying, setReplaying] = useState(false)
+  const [standings, setStandings] = useState<ReturnType<typeof standingsFrom>>({})
 
   useEffect(() => {
     let cancelled = false
@@ -75,7 +77,7 @@ export function PlayerRecordPage() {
         const { data, error } = await client
           .from('player_hands')
           .select(
-            'hand_id, played_at, room_kind, big_blind, net_chips, showed, record, own_hole, opponents',
+            'hand_id, played_at, room_kind, big_blind, net_chips, showed, record, own_hole, shown, opponents',
           )
           .order('played_at', { ascending: false })
           .limit(READ_LIMIT)
@@ -84,7 +86,10 @@ export function PlayerRecordPage() {
           const hand = recordedHandFrom(row as Record<string, unknown>)
           return hand === null ? [] : [hand]
         })
-        if (!cancelled) setLoaded({ kind: 'ready', playerId: session.user.id, hands })
+        const house = await client.from('house_records').select('bot, hands, net_big_blinds')
+        if (cancelled) return
+        setStandings(standingsFrom(house.data ?? []))
+        setLoaded({ kind: 'ready', playerId: session.user.id, hands })
       } catch {
         if (!cancelled) setLoaded({ kind: 'failed' })
       }
@@ -95,15 +100,18 @@ export function PlayerRecordPage() {
   }, [])
 
   const hands = loaded.kind === 'ready' ? loaded.hands : []
+  const playerId = loaded.kind === 'ready' ? loaded.playerId : ''
   const overall = useMemo(() => scorecard(hands), [hands])
-  const nyx = useMemo(() => againstNyx(hands), [hands])
   const sittings = useMemo(() => sessions(hands).slice(0, 8), [hands])
   const replayable = useMemo(
     () =>
-      hands
-        .slice(0, 24)
-        .map((hand, index) => ({ sessionNumber: hands.length - index, record: hand.record })),
-    [hands],
+      hands.slice(0, 24).map((hand, index) => ({
+        sessionNumber: hands.length - index,
+        record: hand.record,
+        handId: hand.handId,
+        people: peopleIn(hand, playerId),
+      })),
+    [hands, playerId],
   )
 
   return (
@@ -167,12 +175,15 @@ export function PlayerRecordPage() {
                 </p>
               ) : null}
 
-              <h3 className="record-heading">Against Nyx</h3>
-              {nyx.hands === 0 ? (
-                <p className="club-folio-note">You have not sat with Nyx yet.</p>
-              ) : (
-                <ScoreRows card={nyx} />
-              )}
+              <h3 className="record-heading">Against Midas and Nyx</h3>
+              {(['midas', 'nyx'] as const).map((bot) => (
+                <p key={bot} className="club-folio-note">
+                  {standingLine(bot, standings[bot])}
+                </p>
+              ))}
+              <button type="button" className="club-link" onClick={() => router.push('/board')}>
+                See the leaderboard
+              </button>
 
               <h3 className="record-heading">Recent sittings</h3>
               <ol className="record-sittings">
@@ -190,7 +201,7 @@ export function PlayerRecordPage() {
               </ol>
 
               <button type="button" className="club-primary" onClick={() => setReplaying(true)}>
-                Replay your last hands
+                Go back over your last hands
               </button>
             </>
           )}
@@ -202,6 +213,11 @@ export function PlayerRecordPage() {
           hands={replayable}
           selfId={loaded.playerId}
           bigBlind={null}
+          kicker="Your record"
+          token={async () => {
+            const client = createRiverAuthClient(await loadBrowserAuthConfig())
+            return (await ensureRiverSession(client)).access_token
+          }}
           onClose={() => setReplaying(false)}
         />
       ) : null}
