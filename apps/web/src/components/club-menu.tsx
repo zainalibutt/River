@@ -42,11 +42,12 @@ import {
   LEFT_SEATED_KEY,
   TABLE_PATH,
 } from '@/lib/table-target'
-import { readTableView, TABLE_VIEW_CHOICE, type TableView, writeTableView } from '@/lib/table-view'
+import { readTableView, type TableView, writeTableView } from '@/lib/table-view'
 import { THREE_D } from '@/lib/three-d'
 import { useInterfaceSound } from '@/lib/use-interface-sound'
 import { usePhoneViewport } from '@/lib/use-phone-viewport'
 import { useVisibleViewport } from '@/lib/use-visible-viewport'
+import { useRoomOffered } from '@/lib/webgl'
 import './club-menu.css'
 
 /**
@@ -171,10 +172,11 @@ export function ClubMenu() {
   }, [])
   // Where the table is always flat there is nothing to choose, and nothing of the room is fetched.
   const phone = usePhoneViewport()
+  const roomOffered = useRoomOffered()
   // Whoever is going by train has it brought round while they are still choosing a table.
   useEffect(
-    () => (tableView === 'three' && phone === false ? fetchTrainAhead() : undefined),
-    [tableView, phone],
+    () => (tableView === 'three' && phone === false && roomOffered ? fetchTrainAhead() : undefined),
+    [tableView, phone, roomOffered],
   )
   const chooseView = useCallback((view: TableView) => {
     setTableView(view)
@@ -538,7 +540,7 @@ export function ClubMenu() {
         <CarriagePicture />
         <MenuDrift />
         {/* It brings a film with it, so it waits until the window is known to be no phone's. */}
-        {TABLE_VIEW_CHOICE && phone === false ? <TableTilt travel={travel} /> : null}
+        {roomOffered && phone === false ? <TableTilt travel={travel} /> : null}
       </div>
       <header className="club-home-header">
         {/* The river spade over the name: the lockup the intro ends on, so the curtain
@@ -599,7 +601,7 @@ export function ClubMenu() {
               onPlay={() => router.push(startTableHref({ bots: 'fill', preset: 'random' }))}
             />
             <div className="club-home-choices">
-              {TABLE_VIEW_CHOICE && phone !== true ? (
+              {roomOffered && phone !== true ? (
                 <ViewSlider view={tableView} onChange={chooseView} onTravel={onTravel} />
               ) : null}
               <button

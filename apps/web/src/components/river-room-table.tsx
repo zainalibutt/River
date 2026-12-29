@@ -39,6 +39,7 @@ import { DressingHand } from '@/components/room-table/dressing-hand'
 import { HoldAction } from '@/components/room-table/hold-action'
 import { StripIcon } from '@/components/room-table/icons'
 import { focusFirstAction, setKeyboardDriven } from '@/components/room-table/keyboard-focus'
+import { type Person, PersonCard } from '@/components/room-table/person-card'
 import { RabbitHunt } from '@/components/room-table/rabbit-hunt'
 import { RoomSeat } from '@/components/room-table/room-seat'
 import { SaveTicket } from '@/components/room-table/save-ticket'
@@ -74,11 +75,13 @@ import { type ChipMoment, chipMomentFor } from '@/lib/chip-flow'
 import { markFirstHandPlayed } from '@/lib/first-hand'
 import { type HandStory, offerOf, peopleOf, type ShowOffer, storyOf } from '@/lib/hand-story'
 import { type SessionHand, withCardsShown, withSettledHands } from '@/lib/history'
+import { bubblesWithout, feedWithout, unheard } from '@/lib/mutes'
 import { phoneViewport, phoneWindow } from '@/lib/phone-layout'
 import { censorProfanity as maskProfanity } from '@/lib/preferences'
 import { formatAmount } from '@/lib/presentation'
 import { canArmPreset, type PresetKind, resolvePreset, shouldClearPreset } from '@/lib/preset'
 import { type RepFlash, repFlashFor, shouldShowRate } from '@/lib/rep-feedback'
+import { sendReport } from '@/lib/report'
 import { dismissSavePrompt, savePromptDue } from '@/lib/save-prompt'
 import { marksShown, type SeatMark, type Shown } from '@/lib/seat-marks'
 import {
@@ -105,6 +108,7 @@ import {
   appendSocialEvent,
   applySpeaking,
   bubbleFor,
+  FEED_LIMIT,
   normaliseChat,
   type SeatBubble,
   type SocialFeedEntry,
@@ -130,6 +134,7 @@ import {
 import { readTableView, writeTableView } from '@/lib/table-view'
 import { THREE_D, TRAIN_ROOM } from '@/lib/three-d'
 import { useInterfaceSound } from '@/lib/use-interface-sound'
+import { useQuiet } from '@/lib/use-quiet'
 import { supports3DPlayerCount, venueOf, worldSeats } from '@/lib/venue'
 import {
   evidenceAgrees,
@@ -138,6 +143,7 @@ import {
   type VerifyResult,
   verifyHand,
 } from '@/lib/verify'
+import { canDrawRoom, useRoomOffered } from '@/lib/webgl'
 import '@/app/styles/table-controls.css'
 
 /**
@@ -334,9 +340,11 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   // a developer switch, and without the switch its code and assets never load at all. With the
   // switch on, it still only takes tables its ring can seat.
   const [graphicsMode, setGraphicsMode] = useState<'two' | 'three'>('two')
+  /** Whether this browser can draw it. Where it cannot, what was once chosen is kept and not acted on. */
+  const roomOffered = useRoomOffered()
   const [heroDealt, setHeroDealt] = useState(true)
   useEffect(() => {
-    if (!phoneWindow()) void carriageScreen?.()
+    if (!phoneWindow() && canDrawRoom()) void carriageScreen?.()
     // The view asked for on the front page, or the one the player was last in.
     setGraphicsMode(readTableView(window.localStorage))
   }, [])
@@ -353,7 +361,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     : supports3DPlayerCount(view.seats.length)
   // The phone's table is always flat, whichever view was last asked for.
   const phone = phoneViewport(viewport.width, viewport.height)
-  const activeGraphicsMode = THREE_D && supportsThree && !phone ? graphicsMode : 'two'
+  const activeGraphicsMode = roomOffered && supportsThree && !phone ? graphicsMode : 'two'
   const [preset, setPreset] = useState<PresetKind | null>(null)
   const presetFiredFor = useRef<string | null>(null)
   const [presetNotice, setPresetNotice] = useState<string | null>(null)
@@ -393,12 +401,46 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   // through a ref.
   const [bubbles, setBubbles] = useState<readonly SeatBubble[]>([])
   const bubbleSerial = useRef(0)
-  const [unread, setUnread] = useState(0)
+  // Who each unread line is from, so that a mute takes theirs off the count.
+  const [unreadFrom, setUnreadFrom] = useState<readonly string[]>([])
   const socialOpenRef = useRef(false)
+  // Whose card is open in the panel, and whether a seat opened it: that one shuts the panel again.
+  const [person, setPerson] = useState<(Person & { fromSeat: boolean }) | null>(null)
   useEffect(() => {
     socialOpenRef.current = socialOpen
-    if (socialOpen) setUnread(0)
+    if (socialOpen) setUnreadFrom([])
+    else setPerson(null)
   }, [socialOpen])
+  // A fresh token for the friends route; the motion lab has no account and gets none.
+  const friendsToken = useCallback(async () => {
+    const auth = authRef.current
+    if (auth === null) throw new Error('no account')
+    return (await ensureRiverSession(auth)).access_token
+  }, [])
+  const [account, setAccount] = useState<SupabaseClient | null>(null)
+  const {
+    quiet,
+    now: quietNow,
+    muted,
+    blocked,
+    setMute,
+    setBlock,
+  } = useQuiet(account, friendsToken)
+  const heardFeed = useMemo(() => feedWithout(feed, quiet), [feed, quiet])
+  const heardBubbles = useMemo(() => bubblesWithout(bubbles, quiet), [bubbles, quiet])
+  const unread = unreadFrom.filter((playerId) => !quiet.has(playerId)).length
+  // Everybody else here, and anybody muted who spoke and has gone, who could not be found otherwise.
+  const people = useMemo(() => {
+    const here = new Map<string, string>()
+    for (const { playerId, name } of view.seats) {
+      if (playerId !== null) here.set(playerId, name ?? 'Player')
+    }
+    for (const { playerId, name } of feed) {
+      if (quiet.has(playerId) && !here.has(playerId)) here.set(playerId, name)
+    }
+    here.delete(view.selfId)
+    return [...here].map(([playerId, name]): Person => ({ playerId, name }))
+  }, [view.seats, view.selfId, feed, quiet])
   useEffect(() => {
     if (bubbles.length === 0) return
     const soonest = Math.min(...bubbles.map((bubble) => bubble.until))
@@ -663,6 +705,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           lab === undefined ? { url } : { url, createSocket: lab.createSocket },
         )
         socketRef.current = socket
+        socket.leaveOut((event) => unheard(event, quietNow.current))
         setLine(socket)
         // Whatever moved while the socket was down moved without us; the first view after a
         // reconnect says where things are and moves nothing.
@@ -670,6 +713,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
         unsubscribeMessage = socket.subscribe((message: ServerMessage) => {
           if (message.kind === 'authenticated') {
             setSignedIn(!message.anonymous)
+            setAccount(message.anonymous ? null : authRef.current)
             return
           }
           if (message.kind === 'error') {
@@ -754,7 +798,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                   : bubble
               setBubbles((current) => withBubble(current, shown, Date.now()))
               if (!socialOpenRef.current && event.playerId !== viewRef.current.selfId) {
-                setUnread((count) => count + 1)
+                setUnreadFrom((from) => [...from, event.playerId].slice(-FEED_LIMIT))
               }
             }
             setFeed((current) =>
@@ -1021,6 +1065,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     requestedMaxSeats,
     flushSeatRequest,
     pushCues,
+    quietNow,
     lab,
   ])
 
@@ -1614,12 +1659,51 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
     }
   }, [lab, roomId])
 
-  // A fresh token for the friends route; the motion lab has no account and gets none.
-  const friendsToken = useCallback(async () => {
-    const auth = authRef.current
-    if (auth === null) throw new Error('no account')
-    return (await ensureRiverSession(auth)).access_token
+  const openPerson = useCallback(
+    ({ playerId, name }: Person) => setPerson({ playerId, name, fromSeat: false }),
+    [],
+  )
+  // Picking a seat opens its player's card at the side, and offers the host their removal as before.
+  const inspectSeat = useCallback((at: number) => {
+    setSelectedSeat(at)
+    const { seats, selfId } = viewRef.current
+    const { playerId, name } = seats.find(({ seat }) => seat === at) ?? {
+      playerId: null,
+      name: null,
+    }
+    if (playerId === null || playerId === selfId) return
+    // Over a chat that was open already, the way back is to that.
+    const open = socialOpenRef.current
+    setPerson((was) => ({
+      playerId,
+      name: name ?? 'Player',
+      fromSeat: open ? (was?.fromSeat ?? false) : true,
+    }))
+    setSocialOpen(true)
+    setShopOpen(false)
   }, [])
+  const personCard =
+    person === null ? null : (
+      <PersonCard
+        key={person.playerId}
+        person={person}
+        muted={muted.includes(person.playerId)}
+        blocked={blocked.includes(person.playerId)}
+        canBlock={account !== null && !isBotPlayerId(person.playerId)}
+        back={person.fromSeat ? 'Back to the table' : 'Back to the talk'}
+        onBack={() => {
+          if (person.fromSeat) setSocialOpen(false)
+          setPerson(null)
+        }}
+        onMute={(on) => setMute(person.playerId, on)}
+        onBlock={(on) => setBlock(person.playerId, on)}
+        onReport={(reason, note) => {
+          // Quiet at once, whatever becomes of the report.
+          setMute(person.playerId, true)
+          return sendReport(socketRef.current, person.playerId, reason, note)
+        }}
+      />
+    )
   const friendInvites =
     signedIn && lab === undefined ? (
       <FriendInvites accessToken={friendsToken} inviteCode={view.inviteCode} />
@@ -1662,7 +1746,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
             onPresentation: setPresentation,
             resync,
             showingSeat: showing,
-            bubbles,
+            bubbles: heardBubbles,
             heldPeeks,
             bigBlind,
           }}
@@ -1731,7 +1815,11 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           preferences={preferences}
           onPreferences={setPreferences}
           hands={hands}
-          feed={feed}
+          feed={heardFeed}
+          people={people}
+          quiet={quiet}
+          personCard={personCard}
+          onPerson={openPerson}
           unread={unread}
           onChatOpen={setSocialOpen}
           chatDraft={chatDraft}
@@ -1880,12 +1968,12 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
               seatActions={seatActions}
               turnRemaining={turnRemaining}
               turnKey={`${view.handNumber}:${view.street}:${view.currentActor?.playerId ?? ''}:${view.turnDeadlineMs ?? ''}`}
-              onSelect={setSelectedSeat}
+              onSelect={inspectSeat}
               onHeroDealt={setHeroDealt}
               onPresentation={setPresentation}
               resync={resync}
               showingSeat={showing}
-              bubbles={bubbles}
+              bubbles={heardBubbles}
               heldPeeks={heldPeeks}
               platesHeld={platesHeld}
               bigBlind={bigBlind}
@@ -1903,7 +1991,13 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           ) : null}
           <div
             className={`hud-layer${platesHeld ? ' plates-held' : ''}`}
-            style={{ '--hud-up': hudScale(stageScale) } as CSSProperties}
+            style={
+              {
+                '--hud-up': hudScale(stageScale),
+                // A fingertip, in the stage's own measure, which is drawn smaller than it says.
+                '--touch': `${Math.ceil(44 / (stageScale * hudScale(stageScale)))}px`,
+              } as CSSProperties
+            }
           >
             <nav className="hud-corner hud-corner-left" aria-label="Table menu">
               {/* Leaving hands the stack back and goes to the club. Held, because
@@ -1931,7 +2025,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                     ? 'Leaving after hand'
                     : 'Leaving'}
               </HoldAction>
-              {THREE_D ? (
+              {roomOffered ? (
                 <button
                   type="button"
                   className="view-toggle"
@@ -2413,7 +2507,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                     const turned = cardsTurned(showdown, seat.seat, showdownAtMs)
                     return turned === 0 ? null : shown.slice(0, turned)
                   })()}
-                  onSelect={() => setSelectedSeat(seat.seat)}
+                  onSelect={() => inspectSeat(seat.seat)}
                   projected={activeGraphicsMode === 'three'}
                   bigBlind={bigBlind}
                   anchorRef={(element) => {
@@ -2443,7 +2537,11 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
             {connection !== 'connected' ? <div className="network-bar">Reconnecting…</div> : null}
             {socialOpen ? (
               <ChatPanel
-                feed={feed}
+                feed={heardFeed}
+                people={people}
+                quiet={quiet}
+                card={personCard}
+                onPerson={openPerson}
                 speaking={speaking}
                 censor={(text) => (preferences.censorProfanity ? maskProfanity(text) : text)}
                 connected={connection === 'connected'}

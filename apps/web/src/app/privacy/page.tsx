@@ -45,7 +45,7 @@ export default function PrivacyPage() {
         <article className="club-folio club-scene record-folio privacy-folio">
           <header className="club-folio-head">
             <h1 className="club-folio-title">Privacy</h1>
-            <p className="club-folio-sub">Last updated 10 November 2026</p>
+            <p className="club-folio-sub">Last updated 29 December 2026</p>
           </header>
 
           <p>
@@ -114,20 +114,28 @@ export default function PrivacyPage() {
               <strong>Items.</strong> The cosmetics and table items you have earned or bought with
               play chips.
             </li>
+            <li>
+              <strong>Reports.</strong> When one player reports another: who made the report, who it
+              is about, the table, the time, the reason, the note if one was written, and up to the
+              last ten chat lines the reported player sent at that table. Only the people who run
+              River can read a report. The player it is about is not told of it.
+            </li>
           </ul>
           <p>
-            Table chat and emotes are passed to the players at your table as they are sent and are
-            not stored.
+            Table chat and emotes are passed to the players at your table as they are sent. The
+            server holds the last ten lines each player sent in its memory while the table is open,
+            in case one of them is reported, and they go when the table closes. Chat is stored only
+            as part of a report.
           </p>
 
           <h2 className="record-heading">Your browser</h2>
           <p>
             River sets no cookies and uses no advertising or analytics trackers. It keeps a few
             things in your browser&rsquo;s local storage: the sign-in session that keeps you logged
-            in, the last table you sat at, whether you have seen the intro, and your settings (sound
-            and music, profanity filter, amounts in big blinds, showing losing hands, and when you
-            last dismissed the prompt to save your progress). These stay on your device, and
-            clearing your site data removes them.
+            in, the last table you sat at, whether you have seen the intro, the player ids of anyone
+            you have muted, and your settings (sound and music, profanity filter, amounts in big
+            blinds, showing losing hands, and when you last dismissed the prompt to save your
+            progress). These stay on your device, and clearing your site data removes them.
           </p>
 
           <h2 className="record-heading">Why we use it</h2>
@@ -159,10 +167,11 @@ export default function PrivacyPage() {
             Your account and what it records are kept for as long as the account exists, apart from
             the hand record, which keeps your newest 2,000 hands. Ask us to delete your account and
             we will remove it and the information linked to it: your sign-in, your display name,
-            your hand records, friends, invites, items and what the bots learned about your play.
-            The chip ledger keeps its entries, so the bank still balances, under a number that
-            nothing links to you any more. Your old display name can still appear in the hand
-            records of players you sat with.
+            your hand records, friends, invites, items, what the bots learned about your play and
+            any reports about you. A report you made about somebody else stays, without your player
+            id or your note. Reports have no set time limit. The chip ledger keeps its entries, so
+            the bank still balances, under a number that nothing links to you any more. Your old
+            display name can still appear in the hand records of players you sat with.
           </p>
 
           <h2 className="record-heading">Your rights</h2>

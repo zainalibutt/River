@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { enamelOf } from '@/components/room-table/enamel'
 import { StripIcon } from '@/components/room-table/icons'
+import { Company, type Person } from '@/components/room-table/person-card'
 import { initials } from '@/components/table-2d/table-2d'
 import { CHAT_MAX_LENGTH, normaliseChat, type SocialFeedEntry } from '@/lib/social'
 
@@ -32,17 +34,17 @@ export function gathered(feed: readonly SocialFeedEntry[]): readonly Said[] {
   return groups
 }
 
-/** One of six colours of enamel, always the same one for the same person. */
-export const enamelOf = (playerId: string) =>
-  [...playerId].reduce((sum, letter) => (sum * 31 + (letter.codePointAt(0) ?? 0)) % 9973, 7) % 6
-
 /**
  * What has been said at the table. It keeps to the newest line unless somebody has scrolled back
  * to read, takes a line of its own or one of the usual ones, and gives the keyboard back to the
- * game on Escape.
+ * game on Escape. Anybody's name or face in it opens their card.
  */
 export function ChatPanel({
   feed,
+  people,
+  quiet,
+  card,
+  onPerson,
   speaking,
   censor,
   connected,
@@ -52,6 +54,12 @@ export function ChatPanel({
   onClose,
 }: {
   feed: readonly SocialFeedEntry[]
+  /** Everybody whose card can be opened: whoever else is at the table. */
+  people: readonly Person[]
+  quiet: ReadonlySet<string>
+  /** Somebody's card, which stands in for the talk while it is open. */
+  card: ReactNode
+  onPerson: (person: Person) => void
   speaking: ReadonlySet<string>
   /** Puts a line through the reader's own language setting. */
   censor: (text: string) => string
@@ -66,13 +74,14 @@ export function ChatPanel({
   const box = useRef<HTMLInputElement>(null)
   const [back, setBack] = useState(false)
   const newest = feed.at(-1)?.id
+  const away = card !== null
   useEffect(() => {
     box.current?.focus({ preventScroll: true })
   }, [])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new line is what moves it
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new line is what moves it, or coming back to it
   useEffect(() => {
     if (!back) list.current?.scrollTo({ top: list.current.scrollHeight })
-  }, [newest, back])
+  }, [newest, back, away])
   const say = (line: string) => {
     const text = normaliseChat(line)
     if (text === null || !connected) return
@@ -97,88 +106,118 @@ export function ChatPanel({
           </svg>
         </button>
       </header>
-      <ol
-        ref={list}
-        className="social-feed"
-        aria-live="polite"
-        aria-relevant="additions"
-        onScroll={({ currentTarget: at }) =>
-          setBack(at.scrollHeight - at.scrollTop - at.clientHeight > 48)
-        }
-      >
-        {said.length === 0 ? <li className="chat-quiet">Nobody has said a word yet.</li> : null}
-        {said.map(({ id, lines, doing }) => {
-          const first = lines[0]
-          if (first === undefined) return null
-          if (doing)
+      {card}
+      {/* Put out of sight and not taken away, so that what is half written is still there after. */}
+      <div className="chat-talk" data-chat-talk tabIndex={-1} hidden={away}>
+        <Company people={people} quiet={quiet} onPerson={onPerson} />
+        <ol
+          ref={list}
+          className="social-feed"
+          aria-live="polite"
+          aria-relevant="additions"
+          onScroll={({ currentTarget: at }) =>
+            setBack(at.scrollHeight - at.scrollTop - at.clientHeight > 48)
+          }
+        >
+          {said.length === 0 ? <li className="chat-quiet">Nobody has said a word yet.</li> : null}
+          {said.map(({ id, lines, doing }) => {
+            const first = lines[0]
+            if (first === undefined) return null
+            const name = first.self ? (
+              'You'
+            ) : (
+              <button type="button" className="person-name" onClick={() => onPerson(first)}>
+                {first.name}
+              </button>
+            )
+            if (doing)
+              return (
+                <li key={id} className="chat-doing">
+                  {first.self ? <b>{first.name}</b> : name} {first.text.toLowerCase()}
+                </li>
+              )
+            const face = `chat-face enamel-${enamelOf(first.playerId)}`
             return (
-              <li key={id} className="chat-doing">
-                <b>{first.name}</b> {first.text.toLowerCase()}
+              <li key={id} className={`chat-turn${first.self ? ' self' : ''}`}>
+                {first.self ? (
+                  <span className={face} aria-hidden="true">
+                    {initials(first.name)}
+                  </span>
+                ) : (
+                  // For the pointer only. The name beside it is the same button, said once.
+                  <button
+                    type="button"
+                    className={face}
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    onClick={() => onPerson(first)}
+                  >
+                    {initials(first.name)}
+                  </button>
+                )}
+                <div className="chat-said">
+                  <span className="social-name">
+                    {name}
+                    {speaking.has(first.playerId) ? (
+                      <em className="speaking-mark">
+                        <span className="visually-hidden">speaking</span>
+                        <span aria-hidden="true">&bull;</span>
+                      </em>
+                    ) : null}
+                  </span>
+                  {lines.map((line) => (
+                    <p key={line.id} className="social-text">
+                      {censor(line.text)}
+                    </p>
+                  ))}
+                </div>
               </li>
             )
-          return (
-            <li key={id} className={`chat-turn${first.self ? ' self' : ''}`}>
-              <span className={`chat-face enamel-${enamelOf(first.playerId)}`} aria-hidden="true">
-                {initials(first.name)}
-              </span>
-              <div className="chat-said">
-                <span className="social-name">
-                  {first.self ? 'You' : first.name}
-                  {speaking.has(first.playerId) ? (
-                    <em className="speaking-mark">
-                      <span className="visually-hidden">speaking</span>
-                      <span aria-hidden="true">&bull;</span>
-                    </em>
-                  ) : null}
-                </span>
-                {lines.map((line) => (
-                  <p key={line.id} className="social-text">
-                    {censor(line.text)}
-                  </p>
-                ))}
-              </div>
-            </li>
-          )
-        })}
-      </ol>
-      {back ? (
-        <button type="button" className="chat-latest" onClick={() => setBack(false)}>
-          Latest
-        </button>
-      ) : null}
-      <fieldset className="chat-quick" aria-label="Quick lines">
-        {QUICK_LINES.map((line) => (
-          <button key={line} type="button" disabled={!connected} onClick={() => say(line)}>
-            {line}
+          })}
+        </ol>
+        {back ? (
+          <button type="button" className="chat-latest" onClick={() => setBack(false)}>
+            Latest
           </button>
-        ))}
-      </fieldset>
-      <form
-        className="chat-entry"
-        onSubmit={(event) => {
-          event.preventDefault()
-          say(draft)
-          onDraft('')
-        }}
-      >
-        <label className="visually-hidden" htmlFor="chat-input">
-          Message the table
-        </label>
-        <input
-          ref={box}
-          id="chat-input"
-          value={draft}
-          maxLength={CHAT_MAX_LENGTH}
-          autoComplete="off"
-          placeholder="Say something"
-          onChange={(event) => onDraft(event.target.value)}
-        />
-        <button type="submit" aria-label="Send" disabled={!connected || draft.trim().length === 0}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 12 20 4.6 15.4 20l-3.6-6.2ZM11.8 13.8 20 4.6" />
-          </svg>
-        </button>
-      </form>
+        ) : null}
+        <fieldset className="chat-quick" aria-label="Quick lines">
+          {QUICK_LINES.map((line) => (
+            <button key={line} type="button" disabled={!connected} onClick={() => say(line)}>
+              {line}
+            </button>
+          ))}
+        </fieldset>
+        <form
+          className="chat-entry"
+          onSubmit={(event) => {
+            event.preventDefault()
+            say(draft)
+            onDraft('')
+          }}
+        >
+          <label className="visually-hidden" htmlFor="chat-input">
+            Message the table
+          </label>
+          <input
+            ref={box}
+            id="chat-input"
+            value={draft}
+            maxLength={CHAT_MAX_LENGTH}
+            autoComplete="off"
+            placeholder="Say something"
+            onChange={(event) => onDraft(event.target.value)}
+          />
+          <button
+            type="submit"
+            aria-label="Send"
+            disabled={!connected || draft.trim().length === 0}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 12 20 4.6 15.4 20l-3.6-6.2ZM11.8 13.8 20 4.6" />
+            </svg>
+          </button>
+        </form>
+      </div>
     </aside>
   )
 }
