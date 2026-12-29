@@ -1044,6 +1044,10 @@ export class Room implements RoomHandle {
         events.push({ kind: 'kicked', playerId: targetPlayerId, reason })
         return { ok: true, events }
       }
+      // The hand goes on without them, and its record needs what they went away with.
+      if (player !== undefined && this.phase === 'hand' && target.seat !== null) {
+        this.leftWith.set(target.seat, this.seatAt(target.seat).stack)
+      }
     }
     this.releaseSeat(target)
     this.players.delete(targetPlayerId)

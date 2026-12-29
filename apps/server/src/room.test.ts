@@ -448,6 +448,20 @@ describe('leaving in the middle of a hand', () => {
     expect(recorded.record.results.find((result) => result.seat === 1)?.delta).toBe(-250)
   })
 
+  it('records what a player who lost their connection left with, not their whole stack', () => {
+    const room = makeRoom('leave-expired', deckOf(DECK_11))
+    seatThree(room)
+    room.submit({ kind: 'startHand' })
+    room.submit({ kind: 'disconnect', playerId: 'bob' })
+    const gone = room.submit({ kind: 'expireReconnect', playerId: 'bob' })
+    expect(gone.events.at(-1)).toEqual({ kind: 'kicked', playerId: 'bob', reason: 'idle' })
+    const recorded = playToPhase(room, 'between').find((event) => event.kind === 'handRecorded')
+    if (recorded?.kind !== 'handRecorded') throw new Error('expected the hand to be recorded')
+    const { results } = recorded.record
+    expect(results.find((result) => result.seat === 1)?.delta).toBe(-250)
+    expect(results.reduce((sum, result) => sum + result.delta, 0)).toBe(0)
+  })
+
   it('ends the hand when the player who leaves was the last one against the actor', () => {
     const room = makeRoom('leave-heads-up', deckOf(DECK_11))
     seatTwo(room)
