@@ -17,6 +17,7 @@ import {
   opponentEvidenceFromHand,
   type PlayerLook,
   publicEvidenceFromHand,
+  SOLD_EMOTES,
   type SpeechCandidate,
   scheduleTableSpeech,
   summariseOpponentModel,
@@ -111,6 +112,8 @@ interface ConnectionState {
    */
   ownedItems: OwnedItem[]
   ownedCosmetics: OwnedCosmetic[]
+  /** What they have from the shop, once it has been asked for. */
+  bought: Set<string> | null
   identityUpgraded: boolean
   closed: boolean
   authTimer: ReturnType<typeof setTimeout> | null
@@ -603,6 +606,7 @@ export class RoomHub {
       balance: 0,
       ownedItems: [],
       ownedCosmetics: [],
+      bought: null,
       identityUpgraded: false,
       closed: false,
       authTimer: null,
@@ -963,13 +967,19 @@ export class RoomHub {
         return
       }
       if (connection.closed || this.sessionExpired(connection)) return
+      if (player.admin && message.kind === 'listBoutique') await this.boutique.giveAll(playerId)
       const outcome = await boutiqueFor(
         playerId,
         message,
         this.boutique,
         this.hasASeat(connection, playerId),
       )
-      if (outcome.kind === 'purchased') connection.balance = outcome.balance
+      if (outcome.kind === 'listed') {
+        connection.bought = new Set(outcome.owned.map((item) => item.itemId))
+      } else if (outcome.kind === 'purchased') {
+        connection.balance = outcome.balance
+        connection.bought?.add(outcome.itemId)
+      }
       this.send(connection, { kind: 'boutique', requestId, outcome })
     } catch (error) {
       this.onError('boutique: request failed', error)
@@ -1437,6 +1447,10 @@ export class RoomHub {
       )
       return
     }
+    if (command.kind === 'emote' && !(await this.mayUse(connection, command.emote))) {
+      this.error(connection, message.requestId, 'emote_unavailable', 'That one is sold in the shop')
+      return
+    }
     if (command.kind === 'speaking') {
       const wasSpeaking = state.speakingPlayers.has(player.playerId)
       if (wasSpeaking === command.speaking) return
@@ -1484,6 +1498,24 @@ export class RoomHub {
       sentAtMs,
     })
     state.activeEmotes.add(player.playerId)
+  }
+
+  /** Whether a gesture is free, or one this player has bought. */
+  private async mayUse(connection: ConnectionState, emote: string): Promise<boolean> {
+    const item = Object.hasOwn(SOLD_EMOTES, emote) ? SOLD_EMOTES[emote] : undefined
+    if (item === undefined) return true
+    const playerId = connection.player?.playerId
+    if (this.boutique === undefined || playerId === undefined) return false
+    if (connection.bought === null) {
+      try {
+        const owned = await this.boutique.list(playerId)
+        connection.bought = new Set(owned.map(({ itemId }) => itemId))
+      } catch (error) {
+        this.onError('emote: could not read what they own', error)
+        return false
+      }
+    }
+    return connection.bought.has(item)
   }
 
   /**

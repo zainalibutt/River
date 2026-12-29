@@ -12,6 +12,10 @@ export class SupabaseBoutiqueStore implements BoutiqueStore {
     this.options = options
   }
 
+  async giveAll(playerId: string): Promise<void> {
+    await this.call('give_developer_boutique', { p_player_id: playerId })
+  }
+
   async list(playerId: string): Promise<OwnedBoutiqueItem[]> {
     const rows = await this.call('list_boutique_items', { p_player_id: playerId })
     if (!Array.isArray(rows)) throw new Error('Invalid boutique inventory')

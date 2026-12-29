@@ -8,6 +8,15 @@ export interface BoutiqueItem {
   readonly price: number
 }
 
+/** The gestures that are sold, by the name the table knows them by. */
+export const SOLD_EMOTES: Readonly<Record<string, string>> = {
+  fingerGuns: 'emote-finger-guns',
+  shrug: 'emote-shrug',
+  hatTip: 'emote-hat',
+  applause: 'emote-applause',
+  brush: 'emote-brush',
+}
+
 export const BOUTIQUE_CATALOGUE: readonly BoutiqueItem[] = [
   {
     id: 'suit-lost-luggage',

@@ -56,6 +56,26 @@ describe.skipIf(!local)('boutique transactions', () => {
     expect(await ledger.balance(id)).toBe(later)
   })
 
+  it('gives a developer account everything for nothing, and refuses anybody else', async () => {
+    const id = await player()
+    const start = await ledger.balance(id)
+    await expect(store.giveAll(id)).rejects.toThrow('not a developer')
+    expect(await store.list(id)).toEqual([])
+    await store.buy(id, suit, 'a')
+    await fetch(`${baseUrl}/auth/v1/admin/users/${id}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ app_metadata: { river_role: 'developer' } }),
+    })
+    await store.giveAll(id)
+    await store.giveAll(id)
+    expect((await store.list(id)).map(({ itemId }) => itemId).sort()).toEqual(
+      BOUTIQUE_CATALOGUE.map((item) => item.id).sort(),
+    )
+    expect(await ledger.balance(id)).toBe(start - suit.price)
+    expect(await store.wear(id, 'suit-chairman')).toBe(true)
+  })
+
   it('spends only chips left after a buy-in even when two items are bought together', async () => {
     const id = await player()
     const buyIn = (await ledger.balance(id)) - Math.max(suit.price, commuter.price)
