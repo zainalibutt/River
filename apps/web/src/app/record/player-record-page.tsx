@@ -101,7 +101,7 @@ export function PlayerRecordPage() {
 
   const hands = loaded.kind === 'ready' ? loaded.hands : []
   const playerId = loaded.kind === 'ready' ? loaded.playerId : ''
-  const overall = useMemo(() => scorecard(hands), [hands])
+  const overall = useMemo(() => scorecard(hands, playerId), [hands, playerId])
   const sittings = useMemo(() => sessions(hands).slice(0, 8), [hands])
   const replayable = useMemo(
     () =>

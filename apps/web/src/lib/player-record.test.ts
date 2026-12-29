@@ -9,7 +9,12 @@ import {
   sessions,
 } from './player-record'
 
-const record = { handNumber: 1 } as HandRecord
+const record = {
+  handNumber: 1,
+  seats: [] as HandRecord['seats'],
+  actions: [] as HandRecord['actions'],
+  results: [] as HandRecord['results'],
+} as HandRecord
 
 function hand(overrides: Partial<RecordedHand>): RecordedHand {
   return {
@@ -36,7 +41,29 @@ describe('a private record', () => {
   ]
 
   it('counts each hand at its own stake and every showdown', () => {
-    expect(scorecard(hands)).toEqual({ hands: 4, netBigBlinds: 5, showdowns: 2, showdownsWon: 1 })
+    expect(scorecard(hands, 'me')).toEqual({
+      hands: 4,
+      netBigBlinds: 5,
+      showdowns: 2,
+      showdownsWon: 1,
+    })
+  })
+
+  it('counts a showdown lost without showing, and not one already folded out of', () => {
+    const seats = ['me', 'bot:nell', 'bot:mickey'].map((playerId, seat) => ({
+      seat,
+      playerId,
+      startingStack: 100_000,
+    }))
+    const results = seats.map(({ seat }) => ({ seat, delta: 0, showed: seat === 1 }))
+    const lost = { ...record, seats, results }
+    const folded = {
+      ...lost,
+      actions: [{ seat: 0, street: 'flop' as const, action: { kind: 'fold' as const } }],
+    }
+    const counted = (one: HandRecord) => scorecard([hand({ record: one })], 'me').showdowns
+    expect(counted(lost)).toBe(1)
+    expect(counted(folded)).toBe(0)
   })
 
   it('splits sittings where play stopped for half an hour, newest first', () => {
