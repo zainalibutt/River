@@ -1,4 +1,4 @@
-import type { HandRecord } from '@river/engine'
+import type { Card, HandRecord } from '@river/engine'
 import type { SharedHand } from '@river/server'
 import type { HandPerson } from './hand-story'
 
@@ -10,7 +10,9 @@ export function sharedRecord(hand: SharedHand): {
   record: HandRecord
   people: HandPerson[]
   from: string
+  cards: readonly Card[] | null
 } {
+  const sharer = hand.seats.find((one) => one.seat === hand.from)
   return {
     record: {
       handNumber: 0,
@@ -29,6 +31,7 @@ export function sharedRecord(hand: SharedHand): {
       revealedSeed: null,
     },
     people: hand.seats.map(({ seat, name, cards }) => ({ seat, name, cards })),
-    from: hand.seats.find((one) => one.seat === hand.from)?.name ?? 'A player',
+    from: sharer?.name ?? 'A player',
+    cards: sharer?.cards ?? null,
   }
 }

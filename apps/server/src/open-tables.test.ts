@@ -62,6 +62,7 @@ async function arrive(who: string) {
     peer,
     id: `person-${who}`,
     say,
+    drop: () => connection.close(),
     enter: (roomId: string, more: object = {}) =>
       say({ kind: 'enter', roomId, name: who, open: true, ...more }),
     command: (command: object) => say({ kind: 'command', command }),
@@ -101,6 +102,17 @@ describe('open tables', () => {
     expect(ben.peer.error).toBeNull()
     expect(people(ann.peer)).toBe(2)
     expect(ann.peer.view.open).toBe(true)
+  })
+
+  it('sends nobody to a table whose only person has gone, though their seat is kept', async () => {
+    const ann = await arrive('ann')
+    const { roomId } = hub.openTable()
+    await ann.enter(roomId)
+    await ann.sit()
+    expect(hub.peoplePlaying()).toBe(1)
+    await ann.drop()
+    expect(hub.peoplePlaying()).toBe(0)
+    expect(hub.openTable().roomId).not.toBe(roomId)
   })
 
   it('offers a new table once the last one it named is in use and full', async () => {

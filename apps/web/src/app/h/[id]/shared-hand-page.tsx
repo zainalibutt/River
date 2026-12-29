@@ -5,8 +5,10 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { CarriagePicture } from '@/components/carriage-picture'
 import { ReviewTold } from '@/components/hand-review'
+
 import { HandReplay, HandTold } from '@/components/river-hand-history'
 import { RiverWordmark } from '@/components/river-wordmark'
+import { PlayingCard } from '@/components/table-pieces'
 import { readSharedHand } from '@/lib/hand-review'
 import { sharedRecord } from '@/lib/shared-hand'
 import './shared-hand.css'
@@ -67,7 +69,7 @@ export function SharedHandPage({ id }: { id: string }) {
 }
 
 function Told({ hand }: { hand: SharedHand }) {
-  const { record, people, from } = useMemo(() => sharedRecord(hand), [hand])
+  const { record, people, from, cards } = useMemo(() => sharedRecord(hand), [hand])
   const { smallBlind, bigBlind } = hand.stake
   return (
     <>
@@ -82,6 +84,14 @@ function Told({ hand }: { hand: SharedHand }) {
           , blinds {smallBlind.toLocaleString('en-GB')}/{bigBlind.toLocaleString('en-GB')}
         </p>
       </header>
+      {cards === null ? null : (
+        <div className="shared-cards">
+          <span>{from} held</span>
+          {cards.map((card) => (
+            <PlayingCard key={`${card.rank}${card.suit}`} card={card} />
+          ))}
+        </div>
+      )}
       {/* Told as somebody looking on: nobody in it is "you". */}
       <HandTold record={record} people={people} selfId="" bigBlind={null} />
       <HandReplay record={record} people={people} label="shared" bigBlind={null} />

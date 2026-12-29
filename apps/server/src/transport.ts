@@ -1096,9 +1096,16 @@ export class RoomHub {
     return here.size
   }
 
+  /** People at a table with the page open. A seat is held a while for somebody who has gone. */
+  private presentAt(state: RoomState): number {
+    const here = new Set<string>()
+    for (const { player } of state.connections) if (player !== null) here.add(player.playerId)
+    return here.size
+  }
+
   /**
    * Where somebody who only wants a game should go: the open table with the most
-   * people and a chair for one more, or else a new one, by the name it will have.
+   * people there now and a chair for one more, or else a new one, by the name it will have.
    *
    * A new table does not exist until somebody enters it. Its name is kept for a
    * moment, so that people who ask together are sent to the same one.
@@ -1107,8 +1114,8 @@ export class RoomHub {
     let best: { roomId: string; people: number } | null = null
     for (const [roomId, state] of this.rooms) {
       if (!state.room.config.open) continue
-      const people = this.peopleAt(state)
-      if (people === 0 || people >= state.room.config.maxSeats) continue
+      const people = this.presentAt(state)
+      if (people === 0 || this.peopleAt(state) >= state.room.config.maxSeats) continue
       if (best === null || people > best.people) best = { roomId, people }
     }
     if (best !== null) return best
@@ -1127,7 +1134,7 @@ export class RoomHub {
   peoplePlaying(): number {
     let people = 0
     for (const state of this.rooms.values())
-      if (state.room.config.open) people += this.peopleAt(state)
+      if (state.room.config.open) people += this.presentAt(state)
     return people
   }
 

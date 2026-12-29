@@ -213,6 +213,7 @@ export function PlayerRecordPage() {
           hands={replayable}
           selfId={loaded.playerId}
           bigBlind={null}
+          kicker="Your record"
           token={async () => {
             const client = createRiverAuthClient(await loadBrowserAuthConfig())
             return (await ensureRiverSession(client)).access_token

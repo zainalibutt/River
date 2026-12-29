@@ -94,7 +94,7 @@ for (const viewport of [
       await expect(page.getByRole('button', { name: 'Join', exact: true })).toBeFocused()
       await page.route('**/table?**', (route) => route.fulfill({ body: 'Immediate destination' }))
       await play.click()
-      await expect(page).toHaveURL(/\/table\?new=1&strength=random$/)
+      await expect(page).toHaveURL(/\/table\?room=open-[0-9a-f]{8}&open=1$/)
     })
   })
 }
@@ -243,7 +243,7 @@ for (const viewport of [
         route.fulfill({ contentType: 'text/html', body: '<p>Table destination</p>' }),
       )
       await page.getByRole('button', { name: 'Quick Play', exact: true }).click()
-      await expect(page).toHaveURL(/\/table\?new=1&strength=random$/)
+      await expect(page).toHaveURL(/\/table\?room=open-[0-9a-f]{8}&open=1$/)
       await page.goto('/')
       await page.getByRole('button', { name: 'Nyx 1v1', exact: true }).click()
       await expect(page).toHaveURL(/\/table\?new=1&strength=champion$/)

@@ -1,0 +1,84 @@
+/* A hand in the history, told before it is replayed. */
+.hand-told {
+  padding: 20px 20px 18px;
+  border-top: 1px solid var(--rc-line);
+  background: #0c1011;
+}
+
+.hand-told h3 {
+  margin: 0;
+  color: var(--rc-ivory);
+  font: 500 26px / 1.2 var(--rc-title);
+  letter-spacing: -0.01em;
+}
+
+.hand-told p {
+  margin: 4px 0 0;
+  color: var(--rc-dim);
+  font-size: 17px;
+}
+
+.told-board,
+.told-cards {
+  display: flex;
+  gap: 6px;
+}
+
+.told-board {
+  margin: 18px 0 14px;
+}
+
+.hand-told .playing-card,
+.hand-told .card-back {
+  width: 42px;
+  height: 59px;
+}
+
+.told-cards .playing-card,
+.told-cards .card-back {
+  width: 34px;
+  height: 48px;
+}
+
+/* The cards that did not count stand back, so that the five that did can be read at once. */
+.hand-told .spare {
+  opacity: 0.38;
+}
+
+.hand-told ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hand-told li {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid rgb(104 96 82 / 32%);
+}
+
+.told-who {
+  display: grid;
+  flex: 1;
+  color: var(--rc-dim);
+  font-size: 16px;
+}
+
+.told-who strong {
+  color: var(--rc-ivory);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.hand-told li em {
+  color: #e59a86;
+  font-size: 18px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.hand-told li.won em {
+  color: #9cc7ae;
+}

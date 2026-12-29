@@ -5,6 +5,7 @@ import { buildReplay, frameAt, streetBoundaries } from '@river/engine'
 import { useMemo, useState } from 'react'
 import { BotTag } from '@/components/bot-tag'
 import { HandCalls } from '@/components/hand-review'
+import './hand-told.css'
 import { TableModal } from '@/components/table-modal'
 import { CardBack, PlayingCard } from '@/components/table-pieces'
 import type { HandToken } from '@/lib/hand-review'
@@ -27,6 +28,8 @@ interface RiverHandHistoryProps {
   selfId: string
   /** Amounts in the table's big blinds when the player has asked for that, or chips when null. */
   bigBlind: number | null
+  /** What stretch of play the hands are from, where it is not this sitting. */
+  kicker?: string
   /** This player's access token, for asking about a hand. Without it a hand is only looked at. */
   token?: HandToken
   onClose: () => void
@@ -38,6 +41,7 @@ export function RiverHandHistory({
   hands,
   selfId,
   bigBlind,
+  kicker = 'This session',
   token,
   onClose,
 }: RiverHandHistoryProps) {
@@ -53,7 +57,7 @@ export function RiverHandHistory({
       <button className="modal-close" type="button" onClick={onClose}>
         CLOSE
       </button>
-      <p className="eyebrow">THIS SESSION</p>
+      <p className="eyebrow">{kicker.toUpperCase()}</p>
       <h2 id="history-title">Hand history</h2>
 
       <dl className="history-summary">

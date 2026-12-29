@@ -120,6 +120,10 @@
   margin-top: 22px;
 }
 
+.board-sides + .club-folio-note {
+  margin-top: 26px;
+}
+
 @media (max-width: 860px) {
   .board-sides {
     grid-template-columns: minmax(0, 1fr);

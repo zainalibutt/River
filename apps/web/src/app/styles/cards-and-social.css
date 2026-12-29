@@ -840,8 +840,17 @@
 .t2d-medallion > .bot-tag {
   position: absolute;
   z-index: 2;
-  bottom: -5px;
-  left: 50%;
+  /* Up here, because what a player last did is written over the foot of the portrait. */
+  top: 2px;
+  left: -8px;
   margin: 0;
+}
+
+/* A phone cuts the portrait square and writes what was done above it. */
+.phone-table .t2d-medallion > .bot-tag {
+  top: auto;
+  bottom: 2px;
+  left: 50%;
+  padding: 0 4px;
   transform: translateX(-50%);
 }
