@@ -386,7 +386,7 @@ export function Table2D(props: Table2DProps) {
 
   return (
     <div
-      className={`t2d t2d-${geometry.orientation}${props.platesHeld ? ' t2d-plates-held' : ''}${props.showingSeat == null ? '' : ' t2d-telling'}`}
+      className={`t2d t2d-${geometry.orientation}${geometry.close ? ' t2d-close' : ''}${props.platesHeld ? ' t2d-plates-held' : ''}${props.showingSeat == null ? '' : ' t2d-telling'}`}
       aria-hidden={geometry.orientation === 'portrait' ? undefined : true}
     >
       <div className="t2d-room" />
@@ -584,7 +584,7 @@ export function Table2D(props: Table2DProps) {
             <p
               key={bubble.id}
               className={`t2d-bubble ${bubble.kind}`}
-              style={{ left: px(box.x + box.width / 2), top: px(box.y - 20) }}
+              style={{ left: px(box.x + box.width / 2), top: px(box.y - 36) }}
             >
               {bubble.text}
             </p>

@@ -114,3 +114,9 @@ export function castAt(room: string, players: readonly Seated[], chairs: number)
   if (present.room !== room) present = emptyCast(room)
   return seatCast(present, players, chairs)
 }
+
+/** Whose face goes with a player's words, while the table still knows them. */
+export function faceOf(playerId: string): StylisedId | null {
+  for (const one of present.seats.values()) if (one.playerId === playerId) return one.id
+  return null
+}

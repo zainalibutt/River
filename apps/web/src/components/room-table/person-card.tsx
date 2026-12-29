@@ -1,7 +1,7 @@
 import type { ReportReason } from '@river/server/wire'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
+import { ChatFace } from '@/components/room-table/chat-face'
 import { enamelOf } from '@/components/room-table/enamel'
-import { initials } from '@/components/table-2d/table-2d'
 import { NOTE_LONGEST, REASONS, type ReportAnswer, reportCopy } from '@/lib/report'
 
 export interface Person {
@@ -32,7 +32,7 @@ export function Company({
             onClick={() => onPerson(person)}
           >
             <span className={`chat-face enamel-${enamelOf(person.playerId)}`} aria-hidden="true">
-              {initials(person.name)}
+              <ChatFace playerId={person.playerId} name={person.name} />
             </span>
           </button>
         </li>
@@ -134,7 +134,7 @@ export function PersonCard({
       </button>
       <header className="person-head">
         <span className={`chat-face enamel-${enamelOf(person.playerId)}`} aria-hidden="true">
-          {initials(name)}
+          <ChatFace playerId={person.playerId} name={name} />
         </span>
         <div>
           <h3 ref={title} id={`${id}-name`} tabIndex={-1}>

@@ -102,6 +102,8 @@ describe('phone table composition', () => {
     [430, 932],
     [360, 800 - 81],
     [390, 844 - 81],
+    [390, 664],
+    [375, 667],
   ] as const) {
     for (const count of [2, 6, 9]) {
       it(`keeps ${count} seats' bets off the board and apart at ${width} by ${height}`, () => {

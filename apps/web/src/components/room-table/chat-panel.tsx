@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { ChatFace } from '@/components/room-table/chat-face'
 import { enamelOf } from '@/components/room-table/enamel'
 import { StripIcon } from '@/components/room-table/icons'
 import { Company, type Person } from '@/components/room-table/person-card'
@@ -152,7 +153,7 @@ export function ChatPanel({
                     aria-hidden="true"
                     onClick={() => onPerson(first)}
                   >
-                    {initials(first.name)}
+                    <ChatFace playerId={first.playerId} name={first.name} />
                   </button>
                 )}
                 <div className="chat-said">

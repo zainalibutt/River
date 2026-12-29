@@ -48,6 +48,15 @@
   inset: 0;
 }
 
+/* A window wider than the stage: the carriage goes off into the dark, not to a cut edge. */
+@media (min-aspect-ratio: 181 / 100) {
+  .t2d-wall::after {
+    background:
+      linear-gradient(90deg, var(--river-void) 15.9%, transparent 25% 75%, var(--river-void) 84.1%),
+      radial-gradient(ellipse 52% 74% at 50% 52%, transparent 40%, rgb(8 5 5 / 78%) 100%);
+  }
+}
+
 .t2d-scene {
   position: absolute;
   top: 0;
@@ -476,7 +485,7 @@
 
 /* Out of the hand is out of the light: turned down rather than see-through, or the rail shows in a face. */
 .t2d-placard.folded {
-  filter: brightness(0.42) saturate(0.6);
+  filter: brightness(0.58) saturate(0.6);
 }
 
 .t2d-placard.muted {
@@ -921,7 +930,7 @@
 .t2d-medallion ~ :is(.t2d-tag, .t2d-note) {
   right: 0;
   left: auto;
-  transform: translateY(-62%);
+  transform: translateY(-84%);
 }
 
 .t2d:not(.t2d-plates-held)

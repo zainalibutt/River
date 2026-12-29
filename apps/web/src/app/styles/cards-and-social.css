@@ -464,6 +464,15 @@
   font-size: 22px;
 }
 
+/* The face they have at the table, on their own colour of enamel. */
+.chat-face img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 0;
+}
+
 /* Muted: the enamel gone dull, with a line of brass across it. */
 .river-app .chat-company .muted .chat-face {
   position: relative;
