@@ -40,13 +40,22 @@ export interface RecordSession {
 /** A gap longer than this between two hands starts a new session. */
 export const SESSION_GAP_MS = 30 * 60 * 1000
 
-export function scorecard(hands: readonly RecordedHand[]): Scorecard {
+/** Still in the hand when cards were shown, whether theirs were or they threw them away. */
+function reachedShowdown(hand: RecordedHand, playerId: string): boolean {
+  if (hand.showed) return true
+  const { seats, actions, results } = hand.record
+  const seat = seats.find((entry) => entry.playerId === playerId)?.seat
+  if (seat === undefined || !results.some((entry) => entry.showed)) return false
+  return !actions.some((entry) => entry.seat === seat && entry.action.kind === 'fold')
+}
+
+export function scorecard(hands: readonly RecordedHand[], playerId: string): Scorecard {
   let netBigBlinds = 0
   let showdowns = 0
   let showdownsWon = 0
   for (const hand of hands) {
     netBigBlinds += hand.netChips / hand.bigBlind
-    if (hand.showed) {
+    if (reachedShowdown(hand, playerId)) {
       showdowns += 1
       if (hand.netChips > 0) showdownsWon += 1
     }
