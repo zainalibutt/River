@@ -35,6 +35,7 @@ import {
   nameProblem,
 } from '@/lib/player-name'
 import { profilePath } from '@/lib/profile'
+import { readReports } from '@/lib/report-desk'
 import { riverMusic } from '@/lib/river-music'
 import { findOpenTable, startTableHref } from '@/lib/start-table'
 import {
@@ -140,6 +141,8 @@ export function ClubMenu() {
   const [midas, setMidas] = useState({ midasAvailable: false, midasSeats: 0, midasSeatsFree: 0 })
   const [midasRefused, setMidasRefused] = useState(false)
   const [playing, setPlaying] = useState(0)
+  /** Reports nobody has dealt with, for whoever runs River. */
+  const [waiting, setWaiting] = useState(0)
   useEffect(() => {
     let cancelled = false
     void findOpenTable().then((table) => {
@@ -214,6 +217,20 @@ export function ClubMenu() {
     if (client === null) throw new Error('not signed in yet')
     return (await ensureRiverSession(client)).access_token
   }, [])
+  const runsRiver = me?.admin === true
+  useEffect(() => {
+    if (!runsRiver) return
+    let cancelled = false
+    void readReports(accessToken).then(
+      (desk) => {
+        if (!cancelled) setWaiting(desk?.open.length ?? 0)
+      },
+      () => undefined,
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [runsRiver, accessToken])
   // A seat walked away from without standing up - Back from a table - is
   // still held, with the buy-in on it. Said here, with the way back, until the
   // hold runs out and the stack is paid back; then the balance is read again.
@@ -616,7 +633,9 @@ export function ClubMenu() {
             <Purse balance={me?.balance ?? null} />
             <PlayPlate
               balance={me?.balance ?? null}
-              onPlay={() => void findOpenTable().then(({ address }) => router.push(address))}
+              onPlay={() =>
+                void findOpenTable(fetch, accessToken).then(({ address }) => router.push(address))
+              }
             />
             {playing > 0 ? (
               <p className="club-home-playing">
@@ -697,9 +716,17 @@ export function ClubMenu() {
               <button type="button" className="club-link" onClick={() => router.push('/how')}>
                 How it works
               </button>
+              <button type="button" className="club-link" onClick={() => router.push('/rules')}>
+                Rules
+              </button>
               <button type="button" className="club-link" onClick={() => router.push('/privacy')}>
                 Privacy
               </button>
+              {me.admin ? (
+                <button type="button" className="club-link" onClick={() => router.push('/reports')}>
+                  Reports{waiting === 0 ? '' : ` (${waiting})`}
+                </button>
+              ) : null}
             </nav>
             <DailyChips
               accessToken={accessToken}

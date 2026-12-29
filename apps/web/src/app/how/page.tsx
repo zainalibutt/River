@@ -116,8 +116,9 @@ export default function HowPage() {
 
           <h2 className="record-heading">Playing with strangers</h2>
           <p>
-            Anybody can talk at an open table. Select a name to mute, block or report them. See the{' '}
-            <Link href="/privacy">privacy page</Link> for what River keeps.
+            Anybody can talk at an open table. Select a name to mute, block or report them. The{' '}
+            <Link href="/rules">rules</Link> say what is not allowed, and the{' '}
+            <Link href="/privacy">privacy page</Link> says what River keeps.
           </p>
 
           <h2 className="record-heading">Who made it</h2>

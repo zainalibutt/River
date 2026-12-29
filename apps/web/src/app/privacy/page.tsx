@@ -45,7 +45,7 @@ export default function PrivacyPage() {
         <article className="club-folio club-scene record-folio privacy-folio">
           <header className="club-folio-head">
             <h1 className="club-folio-title">Privacy</h1>
-            <p className="club-folio-sub">Last updated 29 December 2026</p>
+            <p className="club-folio-sub">Last updated 30 December 2026</p>
           </header>
 
           <p>
@@ -133,7 +133,10 @@ export default function PrivacyPage() {
               <strong>Reports.</strong> When one player reports another: who made the report, who it
               is about, the table, the time, the reason, the note if one was written, and up to the
               last ten chat lines the reported player sent at that table. Only the people who run
-              River can read a report. The player it is about is not told of it.
+              River can read a report. The player it is about is not told of it. What was done about
+              it is kept with it. A player who is removed for breaking the{' '}
+              <a href="/rules">rules</a> has their player id kept on a list, so that they stay
+              removed.
             </li>
           </ul>
           <p>

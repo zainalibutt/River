@@ -27,9 +27,9 @@ export function apiJson(
 /**
  * A request listener that serves `routes` and hands every other request on.
  *
- * Only the method and the address reach a route. None of them reads a header
- * or a body, and carrying less means less to get wrong at the one entrance
- * every page on the site passes through.
+ * Only the method, the address and who is asking reach a route. None of them
+ * reads another header or a body, and carrying less means less to get wrong at
+ * the one entrance every page on the site passes through.
  */
 export function serveApiRoutes(
   routes: readonly ApiRoute[],
@@ -48,7 +48,11 @@ export function serveApiRoutes(
     const answer =
       method === 'GET' || method === 'HEAD'
         ? Promise.resolve()
-            .then(() => route.handle(new Request(url, { method })))
+            .then(() => {
+              const { authorization } = incoming.headers
+              const headers = authorization === undefined ? {} : { authorization }
+              return route.handle(new Request(url, { method, headers }))
+            })
             .catch(() => apiJson({ error: 'Something went wrong.' }, 500))
         : Promise.resolve(
             apiJson({ error: 'Only GET is answered here.' }, 405, { allow: 'GET, HEAD' }),

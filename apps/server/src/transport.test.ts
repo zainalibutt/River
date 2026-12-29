@@ -27,7 +27,7 @@ import type { Ledger, LedgerEntry, SeatDebit, Seating, SeatingStore } from './le
 import { EMOTE_NAMES } from './protocol.js'
 import { defaultRoomConfig, Room, stakeForId, turnBudgetsForPreset } from './room.js'
 import type { ClientPeer, RoomHubOptions } from './transport.js'
-import { RoomHub } from './transport.js'
+import { REMOVED, RoomHub } from './transport.js'
 import type { RoomCreationSettings, ServerMessage } from './wire.js'
 import { parseClientMessage } from './wire.js'
 
@@ -2513,12 +2513,23 @@ describe('the developer account', () => {
 
     const bob = await connectAndEnter(hub, 'bob', 'Bob')
     expect(bob.peer.last('snapshot')).toBeUndefined()
-    expect(bob.peer.last('error')).toMatchObject({ code: 'join_rejected' })
+    expect(bob.peer.last('error')).toMatchObject({ code: 'removed' })
 
     // And lifting it lets them back in.
     await send(hub, 'dev', { kind: 'setBan', targetPlayerId: BOB, banned: false }, 'admin-2')
     const again = await connectAndEnter(hub, 'bob', 'Bob')
     expect(again.peer.last('snapshot')).toBeDefined()
+  })
+
+  it('puts somebody already at a table out of it when they are banned, and says why', async () => {
+    const { hub } = setup()
+    const bob = await connectAndEnter(hub, 'bob', 'Bob')
+    expect(bob.peer.last('snapshot')).toBeDefined()
+    await send(hub, 'dev', { kind: 'setBan', targetPlayerId: BOB, banned: true })
+    expect(bob.peer.closed).toMatchObject({ code: 4006 })
+
+    const again = await connectAndEnter(hub, 'bob', 'Bob')
+    expect(again.peer.last('error')).toMatchObject({ code: 'removed', message: REMOVED })
   })
 
   it('keeps everyone out while the ban list cannot be read, and lets them in once it can', async () => {

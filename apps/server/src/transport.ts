@@ -56,6 +56,7 @@ import type { BotRiverThinker } from './bot-thinker.js'
 import { chairsFilled, type Visit, visitFor, whoLeaves, whoShows } from './bot-traffic.js'
 import { type BoutiqueRequest, type BoutiqueStore, boutiqueFor } from './boutique-service.js'
 import { readServerResourceConfig } from './config.js'
+import { hasContactDetails } from './contact-details.js'
 import {
   buyCosmetic,
   type CosmeticStore,
@@ -120,6 +121,9 @@ interface ConnectionState {
  * yet. The room removes nobody while a hand's seeds are collected, which lasts
  * a moment at the start of every hand, so the first retry is short.
  */
+/** What a removed player is told, with where to say it was a mistake. */
+export const REMOVED =
+  'This account was removed from River for breaking the rules. To appeal, write to play@playriver.uk.'
 const RELEASE_RETRY_MS = 1_000
 /** The longest wait between retries, so a ledger outage is not hammered. */
 const RELEASE_RETRY_MAX_MS = 30_000
@@ -817,15 +821,9 @@ export class RoomHub {
       return
     }
     if (banned) {
-      // Refused at the door rather than seated and removed. The wording does
-      // not distinguish a ban from a bad code, because a banned player learning
-      // exactly which state they are in is the first step to working around it.
-      this.error(
-        connection,
-        message.requestId,
-        'join_rejected',
-        'That code does not match a table.',
-      )
+      // Refused at the door rather than seated and removed, and told why: somebody
+      // who does not know they were removed cannot say that it was a mistake.
+      this.error(connection, message.requestId, 'removed', REMOVED)
       return
     }
     const name = await this.seatName(player, message.name.trim())
@@ -916,11 +914,23 @@ export class RoomHub {
       if (outcome.kind === 'chipsGranted' && outcome.targetPlayerId === player.playerId) {
         connection.balance = outcome.balance
       }
+      if (outcome.kind === 'banChanged' && outcome.banned) await this.remove(outcome.targetPlayerId)
       this.send(connection, { kind: 'adminResult', requestId: message.requestId, outcome })
     } catch (error) {
       this.onError('admin: action failed', error)
       this.error(connection, message.requestId, 'admin_failed', 'That could not be processed')
     }
+  }
+
+  /**
+   * Puts a player out of the table they are at. Their chips go back to them as they
+   * do for anybody who drops out, and the ban list is what keeps them out.
+   */
+  async remove(playerId: string): Promise<void> {
+    const connection = this.activePlayers.get(playerId)
+    if (connection === undefined) return
+    connection.peer.close(4006, 'Removed')
+    await this.disconnect(connection)
   }
 
   /** Whether what they have on the table would buy the smallest seat again, so their purse need not. */
@@ -1110,12 +1120,14 @@ export class RoomHub {
    * A new table does not exist until somebody enters it. Its name is kept for a
    * moment, so that people who ask together are sent to the same one.
    */
-  openTable(): { roomId: string; people: number } {
+  openTable(apart: ReadonlySet<string> = new Set()): { roomId: string; people: number } {
     let best: { roomId: string; people: number } | null = null
     for (const [roomId, state] of this.rooms) {
       if (!state.room.config.open) continue
       const people = this.presentAt(state)
       if (people === 0 || this.peopleAt(state) >= state.room.config.maxSeats) continue
+      if ([...state.connections].some(({ player }) => player && apart.has(player.playerId)))
+        continue
       if (best === null || people > best.people) best = { roomId, people }
     }
     if (best !== null) return best
@@ -1448,6 +1460,15 @@ export class RoomHub {
     }
     const sentAtMs = state.room.config.nowMs()
     if (command.kind === 'chat') {
+      if (state.room.config.open && hasContactDetails(command.text)) {
+        this.error(
+          connection,
+          message.requestId,
+          'chat_refused',
+          'Links, email addresses and phone numbers cannot be sent at an open table.',
+        )
+        return
+      }
       this.broadcastSocial(state, message.requestId, {
         kind: 'chat',
         playerId: player.playerId,

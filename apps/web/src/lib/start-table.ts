@@ -38,9 +38,15 @@ export interface OpenTable {
  * Where it cannot be asked, a new open table of this browser's own: the house's
  * players are there, and others are sent to it once somebody is sitting.
  */
-export async function findOpenTable(request: typeof fetch = fetch): Promise<OpenTable> {
+export async function findOpenTable(
+  request: typeof fetch = fetch,
+  token?: () => Promise<string>,
+): Promise<OpenTable> {
   try {
-    const response = await request('/api/tables/open', { cache: 'no-store' })
+    // Says who is asking, so that nobody is sent to somebody they blocked.
+    const who = await token?.().catch(() => undefined)
+    const headers = who === undefined ? {} : { authorization: `Bearer ${who}` }
+    const response = await request('/api/tables/open', { cache: 'no-store', headers })
     const body = (await response.json()) as { roomId?: unknown; playing?: unknown }
     if (response.ok && typeof body.roomId === 'string') {
       return {

@@ -47,5 +47,6 @@ export async function midasAvailable(request: typeof fetch = fetch): Promise<boo
 
 /** Return a refused challenge to the menu, where live capacity can be refreshed. */
 export function botAdmissionDestination(code: string): string | null {
+  if (code === 'removed') return '/removed'
   return code === 'midas_busy' ? '/?midas=busy' : null
 }

@@ -210,7 +210,14 @@ export function PersonCard({
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />
-          <p>The last few things they said at this table go with it.</p>
+          <p>
+            The last few things they said at this table go with it. {name} is never told about it,
+            or who sent it. See the{' '}
+            <a href="/rules" target="_blank" rel="noreferrer">
+              rules
+            </a>
+            .
+          </p>
           <button type="submit" className="person-send" disabled={reason === null || busy}>
             Send report
           </button>

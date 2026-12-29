@@ -24,11 +24,13 @@ import { SupabaseHandShelf, withHandCalls } from './hands-http.js'
 import { houseBoardRoute, SupabaseHouseBoards } from './house-board.js'
 import { SupabaseLedger } from './ledger.js'
 import { openTableRoute } from './open-table-route.js'
+import { supabaseKeptApart } from './player-blocks.js'
 import { SupabasePlayerHandStore } from './player-hand-store.js'
 import { SupabasePlayerNames } from './player-names.js'
 import { SupabasePlayerReports } from './player-report-store.js'
 import { fetchPrivateModels } from './private-models.js'
 import { publicProfileRoute, SupabasePublicProfiles } from './public-profiles.js'
+import { SupabaseReportShelf, withReportDesk } from './report-desk.js'
 import { SupabaseTableItemStore } from './table-item-store.js'
 import { tableLinkRoute } from './table-link-route.js'
 import { RoomHub } from './transport.js'
@@ -129,21 +131,15 @@ async function start(): Promise<void> {
   // Paying back what a crash left seated needs the table its migration makes;
   // off until that migration has been applied and this is switched on.
   const refundCrashes = process.env.TABLE_CRASH_REFUND === 'true'
-  // Bans kept in the database need the table their migration makes, and a
-  // check against a table that is not there refuses every player at the door;
-  // off, and held in memory, until that migration has been applied and this is
-  // switched on.
-  const durableBans = process.env.PLAYER_BANS_DURABLE === 'true'
+  // One list, for the door of every table and for the reports page: somebody
+  // removed on the page has to be somebody the tables refuse.
+  const bans = new SupabaseBanList({
+    supabaseUrl: config.supabaseUrl,
+    serviceRoleKey: config.serviceRoleKey,
+  })
   const hub = new RoomHub({
     ...(refundCrashes ? { seatings: ledger } : {}),
-    ...(durableBans
-      ? {
-          bans: new SupabaseBanList({
-            supabaseUrl: config.supabaseUrl,
-            serviceRoleKey: config.serviceRoleKey,
-          }),
-        }
-      : {}),
+    bans,
     // A person who opens River alone should find a table with people at it:
     // three to eight of them, in chairs the table's room id picks.
     botSeats: 'random',
@@ -211,7 +207,14 @@ async function start(): Promise<void> {
     [
       botCapabilitiesRoute(hub),
       tableLinkRoute(hub),
-      openTableRoute(hub),
+      openTableRoute(
+        hub,
+        supabaseKeptApart({
+          supabaseUrl: config.supabaseUrl,
+          serviceRoleKey: config.serviceRoleKey,
+          verifyToken: createSupabaseTokenVerifier({ supabaseUrl: config.supabaseUrl }),
+        }),
+      ),
       houseBoardRoute(
         new SupabaseHouseBoards({
           supabaseUrl: config.supabaseUrl,
@@ -243,6 +246,24 @@ async function start(): Promise<void> {
     },
     pages,
   )
+  // The reports players make, for whoever runs River.
+  const withDesk = withReportDesk(
+    {
+      shelf: new SupabaseReportShelf({
+        supabaseUrl: config.supabaseUrl,
+        serviceRoleKey: config.serviceRoleKey,
+        bans,
+      }),
+      bans,
+      verifyToken: createSupabaseTokenVerifier({ supabaseUrl: config.supabaseUrl }),
+      remove: (playerId) => hub.remove(playerId),
+      onError: (error) => {
+        process.stderr.write(`river: desk: ${errorText(error)}
+`)
+      },
+    },
+    routes,
+  )
   // The public bot API: other people's bots play Nyx over HTTP. Off unless
   // switched on, and then only after its key table's migration has been applied.
   let botApi: BotApi | undefined
@@ -255,7 +276,7 @@ async function start(): Promise<void> {
   }
   const server = createServer(
     botApi === undefined
-      ? routes
+      ? withDesk
       : withBotApi(
           {
             api: botApi,
@@ -269,7 +290,7 @@ async function start(): Promise<void> {
 `)
             },
           },
-          routes,
+          withDesk,
         ),
   )
   const sockets = attachRiverWebSocketServer(server, hub)

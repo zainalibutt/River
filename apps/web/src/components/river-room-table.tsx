@@ -293,6 +293,8 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
   const venueId = view.venueId
   const [connection, setConnection] = useState<ConnectionState>('connecting')
   const [notice, setNotice] = useState<string | null>(null)
+  /** Why the last line said was not passed on, until something else is. */
+  const [chatStopped, setChatStopped] = useState<string | null>(null)
   const [joinCode, setJoinCode] = useState(inviteCode ?? '')
   const [upgradeState, setUpgradeState] = useState<UpgradeState>(expired ? 'expired' : 'idle')
   // Whether the server knows this player by an account rather than as a guest.
@@ -723,6 +725,10 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
             const destination = botAdmissionDestination(message.code)
             if (destination !== null) {
               window.location.assign(destination)
+              return
+            }
+            if (message.code === 'chat_refused') {
+              setChatStopped(message.message)
               return
             }
             const refused = seatRequestRef.current
@@ -2572,7 +2578,11 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 connected={connection === 'connected'}
                 draft={chatDraft}
                 onDraft={setChatDraft}
-                onSay={(text) => socketRef.current?.social({ kind: 'chat', text })}
+                stopped={chatStopped}
+                onSay={(text) => {
+                  setChatStopped(null)
+                  socketRef.current?.social({ kind: 'chat', text })
+                }}
                 onClose={() => setSocialOpen(false)}
               />
             ) : null}

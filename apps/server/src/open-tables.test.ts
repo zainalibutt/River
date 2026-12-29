@@ -115,6 +115,36 @@ describe('open tables', () => {
     expect(hub.openTable().roomId).not.toBe(roomId)
   })
 
+  it('sends nobody to a table with somebody they are kept apart from', async () => {
+    const ann = await arrive('ann')
+    const { roomId } = hub.openTable()
+    await ann.enter(roomId)
+    await ann.sit()
+    expect(hub.openTable(new Set(['person-ann'])).roomId).not.toBe(roomId)
+    expect(hub.openTable(new Set(['person-ben'])).roomId).toBe(roomId)
+  })
+
+  it('stops a line with a way to reach somebody in it, and only at an open table', async () => {
+    const ann = await arrive('ann')
+    const ben = await arrive('ben')
+    const { roomId } = hub.openTable()
+    await ann.enter(roomId)
+    await ben.enter(roomId)
+    const talk = (peer: Peer) =>
+      peer.messages.flatMap((one) =>
+        one.kind === 'social' && one.event.kind === 'chat' ? [one.event.text] : [],
+      )
+    const chat = (text: string) => ({ kind: 'social', command: { kind: 'chat', text } })
+    await ann.say(chat('text me on 07700 900123'))
+    expect(ann.peer.error?.message).toContain('cannot be sent at an open table')
+    await ann.say(chat('nice hand'))
+    expect(talk(ben.peer)).toEqual(['nice hand'])
+    const cat = await arrive('cat')
+    await cat.enter('friends-only', { open: false })
+    await cat.say(chat('text me on 07700 900123'))
+    expect(talk(cat.peer)).toEqual(['text me on 07700 900123'])
+  })
+
   it('offers a new table once the last one it named is in use and full', async () => {
     const { roomId } = hub.openTable()
     for (let n = 0; n < 9; n += 1) {

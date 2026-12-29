@@ -6,7 +6,7 @@
  * table is told that a report was made.
  */
 
-export const REPORT_REASONS = ['abuse', 'threats', 'spam', 'cheating', 'other'] as const
+export const REPORT_REASONS = ['abuse', 'threats', 'child', 'spam', 'cheating', 'other'] as const
 export type ReportReason = (typeof REPORT_REASONS)[number]
 
 export function isReportReason(value: unknown): value is ReportReason {

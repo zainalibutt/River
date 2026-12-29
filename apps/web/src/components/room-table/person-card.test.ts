@@ -45,6 +45,7 @@ function panel(open: boolean) {
       onPerson: nothing,
       speaking: new Set<string>(),
       censor: (text: string) => text,
+      stopped: null,
       connected: true,
       draft: '',
       onDraft: nothing,

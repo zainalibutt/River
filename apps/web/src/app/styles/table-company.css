@@ -339,6 +339,17 @@
   transform: translateX(-50%);
 }
 
+.chat-stopped {
+  margin: 0;
+  color: #f0a08c;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.chat-stopped:not(:empty) {
+  padding: 6px 14px;
+}
+
 .chat-quick {
   display: flex;
   overflow-x: auto;
