@@ -43,6 +43,7 @@ import { type Person, PersonCard } from '@/components/room-table/person-card'
 import { RabbitHunt } from '@/components/room-table/rabbit-hunt'
 import { RoomSeat } from '@/components/room-table/room-seat'
 import { SaveTicket } from '@/components/room-table/save-ticket'
+import { ShopButton } from '@/components/room-table/shop-button'
 import { ShowdownStage } from '@/components/room-table/showdown-stage'
 import { SoundMenu } from '@/components/room-table/sound-menu'
 import { TableCluster } from '@/components/room-table/table-cluster'
@@ -2388,6 +2389,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 The left side never had the problem because it is one positioned
                 element with flex children. This is that. */}
             <div className="hud-corner hud-corner-right">
+              <ShopButton />
               <button
                 type="button"
                 className={`lobby-toggle-button${lobbyOpen ? ' open' : ''}`}

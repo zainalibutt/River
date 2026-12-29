@@ -580,6 +580,15 @@ export function ClubMenu() {
         </div>
 
         <nav className="club-home-tools" aria-label="Settings">
+          {/* Only where there is a room to wear it in. */}
+          {roomOffered && phone === false ? (
+            <button type="button" className="club-home-shop" onClick={() => router.push('/shop')}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 8.4V7.2a2.2 2.2 0 1 0-2.2-2.2M12 8.4l8.6 6.6a1.3 1.3 0 0 1-.8 2.3H4.2a1.3 1.3 0 0 1-.8-2.3Z" />
+              </svg>
+              Shop
+            </button>
+          ) : null}
           <RiverSoundControl />
           <RiverMusicControl />
           <button

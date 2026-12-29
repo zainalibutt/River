@@ -7,7 +7,7 @@ import { EmoteFan } from './emote-fan'
 import { KEEPSAKES, keep, NAMES } from './keepsakes'
 
 /** What is for sale for the table, as it looks from the chair. */
-const objects: Objects = Object.fromEntries(
+export const objects: Objects = Object.fromEntries(
   KEEPSAKES.map((id) => [
     id,
     () => (
