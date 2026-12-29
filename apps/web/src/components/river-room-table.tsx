@@ -1652,6 +1652,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           heroStack={shownView.seats.find((seat) => seat.playerId === view.selfId)?.stack ?? null}
           viewport={viewport}
           table={{
+            room: roomId,
             chipMoments,
             showdown,
             seatActions,
@@ -1874,6 +1875,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           ) : (
             <Table2D
               view={feltView}
+              room={roomId}
               geometry={LANDSCAPE}
               chipMoments={chipMoments}
               showdown={showdown}

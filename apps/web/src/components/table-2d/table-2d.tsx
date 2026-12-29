@@ -40,6 +40,7 @@ import {
 import { fittedFontSize } from '@/lib/fit-text'
 import { formatAmount } from '@/lib/presentation'
 import { accentFor } from '@/lib/seat-accents'
+import { castAt } from '@/lib/seat-cast'
 import type { ShowdownPlan } from '@/lib/showdown-plan'
 import type { SeatBubble } from '@/lib/social'
 import {
@@ -55,7 +56,7 @@ import { tableNow, tableRate } from '@/lib/table-clock'
 import { type SoundEffect, tableSound } from '@/lib/table-sound'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
 import { ChipPile } from './chip-pile'
-import { Dealer, Shoe } from './dealer'
+import { Dealer } from './dealer'
 import './table-2d.css'
 
 /**
@@ -117,6 +118,8 @@ export interface Table2DProps {
   /** The seat whose hand the showdown is telling right now, lit until the next one. */
   showingSeat?: number | null
   phone?: boolean
+  /** Which table this is: it decides who is sitting at it, as it does in 3D. */
+  room?: string
 }
 
 /** The dealer stands a little larger than the players' placards: they are the table's host. */
@@ -179,7 +182,9 @@ export function Table2D(props: Table2DProps) {
   const dealerSeat = view.seats.find((seat) => seat.dealer)
   const dealFrom = layout.headsUp
     ? (spots.get(dealerSeat?.seat ?? 0)?.button ?? layout.shoe)
-    : layout.shoe
+    : { u: geometry.a * 0.05, v: -geometry.b * 0.84 }
+  // The same people the carriage has in these chairs.
+  const cast = castAt(props.room ?? '', view.seats, view.seats.length)
   const styles = useMemo(() => planeStyle(geometry), [geometry])
 
   // The dealer's cards, moved on by each view the room sends.
@@ -378,7 +383,6 @@ export function Table2D(props: Table2DProps) {
   }
 
   const dealer = layout.dealer
-  const shoe = project(geometry, layout.shoe)
 
   return (
     <div
@@ -387,8 +391,10 @@ export function Table2D(props: Table2DProps) {
     >
       <div className="t2d-room" />
       <div className="t2d-scene" style={styles.scene}>
+        <div className="t2d-wall" />
         <div className="t2d-plane" style={styles.plane}>
           <div className="t2d-rail" />
+          <div className="t2d-studs" />
           <div className="t2d-stitch" style={{ inset: px(geometry.rail * 0.5) }} />
           <div className="t2d-felt" style={{ inset: px(geometry.rail) }} />
           <div className="t2d-inlay" style={{ inset: px(geometry.rail + 10) }} />
@@ -408,8 +414,25 @@ export function Table2D(props: Table2DProps) {
               />
             )
           })}
-          <div className="t2d-mark" style={offsetStyle(layout.mark, geometry)}>
-            River
+          {layout.board.map((place) => (
+            <div
+              key={place.u}
+              className="t2d-place"
+              style={{
+                ...offsetStyle(place, geometry),
+                width: px(layout.boardCard.width),
+                height: px(layout.boardCard.height),
+              }}
+            />
+          ))}
+          <div
+            className="t2d-mark"
+            style={offsetStyle(
+              { u: 0, v: (layout.board[0]?.v ?? 0) + layout.boardCard.height * 0.76 },
+              geometry,
+            )}
+          >
+            The Night Train
           </div>
           {view.seats.map((seat) => {
             if (!seat.dealer) return null
@@ -459,16 +482,7 @@ export function Table2D(props: Table2DProps) {
             style={{
               left: px(dealer.x),
               top: px(dealer.y),
-              transform: `translate(-50%, -100%) scale(${fixed(dealer.scale * (geometry.orientation === 'portrait' ? 0.38 : DEALER_SIZE))})`,
-            }}
-          />
-        )}
-        {layout.headsUp ? null : (
-          <Shoe
-            style={{
-              left: px(shoe.x),
-              top: px(shoe.y),
-              transform: `translate(-50%, -62%) scale(${fixed(shoe.scale * (geometry.orientation === 'portrait' ? 0.4 : 1))})`,
+              transform: `translate(-50%, -100%) scale(${fixed(dealer.scale * (geometry.orientation === 'portrait' ? 0.31 : DEALER_SIZE))})`,
             }}
           />
         )}
@@ -542,6 +556,7 @@ export function Table2D(props: Table2DProps) {
             <Placard
               key={seat.seat}
               seat={seat}
+              face={cast.seats.get(seat.seat)?.id ?? null}
               spot={spot}
               heroSeat={heroSeat}
               acting={view.currentActor?.playerId === seat.playerId && seat.playerId !== null}
@@ -556,6 +571,7 @@ export function Table2D(props: Table2DProps) {
               onSelect={() => props.onSelect(seat.seat)}
               bigBlind={bigBlind}
               phone={props.phone ?? false}
+              facingLeft={spot.placardBox.x + spot.placardBox.width / 2 > geometry.centre.x}
               playerDealt={layout.headsUp}
             />
           )
@@ -792,6 +808,7 @@ function usePhoneFittedName(name: string | null, phone: boolean) {
 
 function Placard({
   seat,
+  face,
   spot,
   heroSeat,
   acting,
@@ -806,9 +823,12 @@ function Placard({
   onSelect,
   bigBlind,
   phone,
+  facingLeft,
   playerDealt,
 }: {
   seat: RoomSeatView
+  /** Who of the cast this player is. */
+  face: string | null
   spot: SeatSpots
   heroSeat: number | null
   acting: boolean
@@ -825,6 +845,8 @@ function Placard({
   onSelect: () => void
   bigBlind: number | null
   phone: boolean
+  /** On the right of the table, so what stands by the plate stands on its outer side. */
+  facingLeft: boolean
   playerDealt: boolean
 }) {
   const nameRef = usePhoneFittedName(seat.name, phone)
@@ -850,7 +872,7 @@ function Placard({
         : null
   return (
     <article
-      className={`t2d-placard${acting ? ' acting' : ''}${seat.folded ? ' folded' : ''}${seat.allIn ? ' all-in' : ''}${winning ? ' winning' : ''}${showing ? ' showing' : ''}${beat ? ' beat' : ''}${note === null ? '' : ' muted'}`}
+      className={`t2d-placard${acting ? ' acting' : ''}${seat.folded ? ' folded' : ''}${seat.allIn ? ' all-in' : ''}${winning ? ' winning' : ''}${showing ? ' showing' : ''}${beat ? ' beat' : ''}${facingLeft ? ' far-side' : ''}${note === null ? '' : ' muted'}`}
       style={{ ...position, ...accentStyle(seat.seat, heroSeat) }}
     >
       <button
@@ -860,11 +882,16 @@ function Placard({
         aria-label={`Inspect ${seat.name ?? 'player'}`}
       />
       <span className="t2d-medallion">
+        {face === null ? (
+          <span className="t2d-monogram">{initials(seat.name)}</span>
+        ) : (
+          <span className="t2d-face">
+            <img src={`/flat/${face}.webp`} width={192} height={192} alt="" draggable={false} />
+          </span>
+        )}
         {acting && turnRemaining !== null ? (
           <TurnWatch key={turnKey} remainingMs={turnRemaining} budgetMs={budgetMs} />
-        ) : (
-          <span className="t2d-monogram">{initials(seat.name)}</span>
-        )}
+        ) : null}
       </span>
       <span className="t2d-plate-text">
         <span ref={nameRef} className="t2d-name">

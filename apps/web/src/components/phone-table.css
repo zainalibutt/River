@@ -577,8 +577,72 @@
   font-size: 14px;
   line-height: 16px;
 }
+/* On a phone a player stands behind their own plate, at its outer corner, clear of their cards. */
 .river-app .phone-felt .t2d-medallion {
+  position: absolute;
+  z-index: -1;
+  bottom: 100%;
+  left: 0;
+  width: 56px;
+  height: 56px;
+  margin: 0;
+  background: none;
+  box-shadow: none;
+}
+.river-app .phone-felt .t2d-placard.far-side .t2d-medallion {
+  right: 0;
+  left: auto;
+}
+.river-app .phone-felt .t2d-face {
+  border-radius: 0;
+  inset: 0;
+  filter: drop-shadow(0 2px 5px rgb(0 0 0 / 70%));
+  mask: linear-gradient(90deg, transparent, #000 12% 88%, transparent);
+}
+.river-app .phone-felt .t2d-face img {
+  bottom: 0;
+  width: 56px;
+  height: 56px;
+}
+.river-app .phone-felt .t2d-medallion .seat-pin {
   display: none;
+}
+@media (max-height: 740px) {
+  .river-app .phone-felt :is(.t2d-medallion, .t2d-face img) {
+    width: 44px;
+    height: 44px;
+  }
+}
+.river-app .phone-felt .t2d-wall {
+  top: -34px;
+  width: 900px;
+  height: 275px;
+  margin-left: -450px;
+}
+/* The rail is a finger wide here: a line of brass and the leather, and nothing finer. */
+.river-app .phone-felt .t2d-studs {
+  display: none;
+}
+.river-app .phone-felt .t2d-rail {
+  box-shadow:
+    0 5px 0 -1px #1c0c09,
+    0 6px 0 -1px #8a6430,
+    0 13px 0 -2px #160a08,
+    0 34px 40px 4px rgb(0 0 0 / 70%),
+    inset 0 1px 1px rgb(255 214 176 / 30%);
+}
+.river-app .phone-felt .t2d-felt {
+  box-shadow:
+    0 0 0 1.5px #b98838,
+    0 0 0 2.5px rgb(0 0 0 / 55%),
+    inset 0 8px 18px rgb(0 0 0 / 55%);
+}
+.river-app .phone-felt .t2d-betline {
+  border-width: 1px;
+}
+.river-app .phone-felt .t2d-place {
+  border-width: 1px;
+  border-radius: 4px;
 }
 .river-app .phone-felt .t2d-select {
   width: 100%;
@@ -600,7 +664,9 @@
   height: 12px;
 }
 .river-app .phone-felt .t2d-mark {
-  font-size: 34px;
+  font-size: 8.5px;
+  letter-spacing: 0.42em;
+  text-indent: 0.42em;
 }
 .river-app .phone-felt .t2d-pile {
   scale: 0.44;
@@ -979,4 +1045,18 @@
 .river-app .phone-table :is(button, input):focus-visible {
   outline: 2px solid var(--rc-focus);
   outline-offset: 3px;
+}
+/* A card in the air here is a third of the size, and so is what it throws on the cloth. */
+.river-app .phone-felt .t2d-card.moving {
+  filter: drop-shadow(
+    0 calc(1px + var(--card-rise, 0) * 22px) calc(1px + var(--card-rise, 0) * 28px) rgb(0 0 0 / 45%)
+  );
+}
+.river-app .phone-felt .t2d-card.moving > :is(.playing-card, .card-back) {
+  box-shadow: 0 2px 5px rgb(0 0 0 / 35%);
+}
+.river-app .phone-felt .t2d-medallion ~ :is(.t2d-tag, .t2d-note) {
+  right: auto;
+  left: 50%;
+  transform: translate(-50%, -62%);
 }
