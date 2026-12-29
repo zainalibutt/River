@@ -609,7 +609,7 @@ export function ClubMenu() {
             {/* For somebody who has never been: what this is, before anything asks to be pressed. */}
             {me === null || me.anonymous ? (
               <p className="club-home-what">
-                Free poker against people and bots, with play chips. No sign-up.{' '}
+                Free poker against people and bots<span>, with play chips. No sign-up.</span>{' '}
                 <Link href="/how">How it works</Link>
               </p>
             ) : null}

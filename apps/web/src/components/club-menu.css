@@ -1562,3 +1562,19 @@
     line-height: 21px;
   }
 }
+
+/* A phone on its side has one line to spare, and none for how many are playing. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .club-home-what {
+    max-width: none;
+    margin-bottom: 4px;
+    font-size: 15px;
+    line-height: 20px;
+    white-space: nowrap;
+  }
+
+  .club-home-what span,
+  .club-home-playing {
+    display: none;
+  }
+}
