@@ -237,6 +237,8 @@ const cloth = fur()
 const SIZE = 1.4
 const HEIGHT = SILL + 0.024
 const EDGE = FAR + 0.068
+/** The window pane, and how far a head or a tail reaches when he stands square to it. */
+const PANE = { z: FAR - 0.03, reach: 0.19 }
 
 /** The two halves of a leg meet at a bent knee or elbow. */
 function limb(
@@ -256,7 +258,7 @@ function limb(
 }
 
 /** Where somebody's glass is left, before his feet, and how far it is from there to the edge, in his centimetres. */
-const GLASS_AT = { x: 1.3, z: 14.2, over: 4.9 }
+const GLASS_AT = { x: 1.3, z: 17, over: 4.9 }
 const tumbler = new THREE.LatheGeometry(
   [[0, 0], [1.5, 0], [1.6, 0.2], [0.3, 0.5], [0.26, 2], [0.9, 2.5], [1.75, 3.6], [1.8, 4.6], [1.35, 5.7], [1.27, 5.7], [1.68, 4.6], [1.6, 3.7], [0, 3.2]] // biome-ignore format: an outline
     .map(([r = 0, y = 0]) => new THREE.Vector2(r * 0.01, y * 0.01)),
@@ -285,7 +287,7 @@ function glassOf() {
 }
 
 /** His cork lies before him on the rail; how far a pat sends it, and how high he has it in the air. */
-const CORK = { r: 0.0125, long: 0.032, out: 0.08, far: 0.05, high: 0.27 }
+const CORK = { r: 0.0125, long: 0.032, out: 0.1, far: 0.05, high: 0.27 }
 /** He sits a little turned, so what lies before his paws is as much to one side. */
 const ASIDE = 0.12 * Math.sin(0.14)
 const bung = new THREE.CylinderGeometry(CORK.r, CORK.r * 1.14, CORK.long, 14).rotateX(Math.PI / 2)
@@ -329,12 +331,16 @@ export function porter() {
     mesh.position.set(
       p.bar ? HALF - 0.43 - p.out : p.along,
       (p.bar ? BAR.top : HEIGHT) + p.drop + 0.065 * SIZE * (1 - Math.cos(roll)),
-      p.bar ? -0.39 : EDGE + p.out + (0.039 * p.turned + 0.064 * Math.sin(roll)) * SIZE,
+      p.bar ? -0.39 : EDGE + p.out + (0.055 * p.turned + 0.064 * Math.sin(roll)) * SIZE,
     )
     if (p.table > 0) {
       const [x, y, z] = catAt()
       mesh.position.lerp(place.set(x, y, z - BEHIND), p.table)
       mesh.position.y += p.hop
+    }
+    if (!p.bar) {
+      const clear = 0.02 + PANE.reach * Math.abs(Math.cos(p.heading))
+      mesh.position.z = Math.max(mesh.position.z, PANE.z + clear)
     }
 
     const hip = 5.96 + stand * 5.69 - loaf * 0.35
@@ -382,7 +388,7 @@ export function porter() {
         (foot.forward * 100) / SIZE +
         (fore ? -2.87 : 2) * loaf +
         lift * 4.26 +
-        (fore ? bat * 1.6 + poke * 4.9 + dab * 2.6 + down * 6.4 : 0)
+        (fore ? bat * 1.6 + poke * 7.7 + dab * 3.6 + down * 6.4 - p.turned * 2.2 : 0)
       const paw = part(bones, leg.paw)
       paw.position.set(x, y, z)
       paw.rotation.x = -lift * 1.05
@@ -427,7 +433,14 @@ export function porter() {
         0.13 * breath * (1 - stand) +
         rear * 8.6 -
         down * 6.4,
-      8.8 + stand * 4.52 + loaf * 1.64 + wash * 0.68 + down * 1.4 - rear * 0.6,
+      8.8 +
+        stand * 4.52 +
+        loaf * 1.64 +
+        wash * 0.68 +
+        down * 1.4 -
+        rear * 0.6 -
+        p.sleep * 3.2 -
+        p.turned * 3,
     )
     let yaw = p.yaw
     let pitch = p.pitch
@@ -467,6 +480,8 @@ export function porter() {
       eye.scale.y = 1 - 0.998 * p.lid
       eye.position.z -= 1.2 * p.lid ** 8
     }
+    // At the table it lies on the side away from the dealer.
+    const curls = p.table > 0.5 ? -1 : 1
     let x = 0
     let y = hip + 0.24 + loaf * 0.45
     let z = rump - 3.45
@@ -474,7 +489,7 @@ export function porter() {
       const bone = part(bones, part(tail, i))
       const u = i / (tail.length - 1)
       const turn = Math.PI * Math.max(0, 1 - u * 2.65)
-      const yaw = turn + (Math.PI - turn) * stand + (0.34 * p.flick - 0.96 * sit) * u ** 4
+      const yaw = curls * (turn + (Math.PI - turn) * stand + (0.34 * p.flick - 0.96 * sit) * u ** 4)
       const lift = (2 * back - 1) * 0.93 * Math.max(0, 1 - u * 2.85)
       const angle =
         lift +
