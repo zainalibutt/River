@@ -23,6 +23,7 @@ import {
 import type { Clock } from './character'
 import { type Door, type Drawn, drawnIn } from './coming'
 import { Doors } from './coming-doors'
+import { Furnishings } from './furnishings'
 import { coloured } from './instanced'
 import { FACE, LAMP, poolTexture, SCONCES, WALLS } from './light'
 import { litInTheRoom, litThroughGlass, moonAt, OUTSIDE, POSTS, passingAt } from './outside'
@@ -512,6 +513,7 @@ export function Train({
       )}
       <Bar clock={clock} empty={bench} secret={secret} />
       {bench ? null : <Patience clock={clock} />}
+      <Furnishings clock={clock} />
 
       <Chairs
         clock={clock}
