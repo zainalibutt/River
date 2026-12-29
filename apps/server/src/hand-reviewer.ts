@@ -23,7 +23,13 @@ const IDLE_MS = 120_000
  * asked for. The thread starts with the first and goes when nobody wants one,
  * so a server where nobody asks pays nothing for it.
  */
-export function workerHandReviewer(options: { readonly execArgv?: string[] } = {}): HandReviewer {
+export function workerHandReviewer(
+  options: {
+    readonly execArgv?: string[]
+    /** The longest one decision may take, where the usual limit is too short to finish in. */
+    readonly decisionMostMs?: number
+  } = {},
+): HandReviewer {
   let worker: Worker | null = null
   let idle: ReturnType<typeof setTimeout> | null = null
   let next = 0
@@ -41,6 +47,7 @@ export function workerHandReviewer(options: { readonly execArgv?: string[] } = {
       : './hand-review-worker.js'
     const created = new Worker(new URL(source, import.meta.url), {
       ...(options.execArgv === undefined ? {} : { execArgv: options.execArgv }),
+      workerData: { decisionMostMs: options.decisionMostMs },
       resourceLimits: { maxOldGenerationSizeMb: 512 },
     })
     created.unref()

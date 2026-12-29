@@ -160,6 +160,8 @@ export function reviewHand(
   ownHole: readonly Card[],
   policy: BotPolicy,
   beforeEach: () => void = () => undefined,
+  /** Whether the answer just given was cut off too early to be worth anything. */
+  cutShort: () => boolean = () => false,
 ): HandReview | null {
   const decisions = ownDecisions(record, playerId, ownHole)
   if (decisions === null) return null
@@ -191,6 +193,7 @@ export function reviewHand(
       } catch {
         captured = undefined
       }
+      if (cutShort()) captured = undefined
       if (captured === undefined) {
         const live = observation.seats.filter((seat) => seat.playerId !== null && !seat.folded)
         return { ...base, choices: null, why: live.length > 2 ? 'many' : 'unsolved' }

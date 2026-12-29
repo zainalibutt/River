@@ -101,8 +101,10 @@ async function answer(
     const review = await reviewer.review(saved.record, playerId, saved.ownHole)
     if (review === 'busy') return refuse(503, 'The solver is busy. Try again in a minute.')
     if (review === null) return refuse(422, 'The solver could not work that hand out.')
-    // The answer is worth giving even where it cannot be kept.
-    await shelf.keepReview(playerId, handId, review).catch(() => undefined)
+    // The answer is worth giving even where it cannot be kept. One with a gap in it is not
+    // kept, because a server with less to do may fill it next time.
+    if (!review.decisions.some(({ why }) => why === 'unsolved'))
+      await shelf.keepReview(playerId, handId, review).catch(() => undefined)
     return { status: 200, body: review }
   } finally {
     asking.delete(playerId)
