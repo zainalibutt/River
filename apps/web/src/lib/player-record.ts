@@ -51,15 +51,6 @@ export function scorecard(hands: readonly RecordedHand[]): Scorecard {
   return { hands: hands.length, netBigBlinds, showdowns, showdownsWon }
 }
 
-/** The hands played with the champion at the table. */
-export function againstNyx(hands: readonly RecordedHand[]): Scorecard {
-  // Historical player_hands rows store display names. Keep Nell as an alias;
-  // do not rewrite those records or change the champion's bot:nell identity.
-  return scorecard(
-    hands.filter((hand) => hand.opponents.includes('Nyx') || hand.opponents.includes('Nell')),
-  )
-}
-
 /** Hands grouped into sittings, newest first, split wherever play stopped for half an hour. */
 export function sessions(hands: readonly RecordedHand[]): RecordSession[] {
   const ordered = [...hands].sort((a, b) => a.playedAtMs - b.playedAtMs)

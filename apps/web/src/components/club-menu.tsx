@@ -662,6 +662,9 @@ export function ClubMenu() {
                   Your profile
                 </button>
               ) : null}
+              <button type="button" className="club-link" onClick={() => router.push('/board')}>
+                Leaderboard
+              </button>
               <button type="button" className="club-link" onClick={() => router.push('/record')}>
                 Your record
               </button>

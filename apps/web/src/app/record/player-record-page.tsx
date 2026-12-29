@@ -6,8 +6,8 @@ import { CarriagePicture } from '@/components/carriage-picture'
 import { RiverHandHistory } from '@/components/river-hand-history'
 import { RiverWordmark } from '@/components/river-wordmark'
 import { createRiverAuthClient, ensureRiverSession, loadBrowserAuthConfig } from '@/lib/auth'
+import { standingLine, standingsFrom } from '@/lib/house-board'
 import {
-  againstNyx,
   type RecordedHand,
   recordedHandFrom,
   type Scorecard,
@@ -64,6 +64,7 @@ export function PlayerRecordPage() {
   const router = useRouter()
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' })
   const [replaying, setReplaying] = useState(false)
+  const [standings, setStandings] = useState<ReturnType<typeof standingsFrom>>({})
 
   useEffect(() => {
     let cancelled = false
@@ -84,7 +85,10 @@ export function PlayerRecordPage() {
           const hand = recordedHandFrom(row as Record<string, unknown>)
           return hand === null ? [] : [hand]
         })
-        if (!cancelled) setLoaded({ kind: 'ready', playerId: session.user.id, hands })
+        const house = await client.from('house_records').select('bot, hands, net_big_blinds')
+        if (cancelled) return
+        setStandings(standingsFrom(house.data ?? []))
+        setLoaded({ kind: 'ready', playerId: session.user.id, hands })
       } catch {
         if (!cancelled) setLoaded({ kind: 'failed' })
       }
@@ -96,7 +100,6 @@ export function PlayerRecordPage() {
 
   const hands = loaded.kind === 'ready' ? loaded.hands : []
   const overall = useMemo(() => scorecard(hands), [hands])
-  const nyx = useMemo(() => againstNyx(hands), [hands])
   const sittings = useMemo(() => sessions(hands).slice(0, 8), [hands])
   const replayable = useMemo(
     () =>
@@ -167,12 +170,15 @@ export function PlayerRecordPage() {
                 </p>
               ) : null}
 
-              <h3 className="record-heading">Against Nyx</h3>
-              {nyx.hands === 0 ? (
-                <p className="club-folio-note">You have not sat with Nyx yet.</p>
-              ) : (
-                <ScoreRows card={nyx} />
-              )}
+              <h3 className="record-heading">Against Midas and Nyx</h3>
+              {(['midas', 'nyx'] as const).map((bot) => (
+                <p key={bot} className="club-folio-note">
+                  {standingLine(bot, standings[bot])}
+                </p>
+              ))}
+              <button type="button" className="club-link" onClick={() => router.push('/board')}>
+                See the leaderboard
+              </button>
 
               <h3 className="record-heading">Recent sittings</h3>
               <ol className="record-sittings">

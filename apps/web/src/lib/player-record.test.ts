@@ -1,7 +1,6 @@
 import type { HandRecord } from '@river/engine'
 import { describe, expect, it } from 'vitest'
 import {
-  againstNyx,
   type RecordedHand,
   recordedHandFrom,
   SESSION_GAP_MS,
@@ -36,7 +35,6 @@ describe('a private record', () => {
 
   it('counts each hand at its own stake and every showdown', () => {
     expect(scorecard(hands)).toEqual({ hands: 4, netBigBlinds: 5, showdowns: 2, showdownsWon: 1 })
-    expect(againstNyx(hands)).toEqual({ hands: 2, netBigBlinds: 2, showdowns: 2, showdownsWon: 1 })
   })
 
   it('splits sittings where play stopped for half an hour, newest first', () => {

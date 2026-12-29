@@ -19,6 +19,7 @@ import { SupabaseBoutiqueStore } from './boutique-store.js'
 import { assertDevelopmentDatabase, readServerConfig } from './config.js'
 import { SupabaseCosmeticStore } from './cosmetic-store.js'
 import { createSupabaseEconomy } from './economy-service.js'
+import { houseBoardRoute, SupabaseHouseBoards } from './house-board.js'
 import { SupabaseLedger } from './ledger.js'
 import { openTableRoute } from './open-table-route.js'
 import { SupabasePlayerHandStore } from './player-hand-store.js'
@@ -208,6 +209,12 @@ async function start(): Promise<void> {
       botCapabilitiesRoute(hub),
       tableLinkRoute(hub),
       openTableRoute(hub),
+      houseBoardRoute(
+        new SupabaseHouseBoards({
+          supabaseUrl: config.supabaseUrl,
+          serviceRoleKey: config.serviceRoleKey,
+        }),
+      ),
       publicProfileRoute(
         new SupabasePublicProfiles({
           supabaseUrl: config.supabaseUrl,
