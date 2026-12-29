@@ -7,6 +7,7 @@ import { BETTING_ICON } from '@/components/betting-icons'
 import { RiverHandHistory } from '@/components/river-hand-history'
 import { RiverSettings } from '@/components/river-settings'
 import { RollingAmount } from '@/components/rolling-amount'
+import { Company, type Person } from '@/components/room-table/person-card'
 import { TypedAmount } from '@/components/room-table/typed-amount'
 import { Table2D, type Table2DProps } from '@/components/table-2d/table-2d'
 import { CardBack, PlayingCard } from '@/components/table-pieces'
@@ -51,6 +52,11 @@ export interface PhoneTableProps {
   onPreferences: (next: Preferences) => void
   hands: readonly SessionHand[]
   feed: readonly SocialFeedEntry[]
+  people: readonly Person[]
+  quiet: ReadonlySet<string>
+  /** Somebody's card, which stands in for the talk in the chat sheet while it is open. */
+  personCard: ReactNode
+  onPerson: (person: Person) => void
   unread: number
   onChatOpen: (open: boolean) => void
   chatDraft: string
@@ -156,6 +162,7 @@ export function PhoneTable(props: PhoneTableProps) {
           allInTo: max,
         })
   const inspectedSeat = view.seats.find((seat) => seat.seat === inspected)
+  const inspectedPerson = props.people.find(({ playerId }) => playerId === inspectedSeat?.playerId)
 
   return (
     <section
@@ -215,6 +222,18 @@ export function PhoneTable(props: PhoneTableProps) {
           onSelect={setInspected}
         />
         {props.showdownStage}
+        {inspectedPerson !== undefined ? (
+          <button
+            className="phone-person-open"
+            type="button"
+            onClick={() => {
+              props.onPerson(inspectedPerson)
+              open('chat')
+            }}
+          >
+            Mute or report
+          </button>
+        ) : null}
         {inspectedSeat?.playerId ? (
           <button className="phone-inspected" type="button" onClick={() => setInspected(null)}>
             {inspectedSeat.name} · {formatAmount(inspectedSeat.stack, false, bigBlind)} · Close
@@ -470,40 +489,54 @@ export function PhoneTable(props: PhoneTableProps) {
             ) : null}
             {panel === 'chat' ? (
               <>
-                <ol className="phone-chat-feed" aria-live="polite">
-                  {props.feed.map((entry) => (
-                    <li key={entry.id}>
-                      <strong>{entry.name}</strong>
-                      <span>
-                        {props.preferences.censorProfanity
-                          ? censorProfanity(entry.text)
-                          : entry.text}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-                <form
-                  className="phone-chat-entry"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    props.onSendChat()
-                  }}
-                >
-                  <label className="visually-hidden" htmlFor="phone-chat">
-                    Message the table
-                  </label>
-                  <input
-                    id="phone-chat"
-                    autoComplete="off"
-                    placeholder="Say something"
-                    value={props.chatDraft}
-                    onChange={(event) => props.onChatDraft(event.target.value)}
-                    maxLength={CHAT_MAX_LENGTH}
-                  />
-                  <button type="submit" disabled={!props.connected}>
-                    Send
-                  </button>
-                </form>
+                {props.personCard}
+                <div data-chat-talk tabIndex={-1} hidden={props.personCard !== null}>
+                  <Company people={props.people} quiet={props.quiet} onPerson={props.onPerson} />
+                  <ol className="phone-chat-feed" aria-live="polite">
+                    {props.feed.map((entry) => (
+                      <li key={entry.id}>
+                        {entry.self ? (
+                          <strong>{entry.name}</strong>
+                        ) : (
+                          <button
+                            type="button"
+                            className="person-name"
+                            onClick={() => props.onPerson(entry)}
+                          >
+                            {entry.name}
+                          </button>
+                        )}
+                        <span>
+                          {props.preferences.censorProfanity
+                            ? censorProfanity(entry.text)
+                            : entry.text}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                  <form
+                    className="phone-chat-entry"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      props.onSendChat()
+                    }}
+                  >
+                    <label className="visually-hidden" htmlFor="phone-chat">
+                      Message the table
+                    </label>
+                    <input
+                      id="phone-chat"
+                      autoComplete="off"
+                      placeholder="Say something"
+                      value={props.chatDraft}
+                      onChange={(event) => props.onChatDraft(event.target.value)}
+                      maxLength={CHAT_MAX_LENGTH}
+                    />
+                    <button type="submit" disabled={!props.connected}>
+                      Send
+                    </button>
+                  </form>
+                </div>
               </>
             ) : null}
             {panel === 'invite' ? (

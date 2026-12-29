@@ -71,6 +71,12 @@ import {
 import type { Ledger, LedgerEntry, SeatDebit, Seating, SeatingStore } from './ledger.js'
 import { type PlayerHandStore, playerHandRows } from './player-hand-store.js'
 import type { PlayerNames } from './player-names.js'
+import {
+  type PlayerReportStore,
+  ReportAllowance,
+  type ReportOutcome,
+  TableTalk,
+} from './player-reports.js'
 import type { RoomCommand, RoomEvent, RoomResult, VenueId } from './protocol.js'
 import { defaultRoomConfig, newInviteCode, Room, stakeForId, turnBudgetsForPreset } from './room.js'
 import {
@@ -161,6 +167,8 @@ interface RoomState {
   socialActions: Map<string, number[]>
   speakingPlayers: Set<string>
   activeEmotes: Set<string>
+  /** The last few lines each player said here, for a report of them and for nothing else. */
+  talk: TableTalk
   /** What each person has on, for as long as they are at the table; and when they last changed. */
   looks: Map<string, PlayerLook>
   lookedAtMs: Map<string, number[]>
@@ -327,6 +335,8 @@ export interface RoomHubOptions {
    * everybody sits under the name their client sends.
    */
   playerNames?: PlayerNames
+  /** Where a report of a player is written. Without it, whoever reports is told it was not kept. */
+  reports?: PlayerReportStore
 }
 
 const DEFAULT_BOT_THINK_CAP = 4_000
@@ -385,6 +395,8 @@ export class RoomHub {
   private readonly pendingOpponentWrites = new Map<string, Promise<void>>()
   private readonly seatingStore: SeatingStore | undefined
   private readonly playerNames: PlayerNames | undefined
+  private readonly reports: PlayerReportStore | undefined
+  private readonly reportAllowance = new ReportAllowance()
   /** Seatings that have ended whose close the book has not taken yet. */
   private readonly unconfirmedCloses = new Map<string, Seating>()
   /** Set by `settleAllTables`: every table is frozen where it stands, to be paid out. */
@@ -425,6 +437,7 @@ export class RoomHub {
     this.actionShadow = options.actionShadow
     this.seatingStore = options.seatings
     this.playerNames = options.playerNames
+    this.reports = options.reports
     this.boutique = options.boutique
     this.economy = options.economy ?? null
     this.tableItems = options.tableItems
@@ -641,6 +654,10 @@ export class RoomHub {
     }
     if (message.kind === 'buyTableItem' || message.kind === 'equipTableItem') {
       await this.tableItem(connection, message)
+      return
+    }
+    if (message.kind === 'report') {
+      await this.report(connection, message)
       return
     }
     if (connection.roomId === null) {
@@ -1367,6 +1384,59 @@ export class RoomHub {
     state.activeEmotes.add(player.playerId)
   }
 
+  /**
+   * One player reporting another, answered to them alone.
+   *
+   * It stays out of the room's queue: writing it down holds up nobody's hand.
+   */
+  private async report(
+    connection: ConnectionState,
+    message: Extract<ClientMessage, { kind: 'report' }>,
+  ): Promise<void> {
+    const outcome = await this.fileReport(connection, message)
+    if (connection.closed) return
+    this.send(connection, { kind: 'report', requestId: message.requestId, outcome })
+  }
+
+  private async fileReport(
+    connection: ConnectionState,
+    message: Extract<ClientMessage, { kind: 'report' }>,
+  ): Promise<ReportOutcome> {
+    const reporterId = connection.player?.playerId
+    const reportedId = message.targetPlayerId
+    if (reportedId === reporterId) return { kind: 'refused', reason: 'self' }
+    const state = connection.roomId === null ? undefined : this.rooms.get(connection.roomId)
+    // Only somebody who has been at this table, so that a report is never of an id from elsewhere.
+    if (
+      reporterId === undefined ||
+      state === undefined ||
+      !(
+        state.talk.has(reportedId) ||
+        state.room.viewFor(reporterId).seats.some((seat) => seat.playerId === reportedId)
+      )
+    ) {
+      return { kind: 'refused', reason: 'not-here' }
+    }
+    if (this.reports === undefined) return { kind: 'refused', reason: 'unavailable' }
+    if (!this.reportAllowance.take(reporterId, Date.now())) {
+      return { kind: 'refused', reason: 'too-many' }
+    }
+    try {
+      await this.reports.add({
+        reporterId,
+        reportedId,
+        tableId: state.room.id,
+        reason: message.reason,
+        note: message.note,
+        lines: state.talk.lines(reportedId),
+      })
+      return { kind: 'recorded' }
+    } catch (error) {
+      this.onError('report: could not be recorded', error)
+      return { kind: 'refused', reason: 'unavailable' }
+    }
+  }
+
   private async kickThenCredit(
     connection: ConnectionState,
     state: RoomState,
@@ -1620,6 +1690,7 @@ export class RoomHub {
       socialActions: new Map(),
       speakingPlayers: new Set(),
       activeEmotes: new Set(),
+      talk: new TableTalk(),
       looks: new Map(),
       lookedAtMs: new Map(),
       botTimer: null,
@@ -2732,6 +2803,7 @@ ${entry.ref}`
   }
 
   private broadcastSocial(state: RoomState, requestId: string | null, event: SocialEvent): void {
+    if (event.kind === 'chat') state.talk.heard(event.playerId, event.text, event.sentAtMs)
     for (const connection of state.connections) {
       if (connection.roomId === null) continue
       this.send(connection, {

@@ -13,6 +13,13 @@ import type { CosmeticOutcome, OwnedCosmetic } from './cosmetic-service.js'
 import type { GrantOutcome } from './economy-service.js'
 import { isFairnessSeed } from './fairness.js'
 import {
+  isReportReason,
+  NOTE_LONGEST,
+  type ReportOutcome,
+  type ReportReason,
+  storable,
+} from './player-reports.js'
+import {
   EMOTE_NAMES,
   type Emote,
   isVenueId,
@@ -62,6 +69,8 @@ export type SocialEvent =
   /** What somebody has on, with nothing in it they do not own. */
   | { kind: 'look'; playerId: string; look: PlayerLook }
 
+export type { ReportOutcome, ReportReason }
+
 export type ClientMessage =
   | { kind: 'authenticate'; accessToken: string }
   | {
@@ -92,6 +101,14 @@ export type ClientMessage =
   | { kind: 'equipTableItem'; requestId: string; itemId: string }
   | { kind: 'claimDaily'; requestId: string }
   | { kind: 'claimRescue'; requestId: string }
+  /** Told to the server and to nobody at the table. It brings no chat: the server has its own. */
+  | {
+      kind: 'report'
+      requestId: string
+      targetPlayerId: string
+      reason: ReportReason
+      note: string | null
+    }
   | { kind: 'admin'; requestId: string; action: AdminAction }
 
 export type ServerMessage =
@@ -125,6 +142,7 @@ export type ServerMessage =
   | { kind: 'cosmetic'; requestId: string; outcome: CosmeticOutcome }
   | { kind: 'grant'; requestId: string; outcome: GrantOutcome }
   | { kind: 'tableItem'; requestId: string; outcome: PurchaseOutcome | EquipOutcome }
+  | { kind: 'report'; requestId: string; outcome: ReportOutcome }
   | { kind: 'adminResult'; requestId: string; outcome: AdminOutcome }
   | { kind: 'error'; requestId: string | null; code: string; message: string }
 
@@ -366,6 +384,13 @@ export function parseClientMessage(raw: string, midasAvailable = false): ClientM
   if (value.kind === 'listTables') return { kind: 'listTables', requestId }
   if (value.kind === 'claimDaily') return { kind: 'claimDaily', requestId }
   if (value.kind === 'claimRescue') return { kind: 'claimRescue', requestId }
+  if (value.kind === 'report') {
+    const { targetPlayerId, reason, note = null } = value
+    if (typeof targetPlayerId !== 'string' || targetPlayerId.length === 0) return null
+    if (targetPlayerId.length > 64 || !isReportReason(reason)) return null
+    if (note !== null && (typeof note !== 'string' || note.length > NOTE_LONGEST)) return null
+    return { kind: 'report', requestId, targetPlayerId, reason, note: storable(note ?? '') || null }
+  }
   if (value.kind === 'admin') {
     const action = adminAction(value.action)
     return action === null ? null : { kind: 'admin', requestId, action }

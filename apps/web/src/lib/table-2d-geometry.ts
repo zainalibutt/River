@@ -35,6 +35,8 @@ export interface ScreenPoint {
 }
 
 export interface TableGeometry {
+  /** The seats stand so close that a face goes in its plate, not above it. */
+  close?: boolean
   orientation: TableOrientation
   stage: { width: number; height: number }
   /** Half-width and half-depth of the table to the outside of the rail, in plane pixels. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { enamelOf, gathered } from '@/components/room-table/chat-panel'
+import { gathered } from '@/components/room-table/chat-panel'
+import { enamelOf } from '@/components/room-table/enamel'
 import type { SocialFeedEntry } from '@/lib/social'
 
 const line = (id: string, playerId: string, kind: SocialFeedEntry['kind'] = 'chat') =>

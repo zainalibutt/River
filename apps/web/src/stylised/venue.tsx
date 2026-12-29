@@ -16,6 +16,7 @@ import * as THREE from 'three'
 import type { HoleSeat, SeatChips } from '@/components/river-venue-scene'
 import type { AnimationCue } from '@/lib/animation'
 import type { ChipMoment } from '@/lib/chip-flow'
+import { castAt, companyOf } from '@/lib/seat-cast'
 import { ArrivalShot, firstArrival } from './arriving'
 import { HOUSE_IDS, type StylisedId } from './cast'
 import { type Clock, fetchCast } from './character'
@@ -24,7 +25,7 @@ import { Dressing } from './dressing'
 import { TableFeed } from './feed'
 import { Frames } from './frames'
 import { heads } from './heads'
-import { houseOf, newcomer, rareIn, spin } from './house'
+import { rareIn, spin } from './house'
 import { Filming, type View } from './lens'
 import { PRINTED } from './light'
 import { acting, placeOf, unseen } from './live'
@@ -33,7 +34,7 @@ import { Warming } from './loading-room'
 import { CONDUCTOR } from './pieces'
 import { FELT } from './rig'
 import { Soundtrack } from './soundtrack'
-import { arrange, companyOf, HERO, HERO_AT, SEATS } from './stage'
+import { arrange, HERO, HERO_AT, SEATS } from './stage'
 import { NightTable } from './table'
 import type { Mood } from './train'
 import { useTrainParts } from './train-outside'
@@ -405,32 +406,9 @@ export const NightTrainVenue = memo(function NightTrainVenue(props: Props) {
   const others = Math.max(1, props.seatIds.length - 1)
   const room = props.room ?? ''
   const hero = props.heroSeat ?? null
-  // Whoever has left is who they were until somebody else sits down: they have still to walk out.
-  const known = useRef<{
-    room: string
-    seats: Map<number, { playerId: string; id: StylisedId | null }>
-    come: number
-  }>({
-    room,
-    seats: new Map(),
-    come: 0,
-  })
-  if (known.current.room !== room) known.current = { room, seats: new Map(), come: 0 }
-  for (const { seat, playerId } of props.players ?? [])
-    if (playerId !== null && known.current.seats.get(seat)?.playerId !== playerId) {
-      const { seats } = known.current
-      const last = seats.get(seat)
-      const company = companyOf(room)
-      const sits = (at: number) => seats.get(at)?.id ?? company[at] ?? 'sato'
-      const here = Array.from({ length: others + 1 }, (_, at) => sits(at))
-      const id =
-        houseOf(playerId) ??
-        (last === undefined ? null : newcomer(company, here, sits(seat), known.current.come++))
-      seats.set(seat, { playerId, id })
-    }
-  const house = [...known.current.seats]
-    // biome-ignore format: one line
-    .flatMap(([seat, { id }]) => (id === null ? [] : [`${seat}:${id}`])).join()
+  // Who is in which chair is the table's own to say, so that nobody changes face between 2D and here.
+  const { seats: known } = castAt(room, props.players ?? [], others + 1)
+  const house = [...known].map(([seat, { id }]) => `${seat}:${id}`).join()
   spin(rareIn(room))
   const who = useMemo(() => {
     const [company, seats] = [companyOf(room), others + 1]

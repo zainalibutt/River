@@ -3,14 +3,14 @@ import * as THREE from 'three'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { describe, expect, it } from 'vitest'
+import { companyOf, houseOf, newcomer } from '@/lib/seat-cast'
 import { CAST_IDS, HOUSE_IDS, STYLISED_CAST } from './cast'
 import { hold, holding, lipsOf } from './held'
-import { HOUSE_LIGHT, houseOf, newcomer, rareIn } from './house'
+import { HOUSE_LIGHT, rareIn } from './house'
 import { FACE_LIGHT } from './light'
 import { GESTURES, poseAt } from './motion'
 import { HOLD } from './props'
 import { applyPose, createRig } from './rig'
-import { companyOf } from './stage'
 
 describe('the two players of the house', () => {
   it('sit only in the seats of the two bots they are', () => {

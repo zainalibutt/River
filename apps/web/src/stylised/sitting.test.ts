@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { companyOf } from '@/lib/seat-cast'
 import { CAST_IDS, STYLISED_CAST } from './cast'
 import { ATTITUDES, attitudeAt, type Beat, gazeAt, poseAt, seatTogether, settlesAt } from './motion'
-import { type Act, arrange, companyOf, DEMO_HAND, looksFor, SEATS } from './stage'
+import { type Act, arrange, DEMO_HAND, looksFor, SEATS } from './stage'
 
 const hands = (a: ReturnType<typeof poseAt>, b: ReturnType<typeof poseAt>) =>
   Math.max(

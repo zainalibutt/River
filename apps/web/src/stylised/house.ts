@@ -7,15 +7,10 @@
  */
 
 import type * as THREE from 'three'
-import { HOUSE_IDS, type StylisedId } from './cast'
+import type { HouseId } from '@/lib/seat-cast'
+import { HOUSE_IDS } from './cast'
 import { FACE_LIGHT } from './light'
 
-export type HouseId = (typeof HOUSE_IDS)[number]
-
-/** Whose seat it is, by the name the table gives a player of the house, which nobody else can be given. */
-const PLAYERS: Readonly<Record<string, HouseId>> = { 'bot:nell': 'nyx', 'bot:midas': 'midas' }
-export const houseOf = (playerId: string | null | undefined): HouseId | null =>
-  (playerId == null ? undefined : PLAYERS[playerId]) ?? null
 export const isHouse = (id: string): id is HouseId => (HOUSE_IDS as readonly string[]).includes(id)
 
 /** One room in this many has her in the thread that drifts through every colour. */
@@ -154,18 +149,4 @@ export function houseSurface(cast: () => THREE.MeshStandardMaterial): THREE.Mesh
   material.customProgramCacheKey = () => 'river-house'
   made = material
   return material
-}
-
-/**
- * Who comes in when somebody new takes a chair that somebody else has left. Everybody at the table has a
- * body of their own, and whoever has just gone does not walk straight back in under another name.
- */
-export function newcomer(
-  company: readonly StylisedId[],
-  here: readonly StylisedId[],
-  gone: StylisedId | undefined,
-  turn: number,
-): StylisedId | null {
-  const free = company.filter((id) => id !== gone && !here.includes(id))
-  return free[turn % Math.max(1, free.length)] ?? null
 }

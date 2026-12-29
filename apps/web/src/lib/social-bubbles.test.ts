@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUBBLE_MS, bubbleFor, withBubble } from './social'
+import { BUBBLE_MS, bubbleFor, type SeatBubble, withBubble } from './social'
 
 const seatOf = (playerId: string) => (playerId === 'bot:mira' ? 3 : playerId === 'alice' ? 0 : null)
 
@@ -13,6 +13,7 @@ describe('lines said at the table', () => {
     )
     expect(bubble).toEqual({
       id: 7,
+      playerId: 'bot:mira',
       seat: 3,
       text: 'Not again.',
       kind: 'chat',
@@ -37,9 +38,11 @@ describe('lines said at the table', () => {
   })
 
   it('keeps one bubble per seat, the newest', () => {
-    const first = { id: 1, seat: 3, text: 'one', kind: 'chat' as const, until: 5_000 }
-    const other = { id: 2, seat: 0, text: 'two', kind: 'chat' as const, until: 5_000 }
-    const second = { id: 3, seat: 3, text: 'three', kind: 'chat' as const, until: 6_000 }
+    const said = (id: number, playerId: string, seat: number, until: number) =>
+      ({ id, playerId, seat, text: 'so', kind: 'chat', until }) satisfies SeatBubble
+    const first = said(1, 'bot:mira', 3, 5_000)
+    const other = said(2, 'alice', 0, 5_000)
+    const second = said(3, 'bot:mira', 3, 6_000)
     expect(
       withBubble(withBubble([first], other, 100), second, 200).map((entry) => entry.id),
     ).toEqual([2, 3])
