@@ -51,25 +51,6 @@ const REGULARS: Readonly<Record<number, readonly StylisedId[]>> = {
   1: ['marlowe'],
 }
 
-/**
- * Who has turned up at one table: the whole cast in an order of that room's own. A seat is the same
- * person for everybody who can see it, and two rooms are rarely the same evening.
- */
-export function companyOf(room: string): readonly StylisedId[] {
-  let seed = 2166136261
-  for (let i = 0; i < room.length; i++) seed = Math.imul(seed ^ room.charCodeAt(i), 16777619)
-  const company: StylisedId[] = [...CAST_IDS]
-  for (let i = company.length - 1; i > 0; i--) {
-    seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x6d2b79f5
-    const j = ((seed ^ (seed >>> 13)) >>> 0) % (i + 1)
-    const [a, b] = [company[i], company[j]]
-    if (a === undefined || b === undefined) continue
-    company[i] = b
-    company[j] = a
-  }
-  return company
-}
-
 const OVAL = { rx: 1.32, rz: 0.95 }
 
 /**

@@ -3,6 +3,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { companyOf } from '@/lib/seat-cast'
 import { Arrival } from './arrival'
 import { EVERYONE, STYLISED_CAST, type StylisedId } from './cast'
 import { Character, type Clock } from './character'
@@ -21,7 +22,6 @@ import { GESTURES, type GestureName, gestureLength } from './motion'
 import { Soundtrack } from './soundtrack'
 import {
   arrange,
-  companyOf,
   DEMO_BOARD,
   DEMO_HAND,
   DEMO_LENGTH,
