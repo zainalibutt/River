@@ -3,7 +3,6 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { type RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type * as THREE from 'three'
-import { ShowingKeepsake } from './ashes'
 import { Character, type Clock } from './character'
 import { chair, closerTo } from './director'
 import { FilmCamera } from './film-camera'
@@ -129,9 +128,7 @@ export function KeepsakeLab({ clock }: { clock: RefObject<Clock> }) {
         <Lens lens={lens} />
         <Suspense fallback={null}>
           <group name="carriage">
-            <ShowingKeepsake.Provider value={true}>
-              <Train clock={clock} />
-            </ShowingKeepsake.Provider>
+            <Train clock={clock} />
           </group>
           <Exhibit id={id} seat={seat} clock={clock} who={who} touch={query.get('touch')} />
         </Suspense>

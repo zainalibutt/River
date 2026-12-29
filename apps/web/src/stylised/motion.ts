@@ -1011,6 +1011,41 @@ const SET_DOWN = 0.72
 /** Seconds after a thing is down before the hands take up anything else of their own. */
 const RESTS = 2.5
 
+/**
+ * A cigar smoked because it was asked for, and put back at once if the table calls `called` seconds into it:
+ * not picked up any more if it had not been yet, and as it was going to be if it was on its way down.
+ */
+export function smoked(called: number): Keys {
+  const keys = GESTURES.draw
+  const { taken, back } = HANDLED.draw
+  if (called >= back) return keys
+  const now: Partial<Pose> = {}
+  for (const channel of CHANNELS) {
+    const value = channelAt(keys, channel, called)
+    if (value !== 0) now[channel] = value
+  }
+  const so = keys.filter(([at]) => at < called)
+  if (called < taken) return [...so, [called, now], [called + 0.45, {}]]
+  const down = { reach: 1, hold: 1, hp: 6, gp: 7, hy: -6, lean: 3, twist: -4 }
+  return [
+    ...so,
+    [called, now],
+    [called + 0.75, down],
+    [called + 0.87, down],
+    [called + 1.12, { reach: 1, hp: 4, gp: 3, hy: -3, lean: 2, twist: -3 }],
+    [called + 1.65, {}],
+  ]
+}
+
+/** Whether a smoke that was asked for still has the hand at a moment. */
+const smoking = (beats: readonly Beat[], manner: Manner, t: number) =>
+  beats.some(
+    (beat) =>
+      beat.gesture === 'draw' &&
+      beat.at < t &&
+      channelAt(keysOf(beat), 'hold', (t - beat.at) * manner.tempo) > HAD,
+  )
+
 /** The first time a thing of theirs is wanted elsewhere while they are busy with it. */
 function calledAt(
   beats: readonly Beat[],
@@ -1366,7 +1401,10 @@ export function poseAt(
     const length = beatLength(beat)
     if (since > 0 && since < length + TRAILS) {
       // With the right hand full when it was asked, the left does it.
-      const full = (carriedAt(manner, beats, stands, beat.at)?.hold ?? 0) > HAD
+      const full =
+        beat.gesture !== 'draw' &&
+        ((carriedAt(manner, beats, stands, beat.at)?.hold ?? 0) > HAD ||
+          smoking(beats, manner, beat.at))
       const keys = keysOf(beat)
       if (full && !GIVES_WAY.has(beat.gesture)) pose.left = 1
       addGesture(

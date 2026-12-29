@@ -13,6 +13,7 @@ import {
   useSyncExternalStore,
 } from 'react'
 import * as THREE from 'three'
+import { Ashes } from './ashes'
 import { STYLISED_CAST } from './cast'
 import { Cat } from './cat-shown'
 import { Character, type Clock, type Grip } from './character'
@@ -27,6 +28,7 @@ import { Keepsake } from './keepsakes-shown'
 import type { TableState } from './live'
 import { SeenIn } from './looks-seen'
 import { Cards, Chips, CONDUCTOR, type Hands, pushAt } from './pieces'
+import { CIGAR_AT, RailCigar, useSmoke } from './rail-cigar'
 import { dealerSees, ghostLooks, salute } from './secret'
 import { Secret } from './secret-train'
 import {
@@ -113,6 +115,7 @@ function Player({
     }
     return memory.take(news, clock.current.now)
   }, [place, acts, greets, cut, up, clock, memory])
+  const smoke = useSmoke(place, clock, acts, touches.ready, place === HERO && own === null)
   const looks = useMemo(() => {
     const theirs = sees(looksFor(place, acts))
     return secret === null ? theirs : ghostLooks(place, acts, theirs, secret)
@@ -157,14 +160,26 @@ function Player({
       </Suspense>
     )
   }
-  const body = <Character id={seat.id} {...about} worn={worn} onPose={touches.onPose} />
+  const body = (
+    <Character
+      id={seat.id}
+      {...about}
+      beats={smoke.with(beats)}
+      worn={worn}
+      onPose={touches.onPose}
+      cigar={own === null}
+      drinkAt={own === null ? CIGAR_AT() : null}
+    />
+  )
   // The one player a mirror on the rail can show.
   return (
     <>
       <group key={seat.id} name="owner" ref={touches.owner}>
         {body}
       </group>
-      {own === null ? null : (
+      {own === null ? (
+        <RailCigar clock={clock} acts={acts} smoke={smoke} />
+      ) : (
         <Keepsake key={own} id={own} seat={HERO} clock={clock} acts={acts} control={touches} />
       )}
     </>
@@ -318,6 +333,7 @@ export const NightTable = memo(function NightTable({
           warmth={warmth}
         />
       </group>
+      {present.includes(HERO) ? null : <Ashes clock={clock} />}
       <Cat acts={acts} now={clock} passing={secret === null ? null : secret + SEEN_AFTER} />
       <Tunnel clock={clock} mood={mood} calm={calm} called={tunnel ?? omen} quiet={secret} />
       <Secret clock={clock} mood={mood} start={secret} calm={calm} onCall={setSecret} />

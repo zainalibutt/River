@@ -5,7 +5,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { type RefObject, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { Ashes, Corners } from './ashes'
+import { Corners } from './ashes'
 import { Bar } from './bar'
 import {
   buildCarriage,
@@ -505,12 +505,7 @@ export function Train({
       {/* What the felt and the cards throw back up into a face. */}
       <pointLight position={[0, 0.98, 0.1]} intensity={1.35} decay={1.3} color="#ffe2c4" />
       <Passing clock={clock} bench={bench} />
-      {bench ? null : (
-        <>
-          <Ashes clock={clock} />
-          <Corners />
-        </>
-      )}
+      {bench ? null : <Corners />}
       <Bar clock={clock} empty={bench} secret={secret} />
       {bench ? null : <Patience clock={clock} />}
       <Furnishings clock={clock} />

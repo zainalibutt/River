@@ -189,6 +189,8 @@ export interface CharacterProps {
   carries?: Drink | undefined
   /** Where their drink stands, in their own frame; null for nothing to drink. */
   drinkAt?: { x: number; z: number } | null
+  /** Something of theirs to smoke when they like, and never of their own accord. */
+  cigar?: boolean | undefined
   /** Where the right hand holds things, filled each frame for the chips to follow. */
   hand?: Grip | undefined
   /** What the viewer has dressed them in, for a body that can be. */
@@ -244,16 +246,17 @@ export function Character({
   fades = false,
   leaving = false,
   drinkAt: place = BY_HAND,
+  cigar = false,
 }: CharacterProps) {
   const member = STYLISED_CAST[id]
   const drinkAt = place ?? BY_HAND
-  const drinks = carries ?? (place === null ? undefined : member.drink)
+  const drinks = carries ?? (place === null ? undefined : cigar ? 'cigar' : member.drink)
   const smokes = drinks === 'cigar'
   // Moving as somebody else, and at no place of the table: one of those at the bar.
   const away = own !== undefined && seat === undefined
   const manner = useMemo(
-    () => own ?? (drinks === undefined ? dry(member.manner) : member.manner),
-    [own, drinks, member.manner],
+    () => own ?? (drinks === undefined || cigar ? dry(member.manner) : member.manner),
+    [own, drinks, cigar, member.manner],
   )
   const { playing, moment } = useContext(AtTable)
   const doing =
