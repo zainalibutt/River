@@ -966,8 +966,12 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
             const offered = offerOf(ends, message.events)
             afterTheHand(() => {
               setHands((previous) =>
-                withSettledHands(previous, settled, undefined, (record) =>
-                  peopleOf(record, ends, before),
+                withSettledHands(
+                  previous,
+                  settled,
+                  undefined,
+                  (record) => peopleOf(record, ends, before),
+                  roomId,
                 ),
               )
               setOffer(offered)
@@ -1716,6 +1720,12 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
       <FriendInvites accessToken={friendsToken} inviteCode={view.inviteCode} />
     ) : null
 
+  /** Read when it is wanted, because a sitting outlasts the token it began with. */
+  const handToken = async () => {
+    const session = await authRef.current?.auth.getSession()
+    return session?.data.session?.access_token ?? ''
+  }
+
   const share = async () => {
     const url = shortTableLink(view.inviteCode, window.location.origin)
     await navigator.clipboard?.writeText(url).catch(() => undefined)
@@ -1823,6 +1833,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
           preferences={preferences}
           onPreferences={setPreferences}
           hands={hands}
+          {...(lab === undefined ? { handToken } : {})}
           feed={heardFeed}
           people={people}
           quiet={quiet}
@@ -2104,6 +2115,7 @@ export function RiverRoomTable({ lab }: { lab?: TableLab } = {}) {
                 hands={hands}
                 selfId={view.selfId}
                 bigBlind={bigBlind}
+                {...(lab === undefined ? { token: handToken } : {})}
                 onClose={() => setHistoryOpen(false)}
               />
             ) : null}

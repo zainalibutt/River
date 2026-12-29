@@ -82,6 +82,58 @@ describe.skipIf(!local)('erasing a player keeps the ledger and nothing else', ()
     expect((await erase(playerId)).status).toBe(204)
   })
 
+  it('takes down the standings and every shared hand the player was in', async () => {
+    const [gone, stays] = [await player(), await player()]
+    const rest = (path: string, init: RequestInit = {}) =>
+      fetch(`${url}/rest/v1/${path}`, { ...init, headers })
+    const hand = (playerId: string, n: number, net: number) => ({
+      player_id: playerId,
+      hand_id: `h${n}`,
+      room_kind: 'open',
+      big_blind: 500,
+      net_chips: net,
+      showed: true,
+      record: { seats: [{ playerId }, { playerId: 'bot:nell' }] },
+      shown: {},
+    })
+    for (const row of [hand(gone, 1, -1_000), hand(gone, 2, 250), hand(stays, 1, 500)]) {
+      expect((await rest('player_hands', { method: 'POST', body: JSON.stringify(row) })).ok).toBe(
+        true,
+      )
+    }
+    const standing = async (playerId: string) =>
+      (await rest(`house_records?player_id=eq.${playerId}&select=bot,hands,net_big_blinds`)).json()
+    expect(await standing(gone)).toEqual([{ bot: 'nyx', hands: 2, net_big_blinds: -1.5 }])
+
+    // The same hand sent twice is one hand.
+    const again = await fetch(`${url}/rest/v1/player_hands`, {
+      method: 'POST',
+      headers: { ...headers, prefer: 'resolution=ignore-duplicates' },
+      body: JSON.stringify(hand(gone, 2, 250)),
+    })
+    expect(again.ok).toBe(true)
+    expect(await standing(gone)).toEqual([{ bot: 'nyx', hands: 2, net_big_blinds: -1.5 }])
+
+    // Shared by one of them, with the other in it.
+    const link = { owner: stays, hand_id: 'h1', hand: {}, people: [stays, gone] }
+    expect((await rest('shared_hands', { method: 'POST', body: JSON.stringify(link) })).ok).toBe(
+      true,
+    )
+    const board = await rest('rpc/house_board', {
+      method: 'POST',
+      body: JSON.stringify({ p_least_hands: 1, p_most_rows: 50 }),
+    })
+    expect(((await board.json()) as { bot: string }[]).map((one) => one.bot)).toEqual([
+      'midas',
+      'nyx',
+    ])
+
+    expect((await erase(gone)).status).toBe(204)
+    expect(await standing(gone)).toEqual([])
+    expect(await standing(stays)).toEqual([{ bot: 'nyx', hands: 1, net_big_blinds: 1 }])
+    expect(await (await rest(`shared_hands?owner=eq.${stays}&select=id`)).json()).toEqual([])
+  })
+
   it('refuses to delete an account whose player has not been erased', async () => {
     const playerId = await player()
     const deleted = await fetch(`${url}/auth/v1/admin/users/${playerId}`, {

@@ -1,4 +1,5 @@
 import type { Card, HandRecord } from '@river/engine'
+import type { HandPerson } from './hand-story'
 
 /**
  * A player's private record, worked out from their rows in player_hands.
@@ -16,6 +17,8 @@ export interface RecordedHand {
   showed: boolean
   record: HandRecord
   ownHole: readonly Card[] | null
+  /** By seat, the cards that were shown at the end. */
+  shown: Readonly<Record<string, readonly Card[]>>
   opponents: readonly string[]
 }
 
@@ -90,6 +93,23 @@ export function recordedHandFrom(row: Record<string, unknown>): RecordedHand | n
     showed: row.showed === true,
     record,
     ownHole: Array.isArray(row.own_hole) ? (row.own_hole as Card[]) : null,
+    shown:
+      typeof row.shown === 'object' && row.shown !== null
+        ? (row.shown as Record<string, Card[]>)
+        : {},
     opponents: Array.isArray(row.opponents) ? row.opponents.map(String) : [],
   }
+}
+
+/** Who was in a saved hand, by seat, with the cards of theirs this player saw. */
+export function peopleIn(hand: RecordedHand, playerId: string): HandPerson[] {
+  const others = [...hand.opponents]
+  return hand.record.seats.map((seat) => {
+    if (seat.playerId === playerId) return { seat: seat.seat, name: 'You', cards: hand.ownHole }
+    return {
+      seat: seat.seat,
+      name: others.shift() ?? 'A player',
+      cards: hand.shown[String(seat.seat)] ?? null,
+    }
+  })
 }

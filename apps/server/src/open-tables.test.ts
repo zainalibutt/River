@@ -228,6 +228,7 @@ it('says of a saved hand that it was at an open table', () => {
     isBot: isBotPlayer,
     nameOf: () => 'x',
     ownHoleOf: () => null,
+    shownOf: () => null,
     record: {
       handNumber: 1,
       startedAtMs: 1,

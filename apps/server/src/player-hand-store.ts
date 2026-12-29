@@ -20,6 +20,8 @@ export interface PlayerHandRow {
   showed: boolean
   record: HandRecord
   ownHole: readonly Card[] | null
+  /** By seat, the cards everybody was shown at the end. */
+  shown: Readonly<Record<string, readonly Card[]>>
   opponents: readonly string[]
 }
 
@@ -40,8 +42,16 @@ export function playerHandRows(input: {
   isBot: (playerId: string) => boolean
   nameOf: (playerId: string) => string
   ownHoleOf: (playerId: string) => readonly Card[] | null
+  shownOf: (playerId: string) => readonly Card[] | null
 }): PlayerHandRow[] {
   const { record } = input
+  const shown = Object.fromEntries(
+    record.seats.flatMap((seat) => {
+      const cards = input.shownOf(seat.playerId)
+      const showed = record.results.some((entry) => entry.seat === seat.seat && entry.showed)
+      return showed && cards !== null ? [[String(seat.seat), cards] as const] : []
+    }),
+  )
   const handId = `${input.roomId}:${record.handNumber}:${record.commit}`
   return record.seats.flatMap((seat) => {
     if (input.isBot(seat.playerId)) return []
@@ -57,6 +67,7 @@ export function playerHandRows(input: {
         showed: result?.showed ?? false,
         record,
         ownHole: input.ownHoleOf(seat.playerId),
+        shown,
         opponents: record.seats
           .filter((other) => other.playerId !== seat.playerId)
           .map((other) => input.nameOf(other.playerId)),
@@ -106,6 +117,7 @@ export class SupabasePlayerHandStore implements PlayerHandStore {
           showed: row.showed,
           record: row.record,
           own_hole: row.ownHole,
+          shown: row.shown,
           opponents: row.opponents,
         })),
       ),

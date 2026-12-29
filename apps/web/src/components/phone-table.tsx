@@ -52,6 +52,8 @@ export interface PhoneTableProps {
   preferences: Preferences
   onPreferences: (next: Preferences) => void
   hands: readonly SessionHand[]
+  /** This player's access token, for going back over a hand with the solver. */
+  handToken?: () => Promise<string>
   feed: readonly SocialFeedEntry[]
   people: readonly Person[]
   quiet: ReadonlySet<string>
@@ -423,6 +425,7 @@ export function PhoneTable(props: PhoneTableProps) {
           hands={props.hands}
           selfId={view.selfId}
           bigBlind={bigBlind}
+          {...(props.handToken === undefined ? {} : { token: props.handToken })}
           onClose={close}
         />
       ) : panel !== null ? (

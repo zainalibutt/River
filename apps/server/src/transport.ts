@@ -2709,6 +2709,7 @@ ${entry.ref}`
           seat.playerId === null ? [] : [[seat.playerId, seat.name ?? 'Player'] as const],
         ),
       )
+      const shown = shownHoles(table)
       const rows = playerHandRows({
         roomId: state.room.id,
         record: event.record,
@@ -2719,6 +2720,7 @@ ${entry.ref}`
         ownHoleOf: (playerId) =>
           state.room.viewFor(playerId).seats.find((seat) => seat.playerId === playerId)?.hole ??
           null,
+        shownOf: (playerId) => shown.get(playerId) ?? null,
       })
       void store
         .append(rows)

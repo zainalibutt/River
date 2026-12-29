@@ -33,6 +33,8 @@ export interface SessionHand {
   record: HandRecord
   /** Who was in it, and the cards of theirs this player was shown. */
   people?: readonly HandPerson[]
+  /** What the hand is saved under in this player's own record. */
+  handId?: string
 }
 
 /** A history row with the name the panel gives it, and the hand it replays. */
@@ -41,6 +43,7 @@ export interface SessionRow extends HistoryRow {
   sessionNumber: number
   record: HandRecord
   people: readonly HandPerson[]
+  handId?: string | undefined
 }
 
 /** How many hands the panel keeps: the same number a table keeps for itself. */
@@ -66,6 +69,7 @@ export function withSettledHands(
   settled: readonly HandRecord[],
   limit: number = SESSION_HAND_LIMIT,
   peopleIn?: (record: HandRecord) => readonly HandPerson[],
+  roomId?: string,
 ): readonly SessionHand[] {
   if (settled.length === 0) return hands
   const highest = hands.reduce((top, hand) => Math.max(top, hand.sessionNumber), 0)
@@ -73,6 +77,7 @@ export function withSettledHands(
     sessionNumber: highest + index + 1,
     record,
     ...(peopleIn === undefined ? {} : { people: peopleIn(record) }),
+    ...(roomId === undefined ? {} : { handId: `${roomId}:${record.handNumber}:${record.commit}` }),
   }))
   return [...numbered.reverse(), ...hands].slice(0, limit)
 }
@@ -82,12 +87,13 @@ export function sessionRows(
   hands: readonly SessionHand[],
   playerId: string,
 ): readonly SessionRow[] {
-  return hands.map(({ sessionNumber, record, people }) => ({
+  return hands.map(({ sessionNumber, record, people, handId }) => ({
     ...historyRow(record, playerId),
     label: `#${sessionNumber}`,
     sessionNumber,
     record,
     people: people ?? [],
+    handId,
   }))
 }
 

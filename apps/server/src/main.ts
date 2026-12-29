@@ -19,6 +19,8 @@ import { SupabaseBoutiqueStore } from './boutique-store.js'
 import { assertDevelopmentDatabase, readServerConfig } from './config.js'
 import { SupabaseCosmeticStore } from './cosmetic-store.js'
 import { createSupabaseEconomy } from './economy-service.js'
+import { workerHandReviewer } from './hand-reviewer.js'
+import { SupabaseHandShelf, withHandCalls } from './hands-http.js'
 import { houseBoardRoute, SupabaseHouseBoards } from './house-board.js'
 import { SupabaseLedger } from './ledger.js'
 import { openTableRoute } from './open-table-route.js'
@@ -204,7 +206,8 @@ async function start(): Promise<void> {
   // A short link resolves against the tables this process holds, and a profile
   // is read with the service key it holds, so those routes are answered here.
   // Every other request, the rest of /api included, is Next's.
-  const routes = serveApiRoutes(
+  const reviewer = workerHandReviewer()
+  const pages = serveApiRoutes(
     [
       botCapabilitiesRoute(hub),
       tableLinkRoute(hub),
@@ -223,6 +226,22 @@ async function start(): Promise<void> {
       ),
     ],
     (request, response) => handle(request, response),
+  )
+  // A player's own hands: going back over one with the solver, and links to them.
+  const routes = withHandCalls(
+    {
+      shelf: new SupabaseHandShelf({
+        supabaseUrl: config.supabaseUrl,
+        serviceRoleKey: config.serviceRoleKey,
+      }),
+      reviewer,
+      verifyToken: createSupabaseTokenVerifier({ supabaseUrl: config.supabaseUrl }),
+      onError: (error) => {
+        process.stderr.write(`river: hands: ${errorText(error)}
+`)
+      },
+    },
+    pages,
   )
   // The public bot API: other people's bots play Nyx over HTTP. Off unless
   // switched on, and then only after its key table's migration has been applied.

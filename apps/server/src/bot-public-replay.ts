@@ -104,7 +104,7 @@ export function publicDecisions(
     const player = hand.players.find((candidate) => candidate.id === seat.playerId) as PlayerState
     const before = player.betThisHand
     try {
-      apply(hand, seat.playerId, entry)
+      applyRecorded(hand, seat.playerId, entry)
     } catch (error) {
       if (error instanceof BettingError) return null
       throw error
@@ -123,7 +123,7 @@ export function publicDecisions(
   return decisions
 }
 
-function apply(hand: BettingHand, playerId: string, entry: HandAction): void {
+export function applyRecorded(hand: BettingHand, playerId: string, entry: HandAction): void {
   const { action } = entry
   switch (action.kind) {
     case 'fold':
@@ -145,7 +145,7 @@ function apply(hand: BettingHand, playerId: string, entry: HandAction): void {
 }
 
 /** The acting seat's legal view, built the way the room and the bot service build it. */
-function viewAt(
+export function viewAt(
   hand: BettingHand,
   current: BotObservationV1,
   actor: { readonly seat: number; readonly playerId: string },

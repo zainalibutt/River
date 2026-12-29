@@ -8,6 +8,7 @@ import { RiverWordmark } from '@/components/river-wordmark'
 import { createRiverAuthClient, ensureRiverSession, loadBrowserAuthConfig } from '@/lib/auth'
 import { standingLine, standingsFrom } from '@/lib/house-board'
 import {
+  peopleIn,
   type RecordedHand,
   recordedHandFrom,
   type Scorecard,
@@ -76,7 +77,7 @@ export function PlayerRecordPage() {
         const { data, error } = await client
           .from('player_hands')
           .select(
-            'hand_id, played_at, room_kind, big_blind, net_chips, showed, record, own_hole, opponents',
+            'hand_id, played_at, room_kind, big_blind, net_chips, showed, record, own_hole, shown, opponents',
           )
           .order('played_at', { ascending: false })
           .limit(READ_LIMIT)
@@ -99,14 +100,18 @@ export function PlayerRecordPage() {
   }, [])
 
   const hands = loaded.kind === 'ready' ? loaded.hands : []
+  const playerId = loaded.kind === 'ready' ? loaded.playerId : ''
   const overall = useMemo(() => scorecard(hands), [hands])
   const sittings = useMemo(() => sessions(hands).slice(0, 8), [hands])
   const replayable = useMemo(
     () =>
-      hands
-        .slice(0, 24)
-        .map((hand, index) => ({ sessionNumber: hands.length - index, record: hand.record })),
-    [hands],
+      hands.slice(0, 24).map((hand, index) => ({
+        sessionNumber: hands.length - index,
+        record: hand.record,
+        handId: hand.handId,
+        people: peopleIn(hand, playerId),
+      })),
+    [hands, playerId],
   )
 
   return (
@@ -196,7 +201,7 @@ export function PlayerRecordPage() {
               </ol>
 
               <button type="button" className="club-primary" onClick={() => setReplaying(true)}>
-                Replay your last hands
+                Go back over your last hands
               </button>
             </>
           )}
@@ -208,6 +213,10 @@ export function PlayerRecordPage() {
           hands={replayable}
           selfId={loaded.playerId}
           bigBlind={null}
+          token={async () => {
+            const client = createRiverAuthClient(await loadBrowserAuthConfig())
+            return (await ensureRiverSession(client)).access_token
+          }}
           onClose={() => setReplaying(false)}
         />
       ) : null}

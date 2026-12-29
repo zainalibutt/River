@@ -38,6 +38,7 @@ describe("a settled hand in each person's record", () => {
       isBot: (playerId) => playerId.startsWith('bot:'),
       nameOf: (playerId) => (playerId === 'bot:nell' ? 'Nyx' : playerId),
       ownHoleOf: (playerId) => holes.get(playerId) ?? null,
+      shownOf: (playerId) => holes.get(playerId) ?? null,
     })
     expect(rows.map((row) => row.playerId)).toEqual(['alice', 'bob'])
     const [alice, bob] = rows
