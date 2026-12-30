@@ -26,6 +26,7 @@ import {
 import { cutShort } from './coming-table'
 import { feetAt, movingAt, planted, walkBody, walkPose } from './coming-walk'
 import { chair } from './director'
+import { COATS, GRAMOPHONE } from './furnishings'
 import { chance, dry, GESTURES, poseAt } from './motion'
 import { CORNER, PLAYS, READS } from './patience'
 import { holeAt } from './pieces'
@@ -171,8 +172,8 @@ describe('getting there', () => {
     { x: 2.16, z: -1.5 },
     { x: 2.3, z: -0.5 },
   ]
-  /** The two in the corner, and their table. */
-  const QUIET = [PLAYS, READS, CORNER]
+  /** The two in the corner and their table, and what stands along the wall. */
+  const QUIET = [PLAYS, READS, CORNER, GRAMOPHONE, COATS]
   it('goes round the table, everybody at it and everybody else on their feet', () => {
     each((walk, walks, name) => {
       const { way } = walk

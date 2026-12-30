@@ -51,7 +51,7 @@ export function KeepsakeButton({
   ready,
   near,
 }: {
-  id: KeepsakeId
+  id: KeepsakeId | 'cigar'
   seat: number
   clock: RefObject<Clock>
   acts: readonly Act[]
@@ -94,7 +94,7 @@ export function KeepsakeButton({
         ref={button}
         type="button"
         className="rc-icon"
-        aria-label={NAMES[id]}
+        aria-label={id === 'cigar' ? 'Cigar' : NAMES[id]}
         aria-description={`${description}. Hold to look closer.`}
         style={{
           background: 'transparent',

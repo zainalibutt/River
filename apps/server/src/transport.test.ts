@@ -1973,9 +1973,10 @@ describe('the boutique over the wire', () => {
   const list = { kind: 'listBoutique', requestId: 'list-1' }
   const auth = JSON.stringify({ kind: 'authenticate', accessToken: 'alice' })
 
-  function shop(enabled = true) {
+  function shop(enabled = true, admin = false) {
     const bans = new MemoryBanList()
     const boutique = {
+      giveAll: vi.fn(async () => {}),
       buy: vi.fn(async () => 90_000),
       wear: vi.fn(async () => true),
       rest: vi.fn(async () => true),
@@ -1985,7 +1986,7 @@ describe('the boutique over the wire', () => {
     }
     const hub = new RoomHub({
       ledger: new MemoryLedger(),
-      verifyToken: async () => ({ playerId: ALICE, anonymous: false, admin: false }),
+      verifyToken: async () => ({ playerId: ALICE, anonymous: false, admin }),
       bans,
       ...(enabled ? { boutique } : {}),
     })
@@ -2049,7 +2050,7 @@ describe('the boutique over the wire', () => {
     const list = vi.fn(async (id: string) =>
       id === ALICE ? [{ itemId: 'suit-chairman', equipped: true, acquiredAt: '' }] : [],
     )
-    const boutique = { list, buy: vi.fn(), wear: vi.fn(), rest: vi.fn() }
+    const boutique = { list, giveAll: vi.fn(), buy: vi.fn(), wear: vi.fn(), rest: vi.fn() }
     const hub = new RoomHub({
       ledger: new MemoryLedger(),
       verifyToken: async (token) => ({
@@ -2097,6 +2098,38 @@ describe('the boutique over the wire', () => {
     expect(early.seen().at(-1)?.look.outfit).toBe('dinner')
     for (let i = 0; i < 20; i++) await alice.look(OWN_LOOKS.avery)
     expect(alice.peer.last('error')).toMatchObject({ code: 'rate_limited' })
+  })
+
+  it('gives the developer everything the shop has, and nobody else', async () => {
+    const theirs = shop(true, true)
+    await theirs.login()
+    await theirs.receive(list)
+    expect(theirs.boutique.giveAll).toHaveBeenCalledWith(ALICE)
+    expect(theirs.peer.last('boutique')).toMatchObject({ outcome: { kind: 'listed' } })
+    const ordinary = shop()
+    await ordinary.login()
+    await ordinary.receive(list)
+    expect(ordinary.boutique.giveAll).not.toHaveBeenCalled()
+  })
+
+  it('passes on a gesture that is sold only from somebody who has bought it', async () => {
+    const { receive, login, peer, boutique } = shop()
+    await login()
+    await receive({ kind: 'enter', requestId: 'enter', roomId: 'fan', name: 'Alice', inviteCode: 'river2' }) // biome-ignore format: one message
+    const send = (emote: string) =>
+      receive({ kind: 'social', requestId: emote, command: { kind: 'emote', emote } })
+    const shown = () =>
+      peer.messages.flatMap((message) =>
+        message.kind === 'social' && message.event.kind === 'emote' ? [message.event.emote] : [],
+      )
+    await send('wave')
+    await send('shrug')
+    expect(peer.last('error')).toMatchObject({ requestId: 'shrug', code: 'emote_unavailable' })
+    expect(shown()).toEqual(['wave'])
+    boutique.list.mockResolvedValue([{ itemId: 'emote-shrug', equipped: false, acquiredAt: '' }])
+    await receive(list)
+    await send('shrug')
+    expect(shown()).toEqual(['wave', 'shrug'])
   })
 
   it('lets the whole purse be spent only by somebody with a seat in front of them', async () => {

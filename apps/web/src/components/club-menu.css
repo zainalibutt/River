@@ -135,6 +135,34 @@
   gap: 4px;
 }
 
+/* The way into the shop, on a paper label like those on the trunk it opens. */
+.club-home-shop {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  margin-right: 12px;
+  padding: 0 18px 0 14px;
+  border: 0;
+  border-radius: 3px;
+  background: linear-gradient(170deg, #eadfc4, #cfc09b);
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 45%),
+    inset 0 0 0 1px rgb(255 250 230 / 40%);
+  color: #2a1a14;
+  font: 500 19px / 1 var(--rc-title);
+  cursor: pointer;
+  transition: filter 140ms ease-out;
+}
+
+.club-home-shop svg {
+  width: 21px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-width: 1.6;
+}
+
 /* Off is quieter than on, and its mark is struck out as well. */
 .club-home-tool.off {
   color: var(--rc-dim);
@@ -1062,6 +1090,10 @@
     --shine: 40%;
   }
 
+  .club-home-shop:hover {
+    filter: brightness(1.06);
+  }
+
   .club-home :is(.club-home-options, .club-home-secondary):hover {
     background-size: 100% 2px;
     color: var(--rc-ivory);
@@ -1129,9 +1161,13 @@
 }
 
 .club-home
-  :is(.club-home-options, .club-home-secondary, .club-house-half, .club-ticket):active:not(
-    :disabled
-  ) {
+  :is(
+    .club-home-options,
+    .club-home-secondary,
+    .club-home-shop,
+    .club-house-half,
+    .club-ticket
+  ):active:not(:disabled) {
   filter: brightness(0.86);
 }
 

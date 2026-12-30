@@ -8,6 +8,8 @@ export interface OwnedBoutiqueItem {
 }
 
 export interface BoutiqueStore {
+  /** Everything there is, for the developer's own account. The database checks that it is one. */
+  giveAll(playerId: string): Promise<void>
   list(playerId: string): Promise<OwnedBoutiqueItem[]>
   buy(playerId: string, item: BoutiqueItem, requestId: string, keep: 0 | 50_000): Promise<number>
   rest(playerId: string, itemId: string): Promise<boolean>

@@ -21,6 +21,25 @@ function built(samples: () => Float32Array<ArrayBuffer>) {
   })
 }
 
+/** The end of a cigar being drawn on: a breath, and the leaf ticking in it. */
+function embers() {
+  const out = new Float32Array(Math.ceil(1.15 * THING_RATE))
+  let [seed, low, tick] = [11, 0, 0]
+  const next = () => {
+    seed = (seed * 16807) % 2147483647
+    return seed / 1073741823.5 - 1
+  }
+  for (let i = 0; i < out.length; i++) {
+    const t = i / THING_RATE
+    const pull = Math.sin((Math.PI * t) / 1.15) ** 1.4
+    low += (next() - low) * 0.16
+    if (next() > 0.9994 - 0.0012 * pull) tick = 0.5 + 0.5 * Math.abs(next())
+    tick *= 0.93
+    out[i] = pull * (low * 0.22 + tick * next() * 0.5)
+  }
+  return out
+}
+
 /** Steel against steel, close to: a knock with nothing in it, and a few short notes. */
 function struck(notes: readonly number[], fall: number, knock: number, long = 0.16) {
   const out = new Float32Array(Math.ceil(long * THING_RATE))
@@ -86,6 +105,9 @@ export const carriage = {
   hammer: built(() => struck([1480, 2630, 4420], 0.016, 1, 0.14)),
   /** Two pounds of it, put down on leather. */
   down: built(() => struck([118, 194, 1210], 0.034, 0.5, 0.22)),
+  ember: built(embers),
+  /** Laid back in its dish. */
+  laid: built(() => struck([640, 1130, 2210], 0.02, 0.35, 0.12)),
   lighterOpen: recording('lighter-open'),
   lighterStrike: recording('lighter-strike'),
   lighterShut: recording('lighter-shut'),

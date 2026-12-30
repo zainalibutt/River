@@ -201,7 +201,7 @@ describe('Porter', () => {
 
   it('keeps each paw on its mark for two thirds of a step, from the first beat to the last', () => {
     const { mesh, draw, paws } = porter()
-    const step = 0.17 / 0.3
+    const step = 0.15 / 0.3
     const point = new THREE.Vector3()
     const marks = paws.map(() => new THREE.Vector3())
     const down = [0, 0, 0, 0]
@@ -211,7 +211,7 @@ describe('Porter', () => {
       const p = catPose(3 + (n * step) / 240)
       draw(p)
       mesh.updateMatrixWorld(true)
-      if (n >= 0 && n <= 960) expect(mesh.position.x).toBeCloseTo(0.41 - (0.17 * n) / 240, 10)
+      if (n >= 0 && n <= 960) expect(mesh.position.x).toBeCloseTo(0.33 - (0.15 * n) / 240, 10)
       for (const [i, paw] of paws.entries()) {
         point.setFromMatrixPosition(paw.matrixWorld)
         const foot = p.feet[i]

@@ -212,11 +212,14 @@ function cloth(what: Parameters<typeof tile>[0], colour: string): CSSProperties 
  */
 export function Fitting({
   asked = 0,
+  title = 'The dressing compartment',
   onDone,
   handSlot,
 }: {
   /** Goes up when the table asks for them back. */
   asked?: number
+  /** What is on the plate of the trunk. */
+  title?: string
   onDone: () => void
   /** Given the corner where the table keeps the hand in sight. */
   handSlot?: (slot: HTMLElement | null) => void
@@ -566,7 +569,7 @@ export function Fitting({
       data-takeover=""
       role="dialog"
       aria-modal="true"
-      aria-label="The dressing compartment"
+      aria-label={title}
       onPointerDownCapture={wake}
     >
       <div
@@ -638,7 +641,7 @@ export function Fitting({
         {shop ? <Purse shop={shop} /> : null}
         <header className={styles.lid} inert={busy || turned}>
           <div className={styles.plate}>
-            <h2>The dressing compartment</h2>
+            <h2>{title}</h2>
           </div>
           <div className={styles.who} role="radiogroup" aria-label="Who you are">
             {BUILDS.map((build, i) => (

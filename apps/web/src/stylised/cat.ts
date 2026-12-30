@@ -102,7 +102,7 @@ function resting() {
 }
 export type CatPose = ReturnType<typeof resting>
 
-const STRIDE = 0.17
+const STRIDE = 0.15
 const STEP = STRIDE / 0.3
 const STEPS = 4
 const VISIT = 232
@@ -111,7 +111,7 @@ const VISIT = 232
 function cross(p: CatPose, seconds: number) {
   const beat = seconds / STEP
   const run = Math.max(0, Math.min(STEPS, beat))
-  p.along = 0.41 - STRIDE * run
+  p.along = 0.33 - STRIDE * run
   for (let i = 0; i < 4; i++) {
     const foot = p.feet[i]
     if (!foot) continue
@@ -187,9 +187,10 @@ function visit(p: CatPose, t: number, cues: Cues, passing: number) {
     if (there === undefined || back === undefined) continue
     p.table = there - back
     p.hop = 4 * (0.3 * there * (1 - there) + 0.26 * back * (1 - back))
-    p.heading = mix(ALONG, OVER, ease((s - from + 0.5) / 0.8))
+    p.heading = mix(ALONG, OVER, ease((s - from + 0.2) / 0.7))
     p.heading = mix(p.heading, OUT, ease((s - to + 0.75) / 0.8))
-    p.heading = mix(p.heading, ALONG, ease((s - to - LEAP) / 0.7))
+    // He comes round in the air, and lands along the sill and not with his nose to the pane.
+    p.heading = mix(p.heading, ALONG, ease((s - to - 0.12) / 0.5))
     leaping = Math.max(
       between(s, from - 0.7, from - 0.15, from + LEAP + 0.1, from + LEAP + 0.7),
       between(s, to - 0.95, to - 0.4, to + LEAP + 0.5, to + LEAP + 1.2),
