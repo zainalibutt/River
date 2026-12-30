@@ -331,7 +331,9 @@ export function porter() {
     mesh.position.set(
       p.bar ? HALF - 0.43 - p.out : p.along,
       (p.bar ? BAR.top : HEIGHT) + p.drop + 0.065 * SIZE * (1 - Math.cos(roll)),
-      p.bar ? -0.39 : EDGE + p.out + (0.055 * p.turned + 0.064 * Math.sin(roll)) * SIZE,
+      p.bar
+        ? -0.39
+        : EDGE + p.out + 0.03 * p.turned + (0.055 * p.turned + 0.064 * Math.sin(roll)) * SIZE,
     )
     if (p.table > 0) {
       const [x, y, z] = catAt()
