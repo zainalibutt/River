@@ -58,7 +58,7 @@ describe('small sounds in the carriage', () => {
     for (const play of Object.values(carriage)) play()
     const urls = new Set(fetch.mock.calls.map(([url]) => url))
     // The glass and the revolver are worked out here, and are in no file.
-    const made = new Set(['clink', 'ratchet', 'hammer', 'down'])
+    const made = new Set(['clink', 'ratchet', 'hammer', 'down', 'ember', 'laid'])
     expect(urls.size).toBe(Object.keys(carriage).filter((name) => !made.has(name)).length)
     let total = 0
     for (const url of urls) {
