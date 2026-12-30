@@ -24,7 +24,7 @@ import { inTheirLight, painter } from './painted'
 import { OWN } from './wardrobe'
 
 /** The middle of their table, and how high it is. */
-export const CORNER = { x: -2.31, z: -1.2, top: 0.795, r: 0.215 }
+export const CORNER = { x: -2.33, z: -1.2, top: 0.795, r: 0.215 }
 const AWAY = 0.42
 export const PLAYS = { x: CORNER.x, z: CORNER.z - AWAY, facing: 0 }
 /** Beside it and turned from it, toward the room. */
@@ -179,18 +179,18 @@ const hears: Keys = [
   [E.laughs + 1.9, { ...lap, ...SMILES, part: 0.3, squint: 0.3, hp: -4, lean: -2, shrug: 3 }],
   [E.laughs + 3.4, { ...lap, smileL: 0.4, smileR: 0.4, hp: 2 }],
   [E.toast - 1.5, { ...lap, smileL: 0.3, smileR: 0.3 }],
-  [E.toast - 0.75, { ...free, ...tilt, lx: 0.333, ly: 0.03, lz: -0.097, lg: -0.1, lean: 4, hp: 6 }],
-  [E.toast + HERS_IS.taken, { ...free, ...tilt, lx: 0.333, ly: -0.002, lz: -0.097, lg: 0.4, lean: 4, hp: 6 }],
+  [E.toast - 0.75, { ...free, ...tilt, lx: 0.333, ly: 0.045, lz: -0.097, lg: -0.1, lean: 4, hp: 6 }],
+  [E.toast + HERS_IS.taken, { ...free, ...tilt, lx: 0.333, ly: 0.016, lz: -0.097, lg: 0.4, lean: 4, hp: 6 }],
   [E.toast + 0.4, { ...free, ...tilt, lx: 0.1, ly: 0.13, lz: -0.03, lg: 0.4, ...SMILES }],
   [E.toast + 2.1, { ...free, ...tilt, lx: 0.08, ly: 0.14, lz: -0.03, lg: 0.4, ...SMILES }],
   [E.toast + TOAST.meets, { ...free, ...tilt, lx: 0.09, ly: 0.2, lz: -0.03, lg: 0.4, lean: 2, ...SMILES }],
   [E.toast + 3.8, { ...free, ...tilt, lx: 0.09, ly: 0.175, lz: -0.03, lg: 0.4, ...SMILES }],
-  [E.toast + TOAST.drinks, { ...free, ...tilt, lx: -0.03, ly: 0.2, lz: -0.17, lg: 0.4, hp: -4 }],
-  [E.toast + 6.1, { ...free, ...tilt, lx: -0.03, ly: 0.21, lz: -0.17, lg: 0.4, hp: -8 }],
+  [E.toast + TOAST.drinks, { ...free, ...tilt, lx: -0.05, ly: 0.2, lz: -0.17, lg: 0.4, hp: -4 }],
+  [E.toast + 6.1, { ...free, ...tilt, lx: -0.05, ly: 0.21, lz: -0.17, lg: 0.4, hp: -8 }],
   [E.toast + 7.4, { ...free, ...tilt, lx: 0.06, ly: 0.12, lz: -0.05, lg: 0.4, smileL: 0.3, smileR: 0.3 }],
   [E.toast + 8.7, { ...free, ...tilt, lx: 0.12, ly: 0.1, lz: -0.06, lg: 0.4, lean: 2 }],
-  [E.toast + HERS_IS.down, { ...free, ...tilt, lx: 0.333, ly: -0.002, lz: -0.097, lg: 0.4, lean: 4, hp: 5 }],
-  [E.toast + 10.1, { ...free, ...tilt, lx: 0.333, ly: 0.03, lz: -0.097, lg: -0.2, lean: 3 }],
+  [E.toast + HERS_IS.down, { ...free, ...tilt, lx: 0.333, ly: 0.016, lz: -0.097, lg: 0.4, lean: 4, hp: 5 }],
+  [E.toast + 10.1, { ...free, ...tilt, lx: 0.333, ly: 0.045, lz: -0.097, lg: -0.2, lean: 3 }],
   [E.toast + 11.2, { ...lap, smileL: 0.3, smileR: 0.3 }],
   [E.lifts, { ...lap }],
   [E.lifts + 1.5, {}],
